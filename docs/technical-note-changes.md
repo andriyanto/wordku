@@ -410,3 +410,15 @@ changes bring it closer, at the owner's request:
   grey edges. With it off, the interface is drawn exactly as before.
 - Tests, the web app and exports never use either, and a page render or interface frame without
   them is unchanged pixel for pixel.
+
+## 21. Pictures copied into another document come along (14 December 2026)
+
+A copy (`Fragment`) named its pictures only by their key in the document it came from
+(`image1.png`), and the bytes stayed there. Pasted into another open document, a picture showed
+nothing, or that document's own picture under the same key. A copy now carries the pictures it
+shows (`Fragment::media`, sharing the bytes, in memory only): inline pictures, pictures in
+drawings, members of groups and drawing canvases, and table cell backgrounds, also inside text
+boxes. Inserting it into a document (`Document::insert_fragment`) first puts them in that
+document's media: one already there with the same bytes keeps its key, another gets a new key
+and the copy's objects follow it (`doc/src/edit/media.rs`). The copy's HTML and RTF now show its
+pictures too.
