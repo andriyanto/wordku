@@ -16,6 +16,18 @@ pub(crate) fn is_paste(id: &str) -> bool {
     matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteSpecial")
 }
 
+/// The text a copy of a picture or shape alone puts on the system clipboard: the object
+/// replacement character, Unicode's "an object is here". Such a copy has no text of its own, but
+/// the desktop shell (egui-winit) turns Mod+V into a paste event only when the clipboard holds
+/// some text, and it never passes on the keys of a clipboard shortcut, so with no text Mod+V
+/// would do nothing at all. Paste recognises this text as our own copy ([`fill`]).
+pub(crate) const OBJECT_TEXT: &str = "\u{FFFC}";
+
+/// Our own copy holds no text (a picture or shape alone), so [`OBJECT_TEXT`] stands for it.
+fn own_object_copy(app: &WordApp) -> bool {
+    app.session.clipboard.is_some() && app.session.clipboard_text.is_empty()
+}
+
 /// Most format names an error lists.
 const MAX_NAMES: usize = 6;
 /// Longest format name shown.
@@ -29,9 +41,20 @@ pub(crate) fn fill(app: &mut WordApp, id: &str, params: &mut Value) -> Option<Re
     if !is_paste(id) {
         return None;
     }
+    let own_object = own_object_copy(app);
     let o = params.as_object_mut()?;
+    // Our copy of a picture or shape, on the system clipboard as OBJECT_TEXT (a Mod+V paste event
+    // carries it, the ribbon's Paste reads it): paste the copy itself, not that character.
+    let text = match o.get("text") {
+        Some(t) => t.as_str().map(str::to_string),
+        None => app.services.clipboard_text.as_ref().and_then(|f| f()),
+    };
+    if own_object && text.as_deref() == Some(OBJECT_TEXT) {
+        o.remove("text");
+        return None;
+    }
     if !o.contains_key("text")
-        && let Some(text) = app.services.clipboard_text.as_ref().and_then(|f| f()).filter(|t| !t.is_empty())
+        && let Some(text) = text.filter(|t| !t.is_empty())
     {
         // Picture files copied in a file manager reach us as their paths: paste the pictures,
         // as Ctrl+V does.
@@ -73,10 +96,11 @@ pub(crate) fn fill(app: &mut WordApp, id: &str, params: &mut Value) -> Option<Re
 /// would replace the rest, so only one of them runs.
 pub(crate) fn put(app: &WordApp, ctx: &egui::Context, text: &str, html: &str, rtf: &str, mathml: &str) {
     if text.is_empty() {
-        // A copied picture or shape has no text, only HTML (#2276): empty the clipboard's text,
-        // else Paste would find the text copied before it and paste that instead of our copy.
+        // A copied picture or shape has no text, only HTML (#2276): replace the clipboard's text,
+        // else Paste would find the text copied before it and paste that instead of our copy. Not
+        // with an empty text, which Mod+V ignores (see OBJECT_TEXT).
         if !html.is_empty() {
-            ctx.copy_text(String::new());
+            ctx.copy_text(OBJECT_TEXT.to_string());
         }
         return;
     }
