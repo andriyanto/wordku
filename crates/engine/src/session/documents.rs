@@ -245,6 +245,7 @@ impl Session {
             clipboard_text: _,
             clipboard_html: _,
             clipboard_rtf: _,
+            clipboard_wordku: _,
             clip_history: _,
             registry: _,
             author: _,

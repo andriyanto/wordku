@@ -14316,3 +14316,72 @@ fn a_picture_in_a_table_comes_along_into_another_document() {
     assert_eq!(found.len(), 1, "the table came with its picture");
     assert_eq!(s.doc.media.get(&found[0]).map(|m| m.to_vec()), Some(red));
 }
+
+/// The drawings in the body: (kind, picture bytes if a picture).
+#[cfg(not(target_arch = "wasm32"))]
+fn body_drawings(s: &Session) -> Vec<(String, Vec<u8>)> {
+    use wordcraft_doc::para::InlineObject;
+    let mut out = Vec::new();
+    for b in s.doc.body.iter() {
+        if let wordcraft_doc::Block::Para(p) = &**b {
+            for o in &p.objects {
+                match o {
+                    InlineObject::Image { media, .. } => out.push(("picture".into(), s.doc.media.get(media).map(|m| m.to_vec()).unwrap_or_default())),
+                    InlineObject::Shape { kind, .. } => out.push((format!("{kind:?}"), Vec::new())),
+                    o if o.is_drawing() => out.push(("other".into(), Vec::new())),
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Pictures and shapes copied in one WordKu paste whole into another (another process, which has
+/// none of the first's copy): the copy puts them on the system clipboard as a Word XML document
+/// (`wordku`), which Paste reads back as a file. HTML alone would carry the picture, not the shape.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn pictures_and_shapes_copied_in_one_wordku_paste_into_another() {
+    let red = png_of([200, 30, 30]);
+    let mut a = Session::new(wordcraft_doc::Document::from_text("A"));
+    insert_selected_picture(&mut a, &red);
+    let end = a.sel.ordered().1;
+    run(&mut a, "select.collapse", json!({"end": true}));
+    run(&mut a, "insert.shape", json!({"kind": "star", "width": 60, "height": 60}));
+    let after = a.sel.ordered().1;
+    run(&mut a, "select.range", json!({"anchor": {"block": 0, "off": end.off - wordcraft_doc::para::OBJ.len_utf8()}, "focus": after}));
+    let copy = run(&mut a, "edit.copy", json!({}));
+    let wordku = copy["wordku"].as_str().expect("a copy of drawings goes whole").to_string();
+    assert_eq!(a.clipboard_wordku, wordku);
+    let html = copy["html"].as_str().unwrap_or("").to_string();
+
+    // Another WordKu: the system clipboard's text, HTML and WordKu's format.
+    let mut b = Session::new(wordcraft_doc::Document::from_text("B"));
+    run(&mut b, "select.all", json!({}));
+    run(&mut b, "select.collapse", json!({"end": true}));
+    run(&mut b, "edit.paste", json!({"text": "\u{FFFC}\u{FFFC}", "html": html, "wordku": wordku}));
+    let got = body_drawings(&b);
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[0], ("picture".to_string(), red.clone()), "the picture, with its bytes");
+    assert!(got[1].0.to_ascii_lowercase().contains("star"), "the shape, as a shape: {got:?}");
+    // Paste Special lists it as Formatted Text and pastes it.
+    let r = run(&mut b, "edit.pasteSpecial", json!({"text": "x", "wordku": wordku}));
+    assert!(r["formats"].as_array().unwrap().iter().any(|f| f["id"] == "formatted"));
+    run(&mut b, "edit.pasteSpecial", json!({"as": "formatted", "text": "x", "wordku": wordku}));
+    assert_eq!(body_drawings(&b).len(), 4);
+
+    // Not a Word XML document, or not one at all: the text is pasted as without it.
+    let mut c = Session::new(wordcraft_doc::Document::from_text("C"));
+    run(&mut c, "edit.paste", json!({"text": "plain", "wordku": "<x/>"}));
+    run(&mut c, "edit.paste", json!({"text": "!", "wordku": "\u{1}junk"}));
+    assert!(body_drawings(&c).is_empty());
+    assert!(c.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("plain!"));
+
+    // A copy of text alone isn't put there.
+    run(&mut a, "select.all", json!({}));
+    run(&mut a, "select.range", json!({"anchor": {"block": 0, "off": 0}, "focus": {"block": 0, "off": 1}}));
+    let copy = run(&mut a, "edit.copy", json!({}));
+    assert!(copy.get("wordku").is_none());
+    assert!(a.clipboard_wordku.is_empty());
+}

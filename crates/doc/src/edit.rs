@@ -39,6 +39,21 @@ impl Fragment {
         d.media = self.media.clone();
         d
     }
+    /// The fragment as a document of its own with its text boxes and pictures: what a copy of
+    /// pictures or shapes puts on the system clipboard, so another WordKu pastes them whole.
+    pub fn to_document_with_boxes(&self) -> Document {
+        let mut d = self.to_document();
+        d.parts.extend(self.parts.iter().map(|(id, p)| (*id, p.clone())));
+        d
+    }
+    /// Whether the fragment holds a picture, chart, shape, text box or group (in tables too).
+    pub fn has_drawing(&self) -> bool {
+        let mut found = false;
+        for b in &self.blocks {
+            each_para(b, 0, &mut |p| found |= p.objects.iter().any(InlineObject::is_drawing));
+        }
+        found
+    }
     /// Whether the fragment holds an equation (in tables too), which a copy also puts on the
     /// system clipboard as MathML (#816).
     pub fn has_equation(&self) -> bool {

@@ -37,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("edit.pasteSpecial", "Paste Special", "Home › Clipboard › Paste", paste_special)
             .key("Mod+Alt+V")
-            .params(r#"{"as"?: "formatted"|"rtf"|"html"|"picture"|"text", "text"?: string, "html"?: string, "rtf"?: string, "picture"?: base64}"#),
+            .params(r#"{"as"?: "formatted"|"rtf"|"html"|"picture"|"text", "text"?: string, "html"?: string, "rtf"?: string, "picture"?: base64, "wordku"?: string}"#),
     ]
 }
 
@@ -62,20 +62,41 @@ fn looks_like_html(t: &str) -> bool {
 fn source(s: &Session, v: &Value, fmt: &str) -> Option<String> {
     let non_empty = |t: String| if t.is_empty() { None } else { Some(t) };
     match fmt {
-        "formatted" => {
-            let f = s.clipboard.as_ref()?;
-            // System clipboard text that isn't our own copy means someone else copied since.
-            match p::str(v, "text") {
-                Some(t) if f.clipboard_text() != t.replace("\r\n", "\n") => None,
-                _ => Some(String::new()),
-            }
-        }
+        // Our own copy, or another WordKu's copy of pictures or shapes.
+        "formatted" => (own_copy(s, v).is_some() || p::str(v, "wordku").is_some()).then(String::new),
         "rtf" => p::str(v, "rtf").map(str::to_string).or_else(|| clip_text(s, v).filter(|t| looks_like_rtf(t))).and_then(non_empty),
         "html" => p::str(v, "html").map(str::to_string).or_else(|| clip_text(s, v).filter(|t| looks_like_html(t))).and_then(non_empty),
         "picture" => p::str(v, "picture").map(str::to_string).and_then(non_empty),
         "text" => clip_text(s, v).and_then(non_empty),
         _ => None,
     }
+}
+
+/// Our own copy, while the system clipboard still holds it: its text (when the caller read it)
+/// is the copy's. Other text there means someone else copied since.
+fn own_copy<'a>(s: &'a Session, v: &Value) -> Option<&'a Fragment> {
+    let f = s.clipboard.as_ref()?;
+    match p::str(v, "text") {
+        Some(t) if f.clipboard_text() != t.replace("\r\n", "\n") => None,
+        _ => Some(f),
+    }
+}
+
+/// Another WordKu's copy of pictures or shapes (`wordku`: what its Copy put on the system
+/// clipboard beside the HTML, a Word XML document), read like a file and brought into this
+/// document like another program's HTML. `None` when there is none, it is larger than
+/// [`MAX_PASTE_BYTES`], isn't a Word XML document or holds nothing.
+fn copied_fragment(s: &mut Session, v: &Value) -> Option<Fragment> {
+    let xml = p::str(v, "wordku").filter(|t| t.len() <= MAX_PASTE_BYTES)?;
+    if !matches!(wordcraft_docx::sniff_xml(xml.as_bytes()), wordcraft_docx::XmlKind::FlatOpc) {
+        return None;
+    }
+    let doc = wordcraft_docx::read_xml(xml.as_bytes()).map_err(|e| log::warn!("pasting another WordKu's copy: {e}")).ok()?;
+    let holds = doc.body.iter().any(|b| match &**b {
+        Block::Para(p) => !p.text.trim().is_empty() || !p.objects.is_empty(),
+        Block::Table(_) => true,
+    });
+    holds.then(|| adopt(s, doc))
 }
 
 /// Formats the clipboard can be pasted as, best first.
@@ -88,7 +109,7 @@ fn formats_json(ids: &[&str]) -> Value {
 }
 
 fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
-    for k in ["text", "html", "rtf"] {
+    for k in ["text", "html", "rtf", "wordku"] {
         if p::str(v, k).is_some_and(|t| t.len() > MAX_PASTE_BYTES) {
             return Err(CmdError::Params(format!("`{k}` is larger than {} MB", MAX_PASTE_BYTES >> 20)));
         }
@@ -100,7 +121,7 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
     let Some(fmt) = p::str(v, "as") else {
         // No format chosen: list them and ask a front end (if any) to show the dialog.
         let mut req = json!({"open": "pasteSpecial", "formats": ids});
-        for k in ["text", "html", "rtf", "picture"] {
+        for k in ["text", "html", "rtf", "picture", "wordku"] {
             if let Some(t) = p::str(v, k) {
                 req[k] = json!(t);
             }
@@ -137,7 +158,10 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
             r["pastedAs"] = json!(fmt);
             return Ok(r);
         }
-        "formatted" => s.clipboard.clone().ok_or_else(|| CmdError::Failed("the clipboard is empty".into()))?,
+        "formatted" => match own_copy(s, v).cloned() {
+            Some(f) => f,
+            None => copied_fragment(s, v).ok_or_else(|| CmdError::Failed("the clipboard is empty".into()))?,
+        },
         "html" => adopt(s, import_html(&src)),
         _ => adopt(s, wordcraft_formats::rtf::import(src.as_bytes()).map_err(|e| CmdError::Failed(format!("bad RTF: {e}")))?),
     };
@@ -273,6 +297,9 @@ pub fn paste_content(s: &mut Session, v: &Value) -> Result<Pasted, CmdError> {
         && (text.is_some() || (p::str(v, "html").is_none() && p::str(v, "rtf").is_none()))
     {
         return Ok(Pasted::Fragment(f.clone()));
+    }
+    if let Some(f) = copied_fragment(s, v) {
+        return Ok(Pasted::Fragment(f));
     }
     if let Some(f) = rich_fragment(s, v) {
         return Ok(Pasted::Fragment(f));
