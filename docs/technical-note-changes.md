@@ -411,6 +411,17 @@ changes bring it closer, at the owner's request:
 - Tests, the web app and exports never use either, and a page render or interface frame without
   them is unchanged pixel for pixel.
 
+## 20. Ctrl+V pastes a copied picture or shape (14 December 2026)
+
+A picture or shape copied alone has no text. Copy left the system clipboard's text empty (so
+Paste wouldn't find the text copied before it, #2276), and the ribbon's Paste then pasted our
+copy, but Ctrl+V did nothing: the desktop shell (egui-winit) turns Ctrl+V into a paste event
+only when the clipboard holds some text, and never passes on the keys of a clipboard shortcut,
+so WordKu was never told. Such a copy now leaves the object replacement character (U+FFFC,
+Unicode's "an object is here") as the clipboard's text: Ctrl+V carries it, and Paste takes it
+for our own copy while that copy is still the last one (`ui-egui/src/system_clipboard.rs`).
+Pasted into another program, the copy is that one character.
+
 ## 21. Pictures copied into another document come along (14 December 2026)
 
 A copy (`Fragment`) named its pictures only by their key in the document it came from
