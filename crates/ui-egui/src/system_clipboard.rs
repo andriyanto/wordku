@@ -9,7 +9,7 @@
 use serde_json::Value;
 use wordcraft_engine::cmd::paste::{MAX_PASTE_BYTES, MAX_PICTURE_BYTES};
 
-use crate::{WordApp, paste_picture};
+use crate::{RichCopy, WordApp, paste_picture};
 
 /// The commands that paste the clipboard.
 pub(crate) fn is_paste(id: &str) -> bool {
@@ -28,6 +28,11 @@ fn own_object_copy(app: &WordApp) -> bool {
     app.session.clipboard.is_some() && app.session.clipboard_text.is_empty()
 }
 
+/// The commands that read another WordKu's copy of pictures or shapes (not Keep Text Only).
+fn reads_copies(id: &str) -> bool {
+    matches!(id, "edit.paste" | "edit.pasteMerge" | "edit.pasteSpecial")
+}
+
 /// Most format names an error lists.
 const MAX_NAMES: usize = 6;
 /// Longest format name shown.
@@ -43,15 +48,25 @@ pub(crate) fn fill(app: &mut WordApp, id: &str, params: &mut Value) -> Option<Re
     }
     let own_object = own_object_copy(app);
     let o = params.as_object_mut()?;
-    // Our copy of a picture or shape, on the system clipboard as OBJECT_TEXT (a Mod+V paste event
-    // carries it, the ribbon's Paste reads it): paste the copy itself, not that character.
+    // Pictures or shapes another WordKu copied (or we did), whole.
+    let wordku = match o.get("wordku") {
+        Some(_) => None,
+        None if reads_copies(id) => app.services.clipboard_wordku.as_ref().and_then(|f| f()).filter(|d| !d.is_empty()),
+        None => None,
+    };
     let text = match o.get("text") {
         Some(t) => t.as_str().map(str::to_string),
         None => app.services.clipboard_text.as_ref().and_then(|f| f()),
     };
-    if own_object && text.as_deref() == Some(OBJECT_TEXT) {
+    // Our copy of a picture or shape, on the system clipboard as OBJECT_TEXT (a Mod+V paste event
+    // carries it, the ribbon's Paste reads it): paste the copy itself, not that character. Unless
+    // the clipboard's copy of pictures or shapes isn't ours: another WordKu copied since.
+    if own_object && text.as_deref() == Some(OBJECT_TEXT) && wordku.as_ref().is_none_or(|d| *d == app.session.clipboard_wordku) {
         o.remove("text");
         return None;
+    }
+    if let Some(d) = wordku {
+        o.insert("wordku".into(), Value::String(d));
     }
     if !o.contains_key("text")
         && let Some(text) = text.filter(|t| !t.is_empty())
@@ -94,26 +109,27 @@ pub(crate) fn fill(app: &mut WordApp, id: &str, params: &mut Value) -> Option<Re
 /// and equations as MathML, #816; a lone equation in the MathML formats too, #1297) when the host
 /// can set them, else the text through egui. egui sets its text at the end of the frame, which
 /// would replace the rest, so only one of them runs.
-pub(crate) fn put(app: &WordApp, ctx: &egui::Context, text: &str, html: &str, rtf: &str, mathml: &str) {
-    if text.is_empty() {
+pub(crate) fn put(app: &WordApp, ctx: &egui::Context, copy: &RichCopy<'_>) {
+    let mut copy = *copy;
+    if copy.text.is_empty() {
         // A copied picture or shape has no text, only HTML (#2276): replace the clipboard's text,
         // else Paste would find the text copied before it and paste that instead of our copy. Not
         // with an empty text, which Mod+V ignores (see OBJECT_TEXT).
-        if !html.is_empty() {
-            ctx.copy_text(OBJECT_TEXT.to_string());
+        if copy.html.is_empty() {
+            return;
         }
+        copy.text = OBJECT_TEXT;
+    }
+    if !(copy.html.is_empty() && copy.rtf.is_empty()) && app.services.set_clipboard_rich.as_ref().is_some_and(|f| f(&copy)) {
         return;
     }
-    if !(html.is_empty() && rtf.is_empty()) && app.services.set_clipboard_rich.as_ref().is_some_and(|f| f(text, html, rtf, mathml)) {
-        return;
-    }
-    ctx.copy_text(text.to_string());
+    ctx.copy_text(copy.text.to_string());
 }
 
 /// Put what Copy or Cut returned on the system clipboard (see [`put`]).
 pub(crate) fn put_result(app: &WordApp, ctx: &egui::Context, r: &Value) {
     let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("");
-    put(app, ctx, s("text"), s("html"), s("rtf"), s("mathml"));
+    put(app, ctx, &RichCopy { text: s("text"), html: s("html"), rtf: s("rtf"), mathml: s("mathml"), wordku: s("wordku") });
 }
 
 /// Format names worth showing: not the clipboard protocol's own bookkeeping targets.
@@ -277,8 +293,8 @@ mod tests {
         let got = std::rc::Rc::new(std::cell::RefCell::new(Vec::<(String, String, String, String)>::new()));
         let sink = got.clone();
         let mut a = app(Services {
-            set_clipboard_rich: Some(Box::new(move |t, h, r, m| {
-                sink.borrow_mut().push((h.to_string(), t.to_string(), m.to_string(), r.to_string()));
+            set_clipboard_rich: Some(Box::new(move |c: &RichCopy<'_>| {
+                sink.borrow_mut().push((c.html.to_string(), c.text.to_string(), c.mathml.to_string(), c.rtf.to_string()));
                 true
             })),
             ..Default::default()

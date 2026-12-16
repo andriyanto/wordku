@@ -82,6 +82,7 @@ impl Session {
             clipboard_text: _,
             clipboard_html: _,
             clipboard_rtf: _,
+            clipboard_wordku: _,
             clip_history: _,
             find: _,
             goal_x: _,

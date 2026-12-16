@@ -8308,3 +8308,74 @@ fn recent_list_edits_work_without_a_document() {
     assert_eq!(a.run("ui.recentRemove", json!({"path": "/tmp/alpha.docx"})).unwrap()["removed"], 1);
     assert_eq!(a.run("ui.recentClear", json!({})).unwrap()["removed"], 0);
 }
+
+/// Two WordKu programs, one system clipboard: a picture or shape copied in one pastes whole in
+/// the other (its copy goes there in WordKu's own format beside the HTML), with Ctrl+V and with
+/// the ribbon's Paste; and a program whose own last copy was a picture pastes the other's newer
+/// copy, not its own.
+#[test]
+fn a_copied_shape_pastes_into_another_wordku() {
+    use crate::system_clipboard::OBJECT_TEXT;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    #[derive(Default)]
+    struct System {
+        text: String,
+        html: String,
+        wordku: String,
+    }
+    let system = Rc::new(RefCell::new(System::default()));
+    let program = || {
+        let mut a = typed();
+        let s = system.clone();
+        a.services.set_clipboard_rich = Some(Box::new(move |c: &crate::RichCopy<'_>| {
+            *s.borrow_mut() = System { text: c.text.into(), html: c.html.into(), wordku: c.wordku.into() };
+            true
+        }));
+        let s = system.clone();
+        a.services.clipboard_text = Some(Box::new(move || Some(s.borrow().text.clone())));
+        let s = system.clone();
+        a.services.clipboard_html = Some(Box::new(move || Some(s.borrow().html.clone()).filter(|h| !h.is_empty())));
+        let s = system.clone();
+        a.services.clipboard_wordku = Some(Box::new(move || Some(s.borrow().wordku.clone()).filter(|d| !d.is_empty())));
+        a.services.clipboard_picture = Some(Box::new(|| None));
+        a.ctx = Some(egui::Context::default());
+        a
+    };
+    let shape_count = |a: &mut WordApp| {
+        let list = a.session.run("arrange.selectionPane", &json!({})).unwrap();
+        list.as_array().map(|x| x.iter().filter(|o| o.to_string().to_ascii_lowercase().contains("star")).count()).unwrap_or(0)
+    };
+    let mut first = program();
+    let mut second = program();
+
+    // The second program's own last copy is a picture.
+    second.run("select.collapse", json!({"end": true})).unwrap();
+    let data = wordcraft_engine::cmd::insert::base64_encode(&png_bytes([200, 30, 30, 255]));
+    second.run("insert.picture", json!({"data": data})).unwrap();
+    second.run("edit.copy", json!({})).unwrap();
+
+    // The first copies a shape: the system clipboard gets its HTML and WordKu's format.
+    first.run("select.collapse", json!({"end": true})).unwrap();
+    first.run("insert.shape", json!({"kind": "star", "width": 60, "height": 60})).unwrap();
+    assert!(crate::objects::selected(&first).is_some());
+    first.run("edit.copy", json!({})).unwrap();
+    assert_eq!(system.borrow().text, OBJECT_TEXT);
+    assert!(!system.borrow().wordku.is_empty(), "WordKu's format is on the clipboard");
+
+    // Ctrl+V in the second: the shape, not its own picture.
+    let before = object_count(&mut second);
+    second.run("select.collapse", json!({"end": true})).unwrap();
+    second.run("edit.paste", json!({"text": OBJECT_TEXT})).unwrap();
+    assert_eq!(object_count(&mut second), before + 1);
+    assert_eq!(shape_count(&mut second), 1, "the other program's shape was pasted");
+    // The ribbon's Paste too.
+    second.run("edit.paste", json!({})).unwrap();
+    assert_eq!(shape_count(&mut second), 2);
+    assert!(!body_text(&second).contains(OBJECT_TEXT));
+
+    // The first still pastes its own copy.
+    first.run("select.collapse", json!({"end": true})).unwrap();
+    first.run("edit.paste", json!({"text": OBJECT_TEXT})).unwrap();
+    assert_eq!(shape_count(&mut first), 2);
+}

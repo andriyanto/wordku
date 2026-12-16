@@ -74,6 +74,9 @@ pub struct Session {
     /// RTF for the system clipboard beside [`Self::clipboard_html`], for programs that read RTF
     /// rather than HTML; empty when nothing was copied.
     pub clipboard_rtf: String,
+    /// A copy holding pictures or shapes as a Word XML document, for another WordKu (see
+    /// `edit::copy_result`); empty for any other copy.
+    pub clipboard_wordku: String,
     /// Items collected by Copy and Cut this session, for the Clipboard pane.
     pub clip_history: crate::cmd::edit::ClipHistory,
     pub find: FindState,

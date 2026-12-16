@@ -79,12 +79,12 @@ pub fn specs() -> Vec<CommandSpec> {
                 Some("the Spike is empty")
             }
         }),
-        CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste).key("Mod+V / Shift+Insert").params(r#"{"text"?: string, "html"?: string, "rtf"?: string}"#),
+        CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste).key("Mod+V / Shift+Insert").params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "wordku"?: string}"#),
         CommandSpec::new("edit.pasteText", "Paste: Keep Text Only", "Home › Clipboard › Paste", paste_text)
             .params(r#"{"text"?: string}"#)
             .key("Mod+Shift+Alt+V"),
         CommandSpec::new("edit.pasteMerge", "Paste: Merge Formatting", "Home › Clipboard › Paste", paste_merge)
-            .params(r#"{"text"?: string, "html"?: string, "rtf"?: string}"#),
+            .params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "wordku"?: string}"#),
         CommandSpec::new("edit.clipboardPane", "Clipboard Pane", "Home › Clipboard", |s, v| {
             let on = p::bool(v, "value").unwrap_or(!s.view.clipboard_pane);
             s.view.clipboard_pane = on;
@@ -222,7 +222,25 @@ pub(crate) fn copy_result(s: &mut Session) -> Value {
     if let Some((linear, display)) = s.clipboard.as_ref().and_then(|f| f.sole_equation()) {
         r["mathml"] = json!(wordcraft_formats::mathml::linear_to_mathml(linear, display));
     }
+    // A copy with pictures or shapes, whole, for another WordKu: HTML carries pictures but not
+    // shapes or text boxes. A Word XML document (Flat OPC), which Paste reads back through the
+    // DOCX reader like a file (`paste::copied_document`).
+    s.clipboard_wordku = s.clipboard.as_ref().and_then(copied_document).unwrap_or_default();
+    if !s.clipboard_wordku.is_empty() {
+        r["wordku"] = json!(s.clipboard_wordku);
+    }
     r
+}
+
+/// A copy holding pictures or shapes as a Word XML document, if it is one and isn't larger than
+/// a paste takes.
+fn copied_document(f: &Fragment) -> Option<String> {
+    if !f.has_drawing() {
+        return None;
+    }
+    let bytes = wordcraft_docx::write_flat(&f.to_document_with_boxes()).map_err(|e| log::warn!("copy as a document: {e}")).ok()?;
+    let xml = String::from_utf8(bytes).ok()?;
+    (xml.len() <= super::paste::MAX_PASTE_BYTES).then_some(xml)
 }
 
 fn cut(s: &mut Session, _: &Value) -> CmdResult {

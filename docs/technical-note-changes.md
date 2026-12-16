@@ -421,3 +421,32 @@ so WordKu was never told. Such a copy now leaves the object replacement characte
 Unicode's "an object is here") as the clipboard's text: Ctrl+V carries it, and Paste takes it
 for our own copy while that copy is still the last one (`ui-egui/src/system_clipboard.rs`).
 Pasted into another program, the copy is that one character.
+
+## 21. Pictures copied into another document come along (14 December 2026)
+
+A copy (`Fragment`) named its pictures only by their key in the document it came from
+(`image1.png`), and the bytes stayed there. Pasted into another open document, a picture showed
+nothing, or that document's own picture under the same key. A copy now carries the pictures it
+shows (`Fragment::media`, sharing the bytes, in memory only): inline pictures, pictures in
+drawings, members of groups and drawing canvases, and table cell backgrounds, also inside text
+boxes. Inserting it into a document (`Document::insert_fragment`) first puts them in that
+document's media: one already there with the same bytes keeps its key, another gets a new key
+and the copy's objects follow it (`doc/src/edit/media.rs`). The copy's HTML and RTF now show its
+pictures too.
+
+## 22. Pictures and shapes copied into another WordKu (14 December 2026)
+
+Two WordKu programs (two files opened from the file manager start two) share only the system
+clipboard. A copy's HTML carries its pictures but not its shapes or text boxes, and a copy of a
+picture or shape alone left only U+FFFC as text (section 20), which the other program dropped.
+A copy holding pictures or shapes now also puts itself there whole, as a Word XML document (Flat
+OPC, `docx::write_flat`), in a format of WordKu's own: Windows' registered format "WordKu
+Document", macOS's `id.andriyanto.wordku.document`, Wayland's `application/x-wordku-document`
+(`apps/wordcraft/src/clipboard.rs`). Paste, Merge Formatting and Paste Special (Formatted Text)
+read it back through the DOCX reader, as a file from another program is read, and bring it in as
+HTML is (`engine/src/cmd/paste.rs`, `copied_fragment`); it wins over the HTML, and our own copy
+still wins over both while the clipboard holds it. A program whose own last copy was a picture
+or shape pastes another program's newer one: the clipboard's copy is compared with its own
+(`Session::clipboard_wordku`). On X11 a copy can't carry the format (arboard serves its own
+targets only), so there the HTML carries the pictures alone. The Windows and macOS code has not
+been built here (only Linux); the Printing workflow builds the app on both for a pull request.

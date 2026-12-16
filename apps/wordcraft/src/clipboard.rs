@@ -19,12 +19,20 @@
 //! Word and LibreOffice is not yet verified. Linux and the BSDs have no Word, and arboard can't
 //! add MIME types of other names, so there the HTML carries the MathML alone.
 //!
+//! A copy holding pictures or shapes also goes, whole, in a format of WordKu's own: a Word XML
+//! document (Flat OPC), which another WordKu pastes through its DOCX reader. HTML carries the
+//! pictures to other programs but not shapes or text boxes. Windows: the registered format
+//! "WordKu Document"; macOS: `id.andriyanto.wordku.document`; Wayland:
+//! `application/x-wordku-document`, in the one offer. X11 can't add it (see below): there the
+//! HTML carries the pictures alone.
+//!
 //! RTF goes beside them where we can add it: Windows ("Rich Text Format") and macOS
 //! (`public.rtf`) after arboard's HTML, Wayland (`text/rtf`) in one offer with the text and HTML.
 //! On X11 arboard owns the selection and serves only its own targets, so a copy there carries text
 //! and HTML only; reading another program's RTF works on all four.
 
 use wordcraft_engine::cmd::paste::MAX_PASTE_BYTES;
+use wordcraft_ui_egui::RichCopy;
 use wordcraft_ui_egui::paste_picture::ClipboardPicture;
 
 fn open() -> Option<arboard::Clipboard> {
@@ -36,15 +44,19 @@ thread_local! {
     static WRITER: std::cell::RefCell<Option<arboard::Clipboard>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Put a copy on the clipboard: `text`, with `html` and `rtf` beside it where the platform takes
-/// them (an empty one isn't offered), and `mathml` (a copy of one equation alone; empty for any
-/// other copy) in the platform's MathML formats. `false` when the text and HTML couldn't be set
-/// (the caller copies the text alone), including a Wayland session without the data-control
-/// protocol, where arboard would fall back to X11 and native Wayland programs might not see it.
-/// RTF or MathML that can't be added is logged: the HTML still carries the copy.
-pub fn set_rich(text: &str, html: &str, rtf: &str, mathml: &str) -> bool {
-    // Wayland: one offer with the text, HTML and RTF (no MathML formats there; see above).
-    if platform::set_rich(text, html, rtf) {
+/// Put a copy on the clipboard: its text, with its HTML and RTF beside it where the platform
+/// takes them (an empty one isn't offered), its MathML (a copy of one equation alone; empty for
+/// any other copy) in the platform's MathML formats, and a copy of pictures or shapes in
+/// WordKu's own format. `false` when the text and HTML couldn't be set (the caller copies the
+/// text alone), including a Wayland session without the data-control protocol, where arboard
+/// would fall back to X11 and native Wayland programs might not see it. RTF, MathML or WordKu's
+/// format that can't be added is logged: the HTML still carries the copy.
+pub fn set_rich(copy: &RichCopy<'_>) -> bool {
+    let RichCopy { text, html, rtf, mathml, wordku } = *copy;
+    let wordku = if wordku.len() <= MAX_PASTE_BYTES { wordku } else { "" };
+    // Wayland: one offer with the text, HTML, RTF and WordKu's format (no MathML formats there;
+    // see above).
+    if platform::set_rich(text, html, rtf, wordku) {
         return true;
     }
     if !platform::can_set() {
@@ -57,7 +69,20 @@ pub fn set_rich(text: &str, html: &str, rtf: &str, mathml: &str) -> bool {
     if set && !mathml.is_empty() && mathml.len() <= MAX_PASTE_BYTES {
         platform::add_mathml(mathml);
     }
+    if set && !wordku.is_empty() {
+        platform::add_wordku(wordku);
+    }
     set
+}
+
+/// Another WordKu's copy of pictures or shapes on the clipboard (see the module docs), if not
+/// too large. Only read for a paste; what it holds is read as a file from another program would be.
+pub fn wordku() -> Option<String> {
+    let bytes = platform::wordku()?;
+    if bytes.len() > MAX_PASTE_BYTES {
+        return None;
+    }
+    String::from_utf8(bytes).ok().map(|s| s.trim_end_matches('\0').to_string()).filter(|s| !s.is_empty())
 }
 
 fn set_html_text(html: &str, text: &str) -> bool {
@@ -194,10 +219,14 @@ mod platform {
             )
     }
 
+    /// WordKu's own format's MIME type (see the module docs).
+    const WORDKU: &str = "application/x-wordku-document";
+
     /// Put the copy on a Wayland clipboard in one offer: the text (with the usual plain-text
-    /// aliases), HTML and RTF, served from a background thread until something else is copied.
-    /// `false` outside Wayland (X11 goes through arboard) or without the data-control protocol.
-    pub fn set_rich(text: &str, html: &str, rtf: &str) -> bool {
+    /// aliases), HTML, RTF and WordKu's format, served from a background thread until something
+    /// else is copied. `false` outside Wayland (X11 goes through arboard) or without the
+    /// data-control protocol.
+    pub fn set_rich(text: &str, html: &str, rtf: &str, wordku: &str) -> bool {
         use wl_clipboard_rs::copy::{MimeSource, MimeType, Options, Source};
 
         if !wayland() {
@@ -206,7 +235,7 @@ mod platform {
         let offer = |mime: &str, data: &str| MimeSource { source: Source::Bytes(data.as_bytes().into()), mime_type: MimeType::Specific(mime.into()) };
         // The text first: the plain-text aliases serve the first text type offered.
         let mut sources = vec![offer("text/plain;charset=utf-8", text)];
-        for (mime, data) in [("text/html", html), ("text/rtf", rtf)] {
+        for (mime, data) in [("text/html", html), ("text/rtf", rtf), (WORDKU, wordku)] {
             if !data.is_empty() {
                 sources.push(offer(mime, data));
             }
@@ -222,6 +251,17 @@ mod platform {
 
     /// Wayland copies carry their RTF already; X11 ones can't (see the module docs).
     pub fn add_rtf(_rtf: &str) {}
+
+    /// Wayland copies carry WordKu's format already; X11 ones can't (see the module docs).
+    pub fn add_wordku(_wordku: &str) {}
+
+    /// Another WordKu's copy on a Wayland clipboard; X11 ones carry none.
+    pub fn wordku() -> Option<Vec<u8>> {
+        if !wayland() || !formats().iter().any(|f| f == WORDKU) {
+            return None;
+        }
+        read(WORDKU, super::MAX_PASTE_BYTES as u64)
+    }
 
     /// RTF types a clipboard may offer, best first.
     const RTF_MIMES: [&str; 3] = ["text/rtf", "application/rtf", "text/richtext"];
@@ -441,8 +481,32 @@ mod platform {
     }
 
     /// arboard sets the text and HTML.
-    pub fn set_rich(_text: &str, _html: &str, _rtf: &str) -> bool {
+    pub fn set_rich(_text: &str, _html: &str, _rtf: &str, _wordku: &str) -> bool {
         false
+    }
+
+    /// WordKu's own registered format (see the module docs).
+    const WORDKU: &str = "WordKu Document";
+
+    /// Add WordKu's format to what arboard just set: the document's UTF-8 bytes.
+    pub fn add_wordku(wordku: &str) {
+        let Some(format) = raw::register_format(WORDKU) else { return };
+        let Ok(_open) = Clipboard::new_attempts(10) else { return };
+        if let Err(e) = raw::set_without_clear(format.get(), wordku.as_bytes()) {
+            log::warn!("clipboard {WORDKU}: {e}");
+        }
+    }
+
+    /// Another WordKu's copy, if the clipboard holds one no larger than a paste takes.
+    pub fn wordku() -> Option<Vec<u8>> {
+        let format = raw::register_format(WORDKU)?;
+        let _open = Clipboard::new_attempts(10).ok()?;
+        if !raw::is_format_avail(format.get()) || raw::size(format.get()).is_none_or(|n| n.get() > super::MAX_PASTE_BYTES) {
+            return None;
+        }
+        let mut out = Vec::new();
+        raw::get_vec(format.get(), &mut out).ok()?;
+        Some(out)
     }
 
     /// Add "Rich Text Format" to what arboard just set, NUL-terminated as is usual.
@@ -505,8 +569,24 @@ mod platform {
     }
 
     /// arboard sets the text and HTML.
-    pub fn set_rich(_text: &str, _html: &str, _rtf: &str) -> bool {
+    pub fn set_rich(_text: &str, _html: &str, _rtf: &str, _wordku: &str) -> bool {
         false
+    }
+
+    /// WordKu's own pasteboard type (see the module docs).
+    const WORDKU: &str = "id.andriyanto.wordku.document";
+
+    /// Add WordKu's format to the pasteboard item arboard just wrote.
+    pub fn add_wordku(wordku: &str) {
+        if !NSPasteboard::generalPasteboard().setData_forType(Some(&NSData::with_bytes(wordku.as_bytes())), &NSString::from_str(WORDKU)) {
+            log::warn!("clipboard: WordKu's format couldn't be added");
+        }
+    }
+
+    /// Another WordKu's copy, if the pasteboard holds one no larger than a paste takes.
+    pub fn wordku() -> Option<Vec<u8>> {
+        let data = NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(WORDKU))?;
+        (data.len() <= super::MAX_PASTE_BYTES).then(|| data.to_vec())
     }
 
     /// Add RTF to the pasteboard item arboard just wrote (it cleared the pasteboard first).
@@ -551,11 +631,17 @@ mod platform {
         true
     }
 
-    pub fn set_rich(_text: &str, _html: &str, _rtf: &str) -> bool {
+    pub fn set_rich(_text: &str, _html: &str, _rtf: &str, _wordku: &str) -> bool {
         false
     }
 
     pub fn add_rtf(_rtf: &str) {}
 
     pub fn add_mathml(_mathml: &str) {}
+
+    pub fn add_wordku(_wordku: &str) {}
+
+    pub fn wordku() -> Option<Vec<u8>> {
+        None
+    }
 }

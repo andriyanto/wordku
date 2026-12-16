@@ -14205,3 +14205,183 @@ fn resolving_away_an_empty_paragraph_with_a_section_break_keeps_the_next_paragra
         assert_eq!(s.doc.last_section.margin_left, 72.0, "{cmd}: the following section's setup stays");
     }
 }
+
+/// A PNG of one colour, 2×2.
+#[cfg(not(target_arch = "wasm32"))]
+fn png_of(rgb: [u8; 3]) -> Vec<u8> {
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([rgb[0], rgb[1], rgb[2], 255]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
+/// Each picture the body shows: its media key and bytes.
+#[cfg(not(target_arch = "wasm32"))]
+fn body_pictures(s: &Session) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    for b in s.doc.body.iter() {
+        if let wordcraft_doc::Block::Para(p) = &**b {
+            for o in &p.objects {
+                if let wordcraft_doc::para::InlineObject::Image { media, .. } = o {
+                    out.push((media.clone(), s.doc.media.get(media).map(|m| m.to_vec()).unwrap_or_default()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Insert a picture at the end of the body and select it, as a click on it does.
+#[cfg(not(target_arch = "wasm32"))]
+fn insert_selected_picture(s: &mut Session, png: &[u8]) {
+    run(s, "select.all", json!({}));
+    run(s, "select.collapse", json!({"end": true}));
+    run(s, "insert.picture", json!({"data": crate::cmd::insert::base64_encode(png)}));
+    let end = s.sel.ordered().1;
+    let mut start = end.clone();
+    start.off -= wordcraft_doc::para::OBJ.len_utf8();
+    run(s, "select.range", json!({"anchor": start, "focus": end}));
+}
+
+/// A picture copied in one document pastes into another with its picture: a copy names its
+/// pictures by their key in the document it came from, which the other document doesn't hold,
+/// or holds for a picture of its own.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_picture_copied_into_another_document_brings_its_picture() {
+    let red = png_of([200, 30, 30]);
+    let blue = png_of([30, 30, 200]);
+    let mut s = Session::new(wordcraft_doc::Document::from_text("A"));
+    let first = s.document_id();
+    insert_selected_picture(&mut s, &red);
+    let r = run(&mut s, "edit.copy", json!({}));
+    assert!(r["html"].as_str().is_some_and(|h| h.contains("data:image/png;base64,")), "the copy's HTML shows the picture");
+
+    // Another document, with a picture of its own under the same key.
+    s.add_document(wordcraft_doc::Document::from_text("B"));
+    insert_selected_picture(&mut s, &blue);
+    assert_eq!(body_pictures(&s), [("image1.png".to_string(), blue.clone())]);
+    run(&mut s, "select.collapse", json!({"end": true}));
+    run(&mut s, "edit.paste", json!({}));
+    let pics = body_pictures(&s);
+    assert_eq!(pics.len(), 2);
+    assert_eq!(pics[0], ("image1.png".to_string(), blue.clone()), "its own picture is untouched");
+    assert_eq!(pics[1].1, red, "the pasted picture shows the copied picture");
+    assert_ne!(pics[1].0, "image1.png");
+    // Undo takes the paste away, the pasted picture with it.
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(body_pictures(&s).len(), 1);
+    run(&mut s, "edit.redo", json!({}));
+
+    // Pasted again in the same document: the picture is there once.
+    run(&mut s, "edit.paste", json!({}));
+    let pics = body_pictures(&s);
+    assert_eq!(pics.len(), 3);
+    assert_eq!(pics[2], pics[1]);
+    assert_eq!(s.doc.media.len(), 2);
+
+    // Back in the first document, pasted where it came from: no second copy of its bytes.
+    s.switch_document(first).unwrap();
+    run(&mut s, "select.collapse", json!({"end": true}));
+    run(&mut s, "edit.paste", json!({}));
+    let pics = body_pictures(&s);
+    assert_eq!(pics.len(), 2);
+    assert!(pics.iter().all(|p| p == &("image1.png".to_string(), red.clone())));
+    assert_eq!(s.doc.media.len(), 1);
+}
+
+/// The same with a picture in a table.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_picture_in_a_table_comes_along_into_another_document() {
+    let red = png_of([200, 30, 30]);
+    let mut s = Session::new(wordcraft_doc::Document::from_text("A"));
+    run(&mut s, "insert.table", json!({"rows": 1, "cols": 1}));
+    run(&mut s, "insert.picture", json!({"data": crate::cmd::insert::base64_encode(&red)}));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "edit.copy", json!({}));
+    s.add_document(wordcraft_doc::Document::new());
+    run(&mut s, "edit.paste", json!({}));
+    let mut found = Vec::new();
+    for b in s.doc.body.iter() {
+        crate::cmd::paste::each_para(&mut (**b).clone(), 0, &mut |p| {
+            for o in &p.objects {
+                if let wordcraft_doc::para::InlineObject::Image { media, .. } = o {
+                    found.push(media.clone());
+                }
+            }
+        });
+    }
+    assert_eq!(found.len(), 1, "the table came with its picture");
+    assert_eq!(s.doc.media.get(&found[0]).map(|m| m.to_vec()), Some(red));
+}
+
+/// The drawings in the body: (kind, picture bytes if a picture).
+#[cfg(not(target_arch = "wasm32"))]
+fn body_drawings(s: &Session) -> Vec<(String, Vec<u8>)> {
+    use wordcraft_doc::para::InlineObject;
+    let mut out = Vec::new();
+    for b in s.doc.body.iter() {
+        if let wordcraft_doc::Block::Para(p) = &**b {
+            for o in &p.objects {
+                match o {
+                    InlineObject::Image { media, .. } => out.push(("picture".into(), s.doc.media.get(media).map(|m| m.to_vec()).unwrap_or_default())),
+                    InlineObject::Shape { kind, .. } => out.push((format!("{kind:?}"), Vec::new())),
+                    o if o.is_drawing() => out.push(("other".into(), Vec::new())),
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Pictures and shapes copied in one WordKu paste whole into another (another process, which has
+/// none of the first's copy): the copy puts them on the system clipboard as a Word XML document
+/// (`wordku`), which Paste reads back as a file. HTML alone would carry the picture, not the shape.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn pictures_and_shapes_copied_in_one_wordku_paste_into_another() {
+    let red = png_of([200, 30, 30]);
+    let mut a = Session::new(wordcraft_doc::Document::from_text("A"));
+    insert_selected_picture(&mut a, &red);
+    let end = a.sel.ordered().1;
+    run(&mut a, "select.collapse", json!({"end": true}));
+    run(&mut a, "insert.shape", json!({"kind": "star", "width": 60, "height": 60}));
+    let after = a.sel.ordered().1;
+    run(&mut a, "select.range", json!({"anchor": {"block": 0, "off": end.off - wordcraft_doc::para::OBJ.len_utf8()}, "focus": after}));
+    let copy = run(&mut a, "edit.copy", json!({}));
+    let wordku = copy["wordku"].as_str().expect("a copy of drawings goes whole").to_string();
+    assert_eq!(a.clipboard_wordku, wordku);
+    let html = copy["html"].as_str().unwrap_or("").to_string();
+
+    // Another WordKu: the system clipboard's text, HTML and WordKu's format.
+    let mut b = Session::new(wordcraft_doc::Document::from_text("B"));
+    run(&mut b, "select.all", json!({}));
+    run(&mut b, "select.collapse", json!({"end": true}));
+    run(&mut b, "edit.paste", json!({"text": "\u{FFFC}\u{FFFC}", "html": html, "wordku": wordku}));
+    let got = body_drawings(&b);
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[0], ("picture".to_string(), red.clone()), "the picture, with its bytes");
+    assert!(got[1].0.to_ascii_lowercase().contains("star"), "the shape, as a shape: {got:?}");
+    // Paste Special lists it as Formatted Text and pastes it.
+    let r = run(&mut b, "edit.pasteSpecial", json!({"text": "x", "wordku": wordku}));
+    assert!(r["formats"].as_array().unwrap().iter().any(|f| f["id"] == "formatted"));
+    run(&mut b, "edit.pasteSpecial", json!({"as": "formatted", "text": "x", "wordku": wordku}));
+    assert_eq!(body_drawings(&b).len(), 4);
+
+    // Not a Word XML document, or not one at all: the text is pasted as without it.
+    let mut c = Session::new(wordcraft_doc::Document::from_text("C"));
+    run(&mut c, "edit.paste", json!({"text": "plain", "wordku": "<x/>"}));
+    run(&mut c, "edit.paste", json!({"text": "!", "wordku": "\u{1}junk"}));
+    assert!(body_drawings(&c).is_empty());
+    assert!(c.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("plain!"));
+
+    // A copy of text alone isn't put there.
+    run(&mut a, "select.all", json!({}));
+    run(&mut a, "select.range", json!({"anchor": {"block": 0, "off": 0}, "focus": {"block": 0, "off": 1}}));
+    let copy = run(&mut a, "edit.copy", json!({}));
+    assert!(copy.get("wordku").is_none());
+    assert!(a.clipboard_wordku.is_empty());
+}
