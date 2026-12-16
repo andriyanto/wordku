@@ -3004,13 +3004,61 @@ fn copying_a_picture_replaces_the_clipboards_old_text() {
     a.run("insert.picture", json!({"data": data})).unwrap();
     assert!(crate::objects::selected(&a).is_some());
     a.run("edit.copy", json!({})).unwrap();
-    assert_eq!(last_copied(&ctx).as_deref(), Some(""), "the old text is gone from the system clipboard");
+    assert_eq!(last_copied(&ctx).as_deref(), Some(crate::system_clipboard::OBJECT_TEXT), "the old text is gone from the system clipboard");
 
-    // The system clipboard now holds no text, so Paste finds no text to send: our copy.
+    // Paste with nothing read from the system clipboard: our copy.
     a.run("select.collapse", json!({"end": true})).unwrap();
     a.run("edit.paste", json!({})).unwrap();
     assert_eq!(object_count(&mut a), 2, "Paste duplicated the picture");
     assert_eq!(body_text(&a).matches(UNSAVED).count(), 1, "and didn't paste the old text");
+}
+
+/// A copied picture or shape pastes with Ctrl+V on the desktop. The desktop shell sends Ctrl+V as
+/// a paste event only when the system clipboard holds some text, and never passes on the keys of
+/// the shortcut, so a copy that left the clipboard's text empty made Ctrl+V do nothing (only the
+/// ribbon's Paste worked). The copy now leaves the object replacement character there, which
+/// Ctrl+V carries and Paste takes for our copy; the ribbon's Paste reads it from the clipboard.
+#[test]
+fn a_copied_shape_or_picture_pastes_with_ctrl_v() {
+    use crate::system_clipboard::OBJECT_TEXT;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let ctx = egui::Context::default();
+    let picture = json!({"data": wordcraft_engine::cmd::insert::base64_encode(&png_bytes([200, 30, 30, 255]))});
+    for (insert, params) in [("insert.shape", json!({"kind": "rectangle", "width": 100, "height": 50})), ("insert.picture", picture)] {
+        // A desktop system clipboard: what egui copies is its text.
+        let system: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+        let mut a = typed();
+        let read = system.clone();
+        a.services.clipboard_text = Some(Box::new(move || Some(read.borrow().clone())));
+        a.services.clipboard_picture = Some(Box::new(|| None));
+        a.ctx = Some(ctx.clone());
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        a.run(insert, params).unwrap();
+        assert!(crate::objects::selected(&a).is_some(), "{insert}: the object is selected");
+        a.run("edit.copy", json!({})).unwrap();
+        let copied = ctx.output(|o| {
+            o.commands.iter().rev().find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+        });
+        assert_eq!(copied.as_deref(), Some(OBJECT_TEXT), "{insert}: text Ctrl+V can carry");
+        *system.borrow_mut() = OBJECT_TEXT.to_string();
+        // Ctrl+V: the paste event carries the clipboard's text.
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        a.run("edit.paste", json!({"text": OBJECT_TEXT})).unwrap();
+        assert_eq!(object_count(&mut a), 2, "{insert}: Ctrl+V pasted the copy");
+        // The ribbon's Paste reads it from the clipboard.
+        a.run("edit.paste", json!({})).unwrap();
+        assert_eq!(object_count(&mut a), 3, "{insert}: Paste pasted it again");
+        assert_eq!(body_text(&a).matches(UNSAVED).count(), 1, "{insert}: no text pasted");
+        // Text copied in another program since is pasted as that text.
+        *system.borrow_mut() = "elsewhere".into();
+        a.run("edit.paste", json!({})).unwrap();
+        assert!(body_text(&a).contains("elsewhere"), "{insert}: another program's text");
+        assert_eq!(object_count(&mut a), 3);
+    }
 }
 
 /// #1265: every user entry point publishes Cut to the one clipboard sink — the ribbon's button
