@@ -224,6 +224,13 @@ such as `Letter`, `Legal`, `A4`) is Scale to paper size (#2108): every page is s
 paper and centred, and native jobs ask the spooler for that `media`; the document's page size is
 unchanged. `file.printPdf` takes it too; an unknown paper submits no job.
 
+`reverse: true` (File › Print › Print in reverse order) prints each copy's sheet sides last
+first, so a printer that stacks its output face up leaves the first page on top. A two-sided
+job reverses whole sheets instead, each keeping its front before its back (an odd last page gets
+a blank back): native printing does so when `ui.printSettings` has `duplex` `longEdge` or
+`shortEdge`, booklets always, and `file.printPdf` when given `duplex: true`. The preview keeps
+document order.
+
 `engine.commands {"search":"print"}` lists the engine print commands and the app-owned
 `ui.printSettings`, `ui.printSubmit`, and legacy `ui.print` alias, with current enablement
 and their parameter documentation. Search is case-insensitive across IDs, labels, locations

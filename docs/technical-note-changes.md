@@ -450,3 +450,14 @@ or shape pastes another program's newer one: the clipboard's copy is compared wi
 (`Session::clipboard_wordku`). On X11 a copy can't carry the format (arboard serves its own
 targets only), so there the HTML carries the pictures alone. The Windows and macOS code has not
 been built here (only Linux); the Printing workflow builds the app on both for a pull request.
+
+## 23. Print in reverse order (17 December 2026)
+
+File › Print has **Print in reverse order** (Word keeps it in Options › Advanced › Print): each
+copy prints its last page first, so a printer that stacks its output face up leaves the first
+page on top. On two sides, reversing the pages would put every back in front, so a two-sided job
+(the printer's duplex set to long or short edge) and a booklet reverse whole sheets, each front
+before its back, with a blank back for an odd last page (`pdf/src/imposition.rs`, `Reverse`).
+Copies repeat the reversed copy. The print jobs' `reverse` and `duplex` params
+(`engine/src/print.rs`), `docs/control-protocol.md`. The preview keeps document order. Not
+saved with the document or the settings, like the other Print page choices.

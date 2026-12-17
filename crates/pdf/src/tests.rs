@@ -2778,6 +2778,30 @@ fn imposed_pdf_keeps_text_sheet_geometry_and_copy_boundaries() {
     }
 }
 
+/// Print in reverse order: one-sided jobs print the last side first; two-sided jobs and booklets
+/// reverse whole sheets, front before back, with a blank back for an odd last side; copies
+/// repeat the reversed copy.
+#[test]
+fn reversed_print_jobs_keep_fronts_in_front() {
+    use crate::imposition::{Imposition, Reverse};
+    let d = Document::from_text("PAGEONE\u{c}PAGETWO\u{c}PAGETHREE\u{c}PAGEFOUR\u{c}PAGEFIVE");
+    let text = |opts: &PdfOptions| -> Vec<String> {
+        let bytes = export(&d, opts).unwrap();
+        extract_text(&bytes).iter().map(|s| s.split_whitespace().collect::<String>()).collect()
+    };
+    let base = PdfOptions { tagged: false, paper: Some((612.0, 792.0)), ..Default::default() };
+    let sides = PdfOptions { sheet_reverse: Reverse::Sides, ..base.clone() };
+    assert_eq!(text(&sides), ["PAGEFIVE", "PAGEFOUR", "PAGETHREE", "PAGETWO", "PAGEONE"]);
+    let sheets = PdfOptions { sheet_reverse: Reverse::Sheets, ..base.clone() };
+    assert_eq!(text(&sheets), ["PAGEFIVE", "", "PAGETHREE", "PAGEFOUR", "PAGEONE", "PAGETWO"], "a blank back after page five");
+    let two = PdfOptions { sheet_reverse: Reverse::Sheets, sheet_copies: 2, ..base.clone() };
+    assert_eq!(text(&two).len(), 12, "each copy is the reversed copy");
+    let booklet = PdfOptions { imposition: Imposition::Booklet { reverse: false }, sheet_reverse: Reverse::Sheets, ..base.clone() };
+    assert_eq!(text(&booklet), ["PAGETHREE", "PAGEFOURPAGEFIVE", "PAGEONE", "PAGETWO"], "booklet sheets reversed, each front first");
+    let off = text(&base);
+    assert_eq!(off.first().map(String::as_str), Some("PAGEONE"));
+}
+
 /// Every supported grid preserves chosen page order and stays within the sheet.
 #[test]
 fn imposed_grids_are_bounded_and_invalid_modes_fail() {

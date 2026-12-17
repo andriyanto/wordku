@@ -14,6 +14,41 @@ pub enum Imposition {
     Booklet { reverse: bool },
 }
 
+/// The order sheet sides print in (File › Print › Print in reverse order), so a printer that
+/// stacks its output face up leaves the first page on top.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reverse {
+    /// First side first.
+    #[default]
+    Off,
+    /// Last side first: for one-sided printing.
+    Sides,
+    /// Last sheet first, each with its front before its back: for two-sided printing and
+    /// booklets, where reversing the sides would put each back in front. An odd last side gets
+    /// a blank back first, so every front stays a front.
+    Sheets,
+}
+
+impl Reverse {
+    /// `sides` (one copy's sheet sides, in print order) in this order.
+    pub fn apply(self, sides: Vec<Sheet>) -> Vec<Sheet> {
+        match self {
+            Reverse::Off => sides,
+            Reverse::Sides => sides.into_iter().rev().collect(),
+            Reverse::Sheets => {
+                let mut sides = sides;
+                if !sides.len().is_multiple_of(2)
+                    && let Some(last) = sides.last()
+                {
+                    let blank = Sheet { width: last.width, height: last.height, slots: Vec::new() };
+                    sides.push(blank);
+                }
+                sides.chunks(2).rev().flat_map(|pair| pair.iter().cloned()).collect()
+            }
+        }
+    }
+}
+
 /// One logical page's location on a physical sheet side, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
