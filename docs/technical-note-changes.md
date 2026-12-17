@@ -461,3 +461,19 @@ before its back, with a blank back for an odd last page (`pdf/src/imposition.rs`
 Copies repeat the reversed copy. The print jobs' `reverse` and `duplex` params
 (`engine/src/print.rs`), `docs/control-protocol.md`. The preview keeps document order. Not
 saved with the document or the settings, like the other Print page choices.
+
+## 24. A document mixing papers prints each on its own paper (17 December 2026)
+
+A printer job takes one paper size and orientation for all its pages: on Windows the first
+page's (craft-print turns the other pages a quarter turn and shrinks larger ones onto it), with
+CUPS the first page's orientation and the tray's paper. A document mixing papers (A4 and A3,
+portrait and landscape sections) printed everything on the first page's paper. Printing to a
+printer now sends one job for each run of pages on one paper size and orientation
+(`Session::print_job_parts`), each asking for its paper (`media`) and orientation, so the
+printer takes A3 from the A3 tray; the next job is submitted only once the one before it has
+reached the spooler (`printing::Queue`, `printing::advance`), so they print in page order.
+Collated copies print the whole document once per copy; uncollated ones leave each job's copies
+to the spooler; Print in reverse order prints the last run first. A job that fails, or Cancel,
+stops the rest. A document on one paper, pages scaled to one paper and several pages per sheet
+or a booklet stay one job, as before. Each run starts on a new sheet, so on two sides the last
+page of one run and the first of the next don't share a sheet. Untested on a printer.

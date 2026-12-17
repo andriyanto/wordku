@@ -231,6 +231,12 @@ a blank back): native printing does so when `ui.printSettings` has `duplex` `lon
 `shortEdge`, booklets always, and `file.printPdf` when given `duplex: true`. The preview keeps
 document order.
 
+Native printing of a document mixing paper sizes or orientations sends one spooler job per run
+of pages on one paper, each with its `media` and orientation, submitted one after the other once
+the previous one has reached the spooler; `ui.printSettings` shows each job's status, and
+collated copies repeat the whole run of jobs per copy. Scaling to one `paper`, several pages per
+sheet or a booklet keep one job.
+
 `engine.commands {"search":"print"}` lists the engine print commands and the app-owned
 `ui.printSettings`, `ui.printSubmit`, and legacy `ui.print` alias, with current enablement
 and their parameter documentation. Search is case-insensitive across IDs, labels, locations

@@ -645,6 +645,8 @@ pub struct WordApp {
     pub ui: UiState,
     pub services: Services,
     pub printing: printing::State,
+    /// The printer jobs still to submit of a print that takes several (`printing::Queue`).
+    pub print_queue: Option<printing::Queue>,
     print_feedback_seen: Option<printing::Feedback>,
     pub canvas: canvas::CanvasState,
     /// Content control frames, check boxes and lists on the page.

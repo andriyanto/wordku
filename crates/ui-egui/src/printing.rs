@@ -148,6 +148,8 @@ pub fn cancel(app: &mut crate::WordApp) -> Result<serde_json::Value, String> {
     let old = std::mem::take(&mut app.printing);
     app.printing.settings = old.settings;
     app.printing.printers = old.printers;
+    // The rest of a print of several jobs isn't sent either.
+    app.print_queue = None;
     app.status(tl!("Printing cancelled. Nothing was sent to the printer."));
     Ok(serde_json::json!({"cancelled": true}))
 }
@@ -169,6 +171,85 @@ pub fn pwg_media(paper: &str) -> Option<&'static str> {
         "Envelope DL" => "iso_dl_110x220mm",
         _ => return None,
     })
+}
+
+/// The spooler's orientation options for a job of `landscape` sheets.
+fn orientation_options(options: &mut Vec<(String, String)>, landscape: bool) {
+    if landscape {
+        options.push(("orientation-requested".into(), "4".into()));
+        options.push(("landscape".into(), "true".into()));
+    } else {
+        options.push(("orientation-requested".into(), "3".into()));
+    }
+}
+
+/// The printer jobs of a print still to submit, when it takes more than one: a document mixing
+/// paper sizes or orientations prints each run of pages on one paper as a job of its own
+/// ([`wordcraft_engine::print::PrintPart`]). Each job is submitted when the one before it has
+/// reached the spooler ([`advance`]), so they reach the printer in order. Collated copies print
+/// the whole document once per copy (each job one copy); uncollated ones leave the copies of
+/// each job to the spooler.
+pub struct Queue {
+    parts: Vec<(Vec<u8>, Vec<(String, String)>)>,
+    settings: Settings,
+    collate: bool,
+    /// Each copy is its own round of the parts.
+    per_copy: bool,
+    next: usize,
+}
+
+impl Queue {
+    fn new(parts: Vec<(Vec<u8>, Vec<(String, String)>)>, settings: Settings, collate: bool) -> Queue {
+        let per_copy = collate && settings.copies > 1;
+        Queue { parts, settings, collate, per_copy, next: 0 }
+    }
+
+    /// How many jobs the print is.
+    pub fn total(&self) -> usize {
+        self.parts.len().saturating_mul(if self.per_copy { self.settings.copies.clamp(1, 999) as usize } else { 1 })
+    }
+
+    /// The next job to submit: its PDF, settings and options.
+    fn next(&mut self) -> Option<(Vec<u8>, Settings, Vec<(String, String)>)> {
+        if self.next >= self.total() || self.parts.is_empty() {
+            return None;
+        }
+        let (pdf, options) = self.parts.get(self.next % self.parts.len())?;
+        self.next += 1;
+        let mut settings = self.settings.clone();
+        if self.per_copy {
+            settings.copies = 1;
+        }
+        Some((pdf.clone(), settings, options.clone()))
+    }
+}
+
+/// Submit a queued print's next job once the one before it has reached the spooler; a job that
+/// failed or was cancelled stops the rest (its message says why).
+pub(crate) fn advance(app: &mut crate::WordApp) {
+    if app.printing.busy() {
+        return;
+    }
+    let Some(queue) = app.print_queue.as_mut() else { return };
+    if !matches!(app.printing.message, Some(Feedback::Submitted(_))) {
+        if queue.next < queue.total() {
+            log::warn!("print: {} of {} jobs were not sent after one failed", queue.total() - queue.next, queue.total());
+        }
+        app.print_queue = None;
+        return;
+    }
+    let collate = queue.collate;
+    let Some((bytes, settings, options)) = queue.next() else {
+        app.print_queue = None;
+        return;
+    };
+    let Some(submit) = &app.services.print_native else {
+        app.print_queue = None;
+        return;
+    };
+    if app.printing.begin(submit(bytes, settings, collate, options)).is_err() {
+        app.print_queue = None;
+    }
 }
 
 /// Build the upstream page-range/markup PDF and hand it to the chosen host print flow.
@@ -204,18 +285,53 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
     }
     let colour = if app.ui.print_backgrounds { None } else { app.session.doc.settings.page_color.take() };
     let picture = if app.ui.print_backgrounds { None } else { app.session.doc.settings.page_picture.take() };
-    let pdf = app.session.print_job_pdf(&pdf_params).map_err(|error| error.to_string());
+    // A printer job takes one paper: a document mixing paper sizes or orientations goes to the
+    // printer as one job for each run of pages on one paper, one after the other (`Queue`).
+    let pdf = if native {
+        app.session.print_job_parts(&pdf_params)
+    } else {
+        app.session.print_job_pdf(&pdf_params).map(|(pdf, plan)| (vec![wordcraft_engine::print::PrintPart { pdf, sheet: (0.0, 0.0) }], plan))
+    }
+    .map_err(|error| error.to_string());
     if colour.is_some() {
         app.session.doc.settings.page_color = colour;
     }
     if picture.is_some() {
         app.session.doc.settings.page_picture = picture;
     }
-    let result = pdf.and_then(|(bytes, plan)| {
+    let result = pdf.and_then(|(mut parts, plan)| {
         if native && plan.chosen.checked_mul(settings.copies as usize).is_none_or(|pages| pages > wordcraft_engine::print::MAX_PRINT_PAGES) {
             return Err("the selected pages and copies exceed the print-job page limit".into());
         }
-        let len = bytes.len();
+        let len: usize = parts.iter().map(|p| p.pdf.len()).sum();
+        if parts.len() > 1
+            && let Some(submit) = &app.services.print_native
+        {
+            let explicit = match params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.ui.print.orientation) {
+                "landscape" => Some(true),
+                "portrait" => Some(false),
+                _ => None,
+            };
+            let parts: Vec<(Vec<u8>, Vec<(String, String)>)> = parts
+                .into_iter()
+                .map(|part| {
+                    let mut options = Vec::new();
+                    // Each run on its own paper, so the printer takes it from the right tray.
+                    if let Some(media) = wordcraft_engine::print::paper_name(part.sheet).and_then(pwg_media) {
+                        options.push(("media".into(), media.into()));
+                    }
+                    orientation_options(&mut options, explicit.unwrap_or(part.sheet.0 > part.sheet.1));
+                    (part.pdf, options)
+                })
+                .collect();
+            let mut queue = Queue::new(parts, settings, collate);
+            let (bytes, job, options) = queue.next().ok_or("no pages to print")?;
+            app.printing.begin(submit(bytes, job, collate, options)).map_err(|_| "A print job is already being submitted.".to_owned())?;
+            app.print_queue = Some(queue);
+            app.print_feedback_seen = None;
+            return Ok(len);
+        }
+        let bytes = parts.pop().map(|p| p.pdf).ok_or("no pages to print")?;
         if let Some(submit) = &app.services.print_native {
             let mut print_options = Vec::new();
             let orientation = params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.ui.print.orientation);
@@ -239,13 +355,9 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
             if let Some(media) = wordcraft_engine::print::paper(params).ok().flatten().and_then(|(name, _, _)| pwg_media(name)) {
                 print_options.push(("media".into(), media.into()));
             }
-            if is_landscape {
-                print_options.push(("orientation-requested".into(), "4".into()));
-                print_options.push(("landscape".into(), "true".into()));
-            } else {
-                print_options.push(("orientation-requested".into(), "3".into()));
-            }
+            orientation_options(&mut print_options, is_landscape);
             app.printing.begin(submit(bytes, settings, collate, print_options)).map_err(|_| "A print job is already being submitted.".to_owned())?;
+            app.print_queue = None;
             app.print_feedback_seen = None;
         } else if let Some(print) = &app.services.print {
             print(&bytes)?;

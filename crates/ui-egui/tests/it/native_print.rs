@@ -561,3 +561,70 @@ fn native_reverse_order_reverses_sheets_when_printing_two_sided() {
     assert_eq!(sides(&jobs[0]), 3);
     assert_eq!(sides(&jobs[1]), 4, "two sides: whole sheets, with a blank back for page three");
 }
+
+/// A document mixing papers (A4 portrait, A3 landscape, A4 portrait) prints one job per run of
+/// pages on one paper, each asking the spooler for its paper and orientation, one after the
+/// other: the next is submitted once the one before reached the spooler. Collated copies repeat
+/// the whole document per copy; uncollated ones leave copies to the spooler; a failed job stops
+/// the rest.
+#[test]
+fn mixed_papers_print_one_job_per_paper_in_order() {
+    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+    for (id, v) in [
+        ("layout.size", json!({"name": "A4"})),
+        ("text.insert", json!({"text": "one"})),
+        ("layout.break", json!({"kind": "nextPage"})),
+        ("layout.size", json!({"name": "A3"})),
+        ("layout.orientation", json!({"value": "landscape"})),
+        ("text.insert", json!({"text": "two"})),
+        ("layout.break", json!({"kind": "nextPage"})),
+        ("layout.size", json!({"name": "A4"})),
+        ("layout.orientation", json!({"value": "portrait"})),
+        ("text.insert", json!({"text": "three"})),
+    ] {
+        app.run(id, v).unwrap();
+    }
+    app.printing.printers.push(Printer { name: "Queue".into(), label: String::new(), default: true });
+    let jobs = Rc::new(RefCell::new(Vec::new()));
+    let fail_at = Rc::new(RefCell::new(usize::MAX));
+    let (observed, failing) = (jobs.clone(), fail_at.clone());
+    app.services.print_native = Some(Box::new(move |_bytes, settings, collate, options| {
+        let n = observed.borrow().len();
+        let paper = options.iter().find(|(k, _)| k == "media").map(|(_, v)| v.clone()).unwrap_or_default();
+        let turned = options.iter().find(|(k, _)| k == "orientation-requested").map(|(_, v)| v.clone()).unwrap_or_default();
+        observed.borrow_mut().push((paper, turned, settings.copies, collate));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        sender.send(if n == *failing.borrow() { Err("paper jam".into()) } else { Ok(format!("job {n}")) }).unwrap();
+        receiver
+    }));
+    let finish = |app: &mut WordApp| {
+        for _ in 0..20 {
+            app.printing.poll(&egui::Context::default());
+            app.poll_printing(&egui::Context::default());
+        }
+    };
+    let papers = |jobs: &[(String, String, u32, bool)]| jobs.iter().map(|j| (j.0.clone(), j.1.clone())).collect::<Vec<_>>();
+    let a4 = ("iso_a4_210x297mm".to_string(), "3".to_string());
+    let a3 = ("iso_a3_297x420mm".to_string(), "4".to_string());
+
+    app.run("ui.printSettings", json!({"printer":"Queue","copies":2})).unwrap();
+    app.run("ui.printSubmit", json!({"collate": true})).unwrap();
+    assert_eq!(jobs.borrow().len(), 1, "one job at a time");
+    finish(&mut app);
+    assert_eq!(papers(&jobs.borrow()), [a4.clone(), a3.clone(), a4.clone(), a4.clone(), a3.clone(), a4.clone()], "each copy whole, in order");
+    assert!(jobs.borrow().iter().all(|j| j.2 == 1 && j.3));
+    assert!(app.print_queue.is_none());
+
+    jobs.borrow_mut().clear();
+    app.run("ui.printSubmit", json!({"collate": false})).unwrap();
+    finish(&mut app);
+    assert_eq!(papers(&jobs.borrow()), [a4.clone(), a3, a4]);
+    assert!(jobs.borrow().iter().all(|j| j.2 == 2 && !j.3), "the spooler makes the copies");
+
+    jobs.borrow_mut().clear();
+    *fail_at.borrow_mut() = 1;
+    app.run("ui.printSubmit", json!({"collate": false})).unwrap();
+    finish(&mut app);
+    assert_eq!(jobs.borrow().len(), 2, "after the failed job nothing more is sent");
+    assert!(app.print_queue.is_none());
+}
