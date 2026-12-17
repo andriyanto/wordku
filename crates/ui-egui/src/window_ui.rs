@@ -165,6 +165,7 @@ impl WordApp {
             session: _,
             services: _,
             printing: _,
+            print_queue: _,
             print_feedback_seen: _,
             font_generation: _,
             integrated_titlebar: _,

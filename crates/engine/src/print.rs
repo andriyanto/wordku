@@ -230,6 +230,23 @@ impl Session {
 
     /// Render a shared sheet plan for a saved PDF or an annotation-free printer job.
     fn print_pdf_with(&self, v: &Value, links: bool) -> Result<(Vec<u8>, PrintPlan), CmdError> {
+        let (parts, plan) = self.print_parts_with(v, links, false)?;
+        let pdf = parts.into_iter().next().map(|p| p.pdf).ok_or_else(|| CmdError::Failed("no pages to print".into()))?;
+        Ok((pdf, plan))
+    }
+
+    /// The printer job `v` describes ([`Self::print_job_pdf`]) as one PDF for each run of pages
+    /// printed on one paper size and orientation, in print order. A printer job takes one paper
+    /// for all its pages, so a document mixing them (A4 and A3, portrait and landscape) prints
+    /// each run as a job of its own, on its own paper, one after the other. A document on one
+    /// paper, pages scaled to one paper (`paper`), and several pages per sheet or a booklet
+    /// (which put every page on one sheet size) are one part, the same PDF as
+    /// [`Self::print_job_pdf`]. With `reverse`, the last run prints first, its pages reversed.
+    pub fn print_job_parts(&self, v: &Value) -> Result<(Vec<PrintPart>, PrintPlan), CmdError> {
+        self.print_parts_with(v, false, true)
+    }
+
+    fn print_parts_with(&self, v: &Value, links: bool, split: bool) -> Result<(Vec<PrintPart>, PrintPlan), CmdError> {
         if !v.is_object() {
             return Err(CmdError::Params("print settings must be an object".into()));
         }
@@ -243,23 +260,69 @@ impl Session {
         single["copies"] = json!(1);
         let single_plan = self::plan(&single, lay.pages.len(), self.current_pages(&lay))?;
         let paper = imposed_paper(v, &lay, &single_plan.pages)?;
-        let opts = wordcraft_pdf::PdfOptions {
-            pages: Some(single_plan.pages),
-            imposition: imposition(v)?,
-            sheet_copies: plan.copies,
-            sheet_collate: p::bool(v, "collate").unwrap_or(true),
-            sheet_reverse: reverse(v)?,
-            // Repeated pages would repeat the structure tree's entries too.
-            tagged: plan.copies <= 1,
-            include_markup: markup.markup,
-            comments: markup.comments,
-            paper,
-            links,
-            ..Default::default()
+        let mode = imposition(v)?;
+        let order = reverse(v)?;
+        let failed = |e: wordcraft_pdf::PdfError| CmdError::Failed(e.to_string());
+        // Runs of pages on one sheet size; the other way round is another run (orientation).
+        let runs: Vec<Vec<usize>> = if split && mode == Imposition::Single && paper.is_none() {
+            let sides = mode.sheets(&lay, &single_plan.pages, None).map_err(failed)?;
+            let mut runs: Vec<(Vec<usize>, (f32, f32))> = Vec::new();
+            for (page, side) in single_plan.pages.iter().zip(&sides) {
+                let size = (side.width, side.height);
+                match runs.last_mut() {
+                    Some((pages, at)) if same_sheet(*at, size) => pages.push(*page),
+                    _ => runs.push((vec![*page], size)),
+                }
+            }
+            let mut runs: Vec<Vec<usize>> = runs.into_iter().map(|(pages, _)| pages).collect();
+            if order != Reverse::Off {
+                runs.reverse();
+            }
+            runs
+        } else {
+            vec![single_plan.pages]
         };
-        let bytes = wordcraft_pdf::export_layout(doc, &lay, &opts).map_err(|e| CmdError::Failed(e.to_string()))?;
-        Ok((bytes, plan))
+        let mut parts = Vec::with_capacity(runs.len());
+        for pages in runs {
+            let sheet = mode.sheets(&lay, &pages, paper).map_err(failed)?.first().map_or((0.0, 0.0), |s| (s.width, s.height));
+            let opts = wordcraft_pdf::PdfOptions {
+                pages: Some(pages),
+                imposition: mode,
+                sheet_copies: plan.copies,
+                sheet_collate: p::bool(v, "collate").unwrap_or(true),
+                sheet_reverse: order,
+                // Repeated pages would repeat the structure tree's entries too.
+                tagged: plan.copies <= 1,
+                include_markup: markup.markup,
+                comments: markup.comments,
+                paper,
+                links,
+                ..Default::default()
+            };
+            let pdf = wordcraft_pdf::export_layout(doc, &lay, &opts).map_err(failed)?;
+            parts.push(PrintPart { pdf, sheet });
+        }
+        Ok((parts, plan))
     }
+}
+
+/// One printer job of a print ([`Session::print_job_parts`]): its PDF and the size of its sheet
+/// sides (width, height in points), which all of them share.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrintPart {
+    pub pdf: Vec<u8>,
+    pub sheet: (f32, f32),
+}
+
+/// Two sheet sizes the same paper the same way round (within a point: layouts round).
+fn same_sheet(a: (f32, f32), b: (f32, f32)) -> bool {
+    (a.0 - b.0).abs() <= 1.0 && (a.1 - b.1).abs() <= 1.0
+}
+
+/// The Layout › Size name of a sheet `size` (either way round), if it is a standard paper.
+pub fn paper_name(size: (f32, f32)) -> Option<&'static str> {
+    let (short, long) = (size.0.min(size.1), size.0.max(size.1));
+    wordcraft_geom::PAPER_SIZES.iter().find(|(_, w, h)| (w.min(*h) - short).abs() <= 2.0 && (w.max(*h) - long).abs() <= 2.0).map(|(n, _, _)| *n)
 }
 
 /// `file.printPdf`: write the print job's PDF to `path` (no dialogs).
@@ -416,6 +479,57 @@ mod tests {
 #[cfg(test)]
 mod imposition_tests {
     use super::*;
+
+    /// A4 portrait, then A3 landscape, then two A4 portrait pages.
+    fn mixed_papers() -> Session {
+        let mut s = Session::new(wordcraft_doc::Document::new());
+        let run = |s: &mut Session, id: &str, v: Value| s.run(id, &v).unwrap();
+        run(&mut s, "layout.size", json!({"name": "A4"}));
+        run(&mut s, "text.insert", json!({"text": "one"}));
+        run(&mut s, "layout.break", json!({"kind": "nextPage"}));
+        run(&mut s, "layout.size", json!({"name": "A3"}));
+        run(&mut s, "layout.orientation", json!({"value": "landscape"}));
+        run(&mut s, "text.insert", json!({"text": "two"}));
+        run(&mut s, "layout.break", json!({"kind": "nextPage"}));
+        run(&mut s, "layout.size", json!({"name": "A4"}));
+        run(&mut s, "layout.orientation", json!({"value": "portrait"}));
+        run(&mut s, "text.insert", json!({"text": "three"}));
+        run(&mut s, "insert.pageBreak", json!({}));
+        run(&mut s, "text.insert", json!({"text": "four"}));
+        s
+    }
+
+    /// A printer job takes one paper, so a document mixing papers and orientations prints one
+    /// job per run of pages on one paper, in order (reversed: the last run first). One paper,
+    /// pages scaled to one paper and several pages per sheet stay one job, the job PDF as before.
+    #[test]
+    fn mixed_papers_print_as_one_job_per_run_in_order() {
+        let s = mixed_papers();
+        assert_eq!(s.export_layout().pages.len(), 4);
+        let sides = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/MediaBox[").count();
+        let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1.0 && (a.1 - b.1).abs() < 1.0;
+        let (a4, a3) = ((595.28, 841.89), (1190.55, 841.89));
+        let (parts, plan) = s.print_job_parts(&json!({})).unwrap();
+        assert_eq!(plan.chosen, 4);
+        let shape: Vec<((f32, f32), usize)> = parts.iter().map(|p| (p.sheet, sides(&p.pdf))).collect();
+        assert_eq!(shape.len(), 3, "{shape:?}");
+        assert!(near(shape[0].0, a4) && shape[0].1 == 1);
+        assert!(near(shape[1].0, a3) && shape[1].1 == 1, "A3 landscape on its own: {shape:?}");
+        assert!(near(shape[2].0, a4) && shape[2].1 == 2);
+        assert_eq!(parts.iter().map(|p| paper_name(p.sheet)).collect::<Vec<_>>(), [Some("A4"), Some("A3"), Some("A4")]);
+        // Reversed: the last run first.
+        let (parts, _) = s.print_job_parts(&json!({"reverse": true})).unwrap();
+        assert_eq!(parts.iter().map(|p| sides(&p.pdf)).collect::<Vec<_>>(), [2, 1, 1]);
+        assert!(near(parts[1].sheet, a3));
+        // A range inside one run, scaled to one paper, or several pages per sheet: one job.
+        for v in [json!({"pages": "3-4"}), json!({"paper": "A4"}), json!({"pagesPerSheet": 2})] {
+            let (parts, _) = s.print_job_parts(&v).unwrap();
+            assert_eq!(parts.len(), 1, "{v}");
+            assert_eq!(parts[0].pdf, s.print_job_pdf(&v).unwrap().0, "{v}: the same PDF as before");
+        }
+        assert_eq!(paper_name((612.0, 792.0)), Some("Letter"));
+        assert_eq!(paper_name((500.0, 500.0)), None);
+    }
 
     /// `reverse` and `duplex` choose the order; anything but a boolean is refused, and printing
     /// in reverse order leaves the document as it was.

@@ -102,6 +102,7 @@ impl WordApp {
             },
             services,
             printing: Default::default(),
+            print_queue: None,
             print_feedback_seen: None,
             integrated_titlebar: false,
             mac_titlebar: chrome::MacTitleBar::default(),
@@ -229,6 +230,7 @@ impl WordApp {
     /// Terminal feedback also reaches the normal window when printing starts through control.
     pub fn poll_printing(&mut self, ctx: &egui::Context) {
         self.printing.poll(ctx);
+        printing::advance(self);
         self.print_feedback();
     }
 
@@ -384,6 +386,7 @@ impl WordApp {
         if self.windows.native() {
             let doc = self.session.document_id();
             if self.print_document.is_none_or(|d| d == doc || !self.session.is_open(d)) {
+                printing::advance(self);
                 self.print_feedback();
             }
         }
