@@ -25,6 +25,8 @@ pub struct PdfOptions {
     pub sheet_copies: u32,
     /// Collate physical sheet sides when repeating a print job.
     pub sheet_collate: bool,
+    /// Print the sheet sides of each copy last first (File › Print › Print in reverse order).
+    pub sheet_reverse: imposition::Reverse,
     /// Pages to export (0-based layout page indexes, in output order); `None` = all.
     pub pages: Option<Vec<usize>>,
     /// Title / author overrides (default: the document properties).
@@ -88,6 +90,7 @@ impl Default for PdfOptions {
             imposition: Default::default(),
             sheet_copies: 1,
             sheet_collate: true,
+            sheet_reverse: imposition::Reverse::Off,
             pages: None,
             title: None,
             author: None,

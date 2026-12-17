@@ -522,3 +522,42 @@ fn native_print_job_leaves_out_link_annotations() {
         assert!(annots(&saved), "a saved print PDF keeps its links");
     }
 }
+
+/// Print in reverse order: File › Print's setting goes to the job; on two sides the PDF reverses
+/// whole sheets (a blank back keeps page one a front), on one side it reverses the pages.
+#[test]
+fn native_reverse_order_reverses_sheets_when_printing_two_sided() {
+    let mut doc = wordcraft_doc::Document::new();
+    doc.core.created = "2026-01-01T00:00:00Z".into();
+    let mut app = WordApp::new(Session::new(doc), Services::default());
+    for page in 1..=3 {
+        app.run("text.insert", json!({"text":format!("Distinct page {page}")})).unwrap();
+        if page < 3 {
+            app.run("insert.pageBreak", json!({})).unwrap();
+        }
+    }
+    app.printing.printers.push(Printer { name: "Queue".into(), label: String::new(), default: true });
+    let jobs = Rc::new(RefCell::new(Vec::new()));
+    let observed = jobs.clone();
+    app.services.print_native = Some(Box::new(move |bytes, _, _, _| {
+        observed.borrow_mut().push(bytes);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        sender.send(Ok("queued".into())).unwrap();
+        receiver
+    }));
+    app.ui.print.reverse = true;
+    assert_eq!(app.ui.print.params()["reverse"], true);
+    let sides = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/MediaBox[").count();
+
+    app.run("ui.printSettings", json!({"printer":"Queue","duplex":"off"})).unwrap();
+    app.run("ui.printSubmit", app.ui.print.params()).unwrap();
+    let (one_sided, _) = app.session.print_job_pdf(&json!({"reverse": true})).unwrap();
+    app.printing.poll(&egui::Context::default());
+    app.poll_printing(&egui::Context::default());
+    app.run("ui.printSettings", json!({"printer":"Queue","duplex":"longEdge"})).unwrap();
+    app.run("ui.printSubmit", app.ui.print.params()).unwrap();
+    let jobs = jobs.borrow();
+    assert_eq!(jobs[0], one_sided, "one side: the pages last first");
+    assert_eq!(sides(&jobs[0]), 3);
+    assert_eq!(sides(&jobs[1]), 4, "two sides: whole sheets, with a blank back for page three");
+}

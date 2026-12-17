@@ -11,7 +11,7 @@
 
 use serde_json::{Value, json};
 use wordcraft_layout::DocLayout;
-pub use wordcraft_pdf::imposition::Imposition;
+pub use wordcraft_pdf::imposition::{Imposition, Reverse};
 
 use crate::{CmdError, Session, p};
 
@@ -162,6 +162,22 @@ pub fn imposition(v: &Value) -> Result<wordcraft_pdf::imposition::Imposition, Cm
     }
 }
 
+/// The order a print job's sheet sides print in: `reverse` (default false) prints the last first;
+/// `duplex` (default false) says the job prints on both sides, so whole sheets are reversed and
+/// each keeps its front before its back, as a booklet's always does.
+pub fn reverse(v: &Value) -> Result<Reverse, CmdError> {
+    let flag = |k: &str| match v.get(k) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(CmdError::Params(format!("{k} must be true or false"))),
+    };
+    if !flag("reverse")? {
+        return Ok(Reverse::Off);
+    }
+    let paired = flag("duplex")? || matches!(imposition(v)?, Imposition::Booklet { .. });
+    Ok(if paired { Reverse::Sheets } else { Reverse::Sides })
+}
+
 /// Resolve physical paper orientation for imposed jobs; ordinary export keeps its existing policy.
 fn imposed_paper(v: &Value, lay: &DocLayout, pages: &[usize]) -> Result<Option<(f32, f32)>, CmdError> {
     let paper = paper(v)?.map(|(_, w, h)| (w, h));
@@ -232,6 +248,7 @@ impl Session {
             imposition: imposition(v)?,
             sheet_copies: plan.copies,
             sheet_collate: p::bool(v, "collate").unwrap_or(true),
+            sheet_reverse: reverse(v)?,
             // Repeated pages would repeat the structure tree's entries too.
             tagged: plan.copies <= 1,
             include_markup: markup.markup,
@@ -399,6 +416,28 @@ mod tests {
 #[cfg(test)]
 mod imposition_tests {
     use super::*;
+
+    /// `reverse` and `duplex` choose the order; anything but a boolean is refused, and printing
+    /// in reverse order leaves the document as it was.
+    #[test]
+    fn reverse_order_follows_duplex_and_booklets() {
+        assert_eq!(reverse(&json!({})), Ok(Reverse::Off));
+        assert_eq!(reverse(&json!({"reverse": false, "duplex": true})), Ok(Reverse::Off));
+        assert_eq!(reverse(&json!({"reverse": true})), Ok(Reverse::Sides));
+        assert_eq!(reverse(&json!({"reverse": true, "duplex": true})), Ok(Reverse::Sheets));
+        assert_eq!(reverse(&json!({"reverse": true, "pagesPerSheet": "booklet"})), Ok(Reverse::Sheets));
+        for bad in [json!({"reverse": 1}), json!({"reverse": "yes"}), json!({"reverse": true, "duplex": []})] {
+            assert!(reverse(&bad).is_err(), "{bad}");
+        }
+        let s = Session::new(wordcraft_doc::Document::from_text("one\u{c}two\u{c}three"));
+        let before = (s.rev(), s.dirty, serde_json::to_value(&s.doc).unwrap());
+        let count = |v: Value| String::from_utf8_lossy(&s.print_pdf(&v).unwrap().0).matches("/MediaBox[").count();
+        assert_eq!(count(json!({"reverse": true})), 3);
+        assert_eq!(count(json!({"reverse": true, "duplex": true})), 4, "a blank back keeps page one a front");
+        assert_eq!(count(json!({"reverse": true, "duplex": true, "copies": 2})), 8);
+        assert!(s.print_pdf(&json!({"reverse": "yes"})).is_err());
+        assert_eq!((s.rev(), s.dirty, serde_json::to_value(&s.doc).unwrap()), before);
+    }
     /// Sheet printing leaves document bytes, dirty state, selection and undo history untouched.
     #[test]
     fn print_imposition_is_pure_and_rejects_hostile_modes() {

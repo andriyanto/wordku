@@ -34,6 +34,9 @@ pub struct PrintSettings {
     pub paper: String,
     /// Physical grid size or booklet binding, independent of document page setup.
     pub pages_per_sheet: String,
+    /// Print in reverse order: the last page first, so a printer that stacks its output face up
+    /// leaves the first page on top.
+    pub reverse: bool,
 }
 
 impl Default for PrintSettings {
@@ -50,6 +53,7 @@ impl Default for PrintSettings {
             orientation: "auto".into(),
             paper: NO_SCALING.into(),
             pages_per_sheet: "1".into(),
+            reverse: false,
         }
     }
 }
@@ -67,6 +71,9 @@ impl PrintSettings {
         });
         if self.range == "custom" {
             v["pages"] = json!(self.pages);
+        }
+        if self.reverse {
+            v["reverse"] = json!(true);
         }
         if self.paper != NO_SCALING {
             v["paper"] = json!(self.paper);
@@ -263,6 +270,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 if choice_named(ui, "print_parity", &mut app.ui.print.parity, &PARITIES, tl!("Pages in the range")) {
                     app.ui.print.preview = 0;
                 }
+                // Word keeps it in Options › Advanced › Print; here beside the pages it orders.
+                ui.checkbox(&mut app.ui.print.reverse, tl!("Print in reverse order"))
+                    .on_hover_text(tl!("The last page prints first, so a printer that stacks pages face up leaves the first page on top"));
                 let orientation_label = ui.label(egui::RichText::new(tl!("Orientation")).font(medium(13.0)));
                 if app.ui.print.pages_per_sheet == "2" || app.ui.print.pages_per_sheet.starts_with("booklet") {
                     ui.label(tl!("Landscape"));
