@@ -634,6 +634,12 @@ fn main() -> eframe::Result {
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
     }
+    // Experiment, to be removed: a transparent window shows nothing where nothing was painted
+    // yet, rather than black (OpenGL on Windows, technical note 25).
+    if std::env::var_os("WORDKU_START_TRANSPARENT").is_some() {
+        log::info!("window: transparent until painted (experiment)");
+        options.viewport = options.viewport.with_transparent(true);
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let (x11, why) = uses_x11(saved.as_ref().map(|ui| ui.display_server).unwrap_or_default(), |name| std::env::var_os(name));
