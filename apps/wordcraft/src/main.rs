@@ -72,6 +72,7 @@ impl eframe::App for App {
         // there, so all of the scroll bar can be dragged (#1215). Checked on the frame that first
         // knows the monitor: the off-screen check below takes the pending geometry then.
         if let Some((pos, size)) = self.1.and_then(|g| g.fit_on_monitor(&window)) {
+            log::info!("window: shrunk to fit its monitor, {size:?} at {pos:?}");
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
             let b = self.0.window_builder().clone().with_inner_size(size);
@@ -92,9 +93,11 @@ impl eframe::App for App {
         // window that opened at its normal size so it never flashed on screen half-opened.
         let maximize = self.1.and_then(|g| g.maximize_after_open()).filter(|_| window.monitor_size.is_some());
         if let Some(pos) = take_rescue(&mut self.1, &window) {
+            log::info!("window: moved onto a monitor, at {pos:?}");
             ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
         }
         if let Some(command) = maximize {
+            log::info!("window: maximized after opening");
             ctx.send_viewport_cmd(command);
         }
         // The window's close button: with other windows open only this window closes (the app
@@ -130,6 +133,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
         self.3.show(frame, file_dialogs::first_window_asks(self.0.active_viewport()));
+        log_start_frame_drawn(ui.ctx(), frame);
     }
     fn on_exit(&mut self) {
         print::finish_pending_jobs();
@@ -497,6 +501,19 @@ fn paint_after_showing(ctx: &egui::Context) {
             log::info!("frame {frame}: {since:.3} s after the first, the start's frames are painted");
         }
     }
+}
+
+/// Logs the first frames once drawn, before eframe paints them: with `paint_after_showing`'s
+/// line for the next frame, the gap between them is the painting and showing. The size, scale
+/// and visibility tell whether the window changed meanwhile.
+fn log_start_frame_drawn(ctx: &egui::Context, frame: &eframe::Frame) {
+    let nr = ctx.cumulative_frame_nr();
+    if nr > 3 {
+        return;
+    }
+    let visible = frame.winit_window().and_then(|w| w.is_visible());
+    let size = frame.winit_window().map(|w| w.inner_size()).map(|s| (s.width, s.height));
+    log::info!("frame {nr} drawn: {:?} px, scale {}, visible {visible:?}", size, ctx.pixels_per_point());
 }
 
 fn main() -> eframe::Result {
