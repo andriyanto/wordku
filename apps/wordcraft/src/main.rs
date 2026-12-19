@@ -480,11 +480,22 @@ fn paint_after_showing(ctx: &egui::Context) {
     let now = ctx.input(|i| i.time);
     let id = egui::Id::unique("wordku.first_frame_time");
     let first = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
-    if ctx.cumulative_frame_nr() == 0 {
-        log::info!("first frame: the window is shown once it is painted");
+    let frame = ctx.cumulative_frame_nr();
+    let since = now - first;
+    // The frames after the first, timed: the gap before frame 1 is how long the first took to
+    // paint and show (compiling the GPU's shaders), the count how many were painted after it.
+    match frame {
+        0 => log::info!("first frame: the window is shown once it is painted"),
+        1..=3 => log::info!("frame {frame}: {since:.3} s after the first"),
+        _ => {}
     }
-    if now - first < PAINT_AFTER_SHOWING_SECS {
+    if since < PAINT_AFTER_SHOWING_SECS {
         ctx.request_repaint_after(PAINT_AFTER_SHOWING_EVERY);
+    } else {
+        let logged = egui::Id::unique("wordku.first_frames_logged");
+        if !ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(logged), true)) {
+            log::info!("frame {frame}: {since:.3} s after the first, the start's frames are painted");
+        }
     }
 }
 
