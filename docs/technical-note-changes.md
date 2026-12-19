@@ -477,3 +477,16 @@ to the spooler; Print in reverse order prints the last run first. A job that fai
 stops the rest. A document on one paper, pages scaled to one paper and several pages per sheet
 or a booklet stay one job, as before. Each run starts on a new sheet, so on two sides the last
 page of one run and the first of the next don't share a sheet. Untested on a printer.
+
+## 25. No black window at start through OpenGL (20 December 2026)
+
+eframe keeps the window hidden until its first frame is painted, then shows it. On Windows
+through OpenGL (an Adreno GPU, `graphics::configure`) the window appeared black for a while
+instead, the same whether maximized or not, as if the frames painted while it was hidden or just
+after it was shown didn't reach the screen. egui asks for two frames after the first and then
+waits for input, so an idle start screen stayed black until a mouse move or a timer. The app now
+keeps painting every 50 ms for 1.5 s after its first frame (`paint_after_showing` in
+`apps/wordcraft/src/main.rs`), so the window fills once the system takes its frames, and logs
+the first frame, so the start shows in the log. Known only from the user's description and log
+on a Snapdragon X laptop (Adreno X1-85); the cause was not seen there, and the change is untested
+on that machine.
