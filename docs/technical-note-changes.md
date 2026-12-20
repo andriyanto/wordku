@@ -625,3 +625,13 @@ pane's Settings tab. A formula's own decimals and notation (`Math::format`, `for
 picker's Result tab) are written after its bookmark's number (`_WordKuFormula4_D2_NE`) and read
 back from it.
 
+## 36. Multilevel List on headings (20 December 2026)
+
+Home › Multilevel List (the button, and `1. 1.1. 1.1.1.` / `I. A. 1. a.`) numbered selected
+headings as an ordinary list: Heading 2 got the next number at the first level (`2.` instead of
+`1.1`), and headings typed later had no number. On a selection of headings only (Heading 1–9),
+it now links the list to the heading styles, as the gallery's heading presets do
+(`list.multilevelPreset`), so each heading is numbered at its own level and later ones are
+numbered too. Body text keeps the list of its own. This follows a user's report; it was not
+compared with Microsoft Word.
+

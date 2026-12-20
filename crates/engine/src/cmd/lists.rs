@@ -290,7 +290,7 @@ fn preset_levels(preset: &str) -> Option<Vec<Level>> {
 /// the number, so every heading (and every heading added later) is numbered. Paragraphs in a
 /// Heading style keep their level; any other paragraph under the caret or selection (Normal,
 /// Quote, Title…) becomes Heading 1, as in Word.
-fn preset(s: &mut Session, v: &Value) -> CmdResult {
+pub(crate) fn preset(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_str(v, "preset")?;
     let levels = preset_levels(id).ok_or_else(|| CmdError::Params("`preset` must be headings, article, outlineHeadings or chapter".into()))?;
     let num = Arc::make_mut(&mut s.doc.numbering).try_add_levels(None, levels)?;
@@ -567,5 +567,66 @@ mod tests {
         for n in 1..=9 {
             assert_eq!(s.doc.styles.get(&format!("Heading{n}")).and_then(|st| st.para.numbering), None, "Heading{n}");
         }
+    }
+}
+
+#[cfg(test)]
+mod multilevel_on_headings {
+    use serde_json::json;
+    use wordcraft_doc::Document;
+    use wordcraft_layout::Placed;
+
+    use crate::Session;
+
+    /// The label of each paragraph's first line, in order.
+    fn labels(s: &mut Session) -> Vec<Option<String>> {
+        let l = s.layout();
+        l.pages
+            .iter()
+            .flat_map(|p| &p.items)
+            .filter_map(|i| if let Placed::Lines { para, l0: 0, .. } = i { Some(para.label.as_ref().map(|lb| lb.text.clone())) } else { None })
+            .collect()
+    }
+
+    fn headings() -> Session {
+        let mut s = Session::new(Document::new());
+        for (i, (t, st)) in [("Bab", "Heading 1"), ("Sub", "Heading 2"), ("Bab dua", "Heading 1")].iter().enumerate() {
+            if i > 0 {
+                s.run("text.newParagraph", &json!({})).unwrap();
+            }
+            s.run("text.insert", &json!({"text": t})).unwrap();
+            s.run("para.style", &json!({"style": st})).unwrap();
+        }
+        s
+    }
+
+    /// Multilevel List (the button, or 1. 1.1. 1.1.1.) on headings numbers each at its own level
+    /// and links the list to the heading styles, so a heading added later is numbered too.
+    #[test]
+    fn multilevel_list_on_headings_follows_their_levels() {
+        let mut s = headings();
+        s.run("select.all", &json!({})).unwrap();
+        s.run("para.multilevel", &json!({})).unwrap();
+        assert_eq!(labels(&mut s), [Some("1".into()), Some("1.1".into()), Some("2".into())]);
+        s.sel = crate::Selection::caret(s.doc.end_of(wordcraft_doc::StoryRef::Body));
+        s.run("text.newParagraph", &json!({})).unwrap();
+        s.run("text.insert", &json!({"text": "Sub dua"})).unwrap();
+        s.run("para.style", &json!({"style": "Heading 2"})).unwrap();
+        assert_eq!(labels(&mut s).last().cloned().flatten().as_deref(), Some("2.1"), "a heading added later is numbered");
+        // I. A. 1. a. too.
+        let mut s = headings();
+        s.run("select.all", &json!({})).unwrap();
+        s.run("para.multilevel", &json!({"kind": "outline"})).unwrap();
+        assert_eq!(labels(&mut s), [Some("I.".into()), Some("A.".into()), Some("II.".into())]);
+    }
+
+    /// Body text keeps the list of its own.
+    #[test]
+    fn multilevel_list_on_body_text_is_a_list_of_its_own() {
+        let mut s = Session::new(Document::new());
+        s.run("text.insert", &json!({"text": "satu"})).unwrap();
+        s.run("para.multilevel", &json!({})).unwrap();
+        assert_eq!(labels(&mut s), [Some("1.".into())]);
+        assert_eq!(s.doc.styles.get("Heading1").and_then(|st| st.para.numbering), None);
     }
 }
