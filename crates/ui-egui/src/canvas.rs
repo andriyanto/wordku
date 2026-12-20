@@ -1880,8 +1880,9 @@ fn paint_formula_block(app: &WordApp, painter: &egui::Painter, layout: &wordcraf
     }
 }
 
-/// Marks the formula lines the last calculation found wrong: a dashed line under each, red for an
-/// error and orange for a warning, and what is wrong in a tooltip over it. On screen only.
+/// Marks the formula lines the last calculation found wrong: a line struck through the middle of
+/// each, red for an error and orange for a warning, and what is wrong in a tooltip over it. On
+/// screen only.
 fn paint_formula_marks(
     app: &WordApp,
     ui: &Ui,
@@ -1892,13 +1893,18 @@ fn paint_formula_marks(
     let t = Tokens::get(ui.ctx());
     for (r, issue) in formula_mark_rects(app, layout, pages, scale) {
         let color = if issue.warning { t.orange } else { t.red };
-        let y = r.max.y + 2.0;
-        balloons::dashed(painter, pos2(r.min.x, y), pos2(r.max.x, y), Stroke::new(1.5, color));
+        let y = formula_strike_y(r);
+        painter.line_segment([pos2(r.min.x - 2.0, y), pos2(r.max.x + 2.0, y)], Stroke::new(1.5, color));
         if hover.is_some_and(|h| r.expand(3.0).contains(h)) {
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("formula_mark_tip"), egui::PopupAnchor::Pointer)
                 .show(|ui| ui.label(&issue.message));
         }
     }
+}
+
+/// Where a marked formula line is struck through: the middle of its equation.
+pub(crate) fn formula_strike_y(r: Rect) -> f32 {
+    r.center().y
 }
 
 /// The screen rectangles of the marked formula lines ([`wordcraft_engine::Session::formula_marks`]).

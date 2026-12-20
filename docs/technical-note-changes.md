@@ -557,7 +557,7 @@ with the line's text then): an error (no value: incomplete, undefined variable, 
 not a number) or a warning (`math_calc::CalcWarning`: a name like `ab` that is also a product of
 defined variables, or a variable defined again with another value). An undefined `ab` whose
 letters are defined suggests `a·b`. The canvas marks those lines still as they were then, not the
-one being edited, with a dashed line under the equation, red for an error and orange for a
+one being edited, struck through the middle of the equation, red for an error and orange for a
 warning, and shows the message in a tooltip (`paint_formula_marks`); on screen only. Undo and
 Redo work the marks out again without writing results. `formula.info` gives the formula at the
 caret and its issue. The messages are English for now.

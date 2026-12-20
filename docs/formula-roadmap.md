@@ -23,7 +23,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Tab | Sama seperti di Equation: pindah ke kotak berikutnya di dalam struktur (pembilang ke penyebut, bilangan ke pangkat), Shift+Tab mundur. Tidak menyisipkan tab dan bukan pemicu hitung. |
 | Panel Formula | Panel samping dengan dua tab: **Blocks** (daftar semua blok Formula di berkas) dan **Variables** (daftar variabel yang terpakai beserta keterangannya). Muncul otomatis saat kursor masuk blok Formula dan tertutup saat keluar; bisa juga dibuka tetap lewat menu View. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
-| Penanda | Rumus yang belum lengkap atau salah ditandai merah. Rumus yang ambigu ditandai jingga sebagai peringatan. Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
+| Penanda | Garis coret di tengah baris: merah untuk rumus yang belum lengkap atau salah, jingga untuk rumus yang ambigu (peringatan). Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
 | Angka hasil | Paling banyak 3 angka di belakang koma, tanpa nol di ujung. Angka sangat besar atau kecil ditulis sebagai `1,5·10²⁰`. |
 | Nama variabel | Huruf diikuti huruf/angka adalah satu nama (`ab` bukan a·b). Subskrip termasuk nama (`F₁`). |
@@ -81,8 +81,8 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 ### Tahap 5. Tampilan kesalahan ✅ (PR #85)
 
-- **Merah (kesalahan):** rumus belum lengkap atau susunannya salah, variabel belum didefinisikan, pembagian dengan nol, atau hasilnya bukan angka. Tampil sebagai garis putus-putus merah di bawah baris itu.
-- **Jingga (peringatan):**
+- **Merah (kesalahan):** rumus belum lengkap atau susunannya salah, variabel belum didefinisikan, pembagian dengan nol, atau hasilnya bukan angka. Tampil sebagai garis coret merah di tengah baris itu.
+- **Jingga (peringatan, garis coret jingga):**
   - nama yang juga bisa dibaca sebagai perkalian, misalnya `ab` ketika `ab`, `a` dan `b` semuanya terdefinisi; nama `ab` yang dipakai;
   - variabel yang didefinisikan ulang dengan nilai berbeda.
 - **Saran perkalian:** kalau `ab` belum terdefinisi tapi `a` dan `b` ada, kesalahannya menyarankan `a·b`.

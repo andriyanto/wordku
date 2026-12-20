@@ -5321,7 +5321,7 @@ fn the_formula_block_being_edited_is_shaded() {
     assert!(super::formula_block_rects(&a, &layout, &pages, 1.0).is_empty(), "out of the block");
 }
 
-/// A formula line the calculation found wrong is marked under its equation; a right one isn't.
+/// A formula line the calculation found wrong is struck through; a right one isn't.
 #[test]
 fn wrong_formula_lines_are_marked() {
     let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
@@ -5339,5 +5339,8 @@ fn wrong_formula_lines_are_marked() {
     assert!(!issue.warning && issue.message.contains("y is not defined"), "{issue:?}");
     let second = a.session.formula_marks()[0].0.clone();
     let bx = layout.equation_box(&second, 0).unwrap();
-    assert!((r.min.y - bx.top).abs() < 0.5 && r.width() > 10.0, "under the second line: {r:?} {bx:?}");
+    assert!((r.min.y - bx.top).abs() < 0.5 && r.width() > 10.0, "the second line: {r:?} {bx:?}");
+    // Struck through its middle, not underlined.
+    let y = super::formula_strike_y(*r);
+    assert!(y > bx.top + 2.0 && y < bx.bottom - 2.0, "{y} in {}..{}", bx.top, bx.bottom);
 }
