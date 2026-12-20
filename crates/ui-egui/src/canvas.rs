@@ -1186,11 +1186,33 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
             if page.header_story == Some(id) || page.footer_story == Some(id) {
                 let hy = visual_sr.min.y + sect_body.y * page_scale - 4.0;
                 let fy = visual_sr.min.y + sect_body.bottom() * page_scale + 4.0;
+                // A section after the first that shows the header or footer of the one before it
+                // (Link to Previous) says so at the right, as Word does.
+                let sections = app.session.doc.sections();
+                let linked = |footer: bool| {
+                    page.section > 0
+                        && sections.get(page.section).is_some_and(|(_, sp)| {
+                            let set = if footer { sp.footers } else { sp.headers };
+                            match page.hf_slot {
+                                wordcraft_layout::HfSlot::First => set.first.is_none(),
+                                wordcraft_layout::HfSlot::Even => set.even.is_none(),
+                                wordcraft_layout::HfSlot::Default => set.default.is_none(),
+                            }
+                        })
+                };
                 for (y, label) in [(hy, "Header"), (fy, "Footer")] {
                     dashed(&painter, pos2(visual_sr.min.x, y), pos2(visual_sr.max.x, y), Stroke::new(1.0, t.accent));
-                    let tr = Rect::from_min_size(pos2(visual_sr.min.x + 2.0, if label == "Header" { y } else { y - 18.0 }), vec2(52.0, 18.0));
+                    let top = if label == "Header" { y } else { y - 18.0 };
+                    let tr = Rect::from_min_size(pos2(visual_sr.min.x + 2.0, top), vec2(52.0, 18.0));
                     painter.rect_filled(tr, 2.0, t.checked);
                     painter.text(tr.center(), egui::Align2::CENTER_CENTER, tl!(label), regular(11.0), t.accent_text);
+                    if linked(label == "Footer") {
+                        let text = tl!("Same as Previous");
+                        let w = painter.layout_no_wrap(text.to_string(), regular(11.0), t.accent_text).size().x + 12.0;
+                        let lr = Rect::from_min_size(pos2(visual_sr.max.x - 2.0 - w, top), vec2(w, 18.0));
+                        painter.rect_filled(lr, 2.0, t.checked);
+                        painter.text(lr.center(), egui::Align2::CENTER_CENTER, text, regular(11.0), t.accent_text);
+                    }
                 }
             }
         }

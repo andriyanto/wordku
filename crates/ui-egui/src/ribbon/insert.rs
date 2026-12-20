@@ -219,36 +219,7 @@ pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Comments", None, app, |ui, app| {
         big(ui, app, "newComment", "Comment", "review.newComment", json!({}), false);
     });
-    group(ui, "Header & Footer", None, app, |ui, app| {
-        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("header", Some("Header"), "Header", true, "insert.header"), |ui, app| {
-            mi(ui, app, "Blank", "insert.header", json!({"preset": "blank"}));
-            mi(ui, app, "Blank (Three Columns)", "insert.header", json!({"preset": "blankThree"}));
-            mi(ui, app, "Document Title", "insert.header", json!({"preset": "title"}));
-            ui.separator();
-            mi(ui, app, "Edit Header", "insert.editHeader", json!({}));
-            mi(ui, app, "Remove Header", "insert.removeHeader", json!({}));
-        });
-        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("footer", Some("Footer"), "Footer", true, "insert.footer"), |ui, app| {
-            mi(ui, app, "Blank", "insert.footer", json!({"preset": "blank"}));
-            mi(ui, app, "Blank (Three Columns)", "insert.footer", json!({"preset": "blankThree"}));
-            mi(ui, app, "Page Number", "insert.footer", json!({"preset": "pageNumber"}));
-            ui.separator();
-            mi(ui, app, "Edit Footer", "insert.editFooter", json!({}));
-            mi(ui, app, "Remove Footer", "insert.removeFooter", json!({}));
-        });
-        menu_button(
-            ui,
-            app,
-            crate::widgets::MenuButtonOptions::new("pageNumber", Some("Page\nNumber"), "Page Number", true, "insert.pageNumber"),
-            |ui, app| {
-                mi(ui, app, "Top of Page", "insert.pageNumber", json!({"position": "top", "align": "right"}));
-                mi(ui, app, "Bottom of Page", "insert.pageNumber", json!({"position": "bottom", "align": "center"}));
-                mi(ui, app, "Page X of Y", "insert.pageNumber", json!({"position": "bottom", "format": "x of y"}));
-                mi(ui, app, "Current Position", "insert.pageNumber", json!({"position": "current"}));
-                mi(ui, app, "Format Page Numbers…", "ui.dialog", json!({"name": "pageNumbers"}));
-            },
-        );
-    });
+    header_footer_group(app, ui);
     group(ui, "Text", None, app, |ui, app| {
         big(ui, app, "textBox", "Text\nBox", "insert.textBox", json!({}), false);
         stack(ui, |ui| {
@@ -340,4 +311,39 @@ fn drop_cap_items(ui: &mut Ui, app: &mut WordApp) {
     }
     ui.separator();
     mi(ui, app, "Drop Cap Options…", "ui.dialog", json!({"name": "dropCap"}));
+}
+
+/// The Header & Footer group (Insert, and the Header & Footer tab while one is edited): Header,
+/// Footer and Page Number.
+pub(super) fn header_footer_group(app: &mut WordApp, ui: &mut Ui) {
+    group(ui, "Header & Footer", None, app, |ui, app| {
+        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("header", Some("Header"), "Header", true, "insert.header"), |ui, app| {
+            mi(ui, app, "Blank", "insert.header", json!({"preset": "blank"}));
+            mi(ui, app, "Blank (Three Columns)", "insert.header", json!({"preset": "blankThree"}));
+            mi(ui, app, "Document Title", "insert.header", json!({"preset": "title"}));
+            ui.separator();
+            mi(ui, app, "Edit Header", "insert.editHeader", json!({}));
+            mi(ui, app, "Remove Header", "insert.removeHeader", json!({}));
+        });
+        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("footer", Some("Footer"), "Footer", true, "insert.footer"), |ui, app| {
+            mi(ui, app, "Blank", "insert.footer", json!({"preset": "blank"}));
+            mi(ui, app, "Blank (Three Columns)", "insert.footer", json!({"preset": "blankThree"}));
+            mi(ui, app, "Page Number", "insert.footer", json!({"preset": "pageNumber"}));
+            ui.separator();
+            mi(ui, app, "Edit Footer", "insert.editFooter", json!({}));
+            mi(ui, app, "Remove Footer", "insert.removeFooter", json!({}));
+        });
+        menu_button(
+            ui,
+            app,
+            crate::widgets::MenuButtonOptions::new("pageNumber", Some("Page\nNumber"), "Page Number", true, "insert.pageNumber"),
+            |ui, app| {
+                mi(ui, app, "Top of Page", "insert.pageNumber", json!({"position": "top", "align": "right"}));
+                mi(ui, app, "Bottom of Page", "insert.pageNumber", json!({"position": "bottom", "align": "center"}));
+                mi(ui, app, "Page X of Y", "insert.pageNumber", json!({"position": "bottom", "format": "x of y"}));
+                mi(ui, app, "Current Position", "insert.pageNumber", json!({"position": "current"}));
+                mi(ui, app, "Format Page Numbers…", "ui.dialog", json!({"name": "pageNumbers"}));
+            },
+        );
+    });
 }

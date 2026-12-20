@@ -416,3 +416,102 @@ fn local_civil_date_follows_the_utc_offset() {
         assert!(crate::cmd::local_offset_secs(unix).abs() <= 26 * 3600);
     }
 }
+
+/// Two sections, a page each, the first with a footer "Hal. " and a page number.
+fn two_sections_with_a_footer() -> (Session, u32) {
+    let mut s = Session::new(wordcraft_doc::Document::new());
+    s.run("text.insert", &json!({"text": "Satu"})).unwrap();
+    s.run("layout.break", &json!({"kind": "nextPage"})).unwrap();
+    s.run("text.insert", &json!({"text": "Dua"})).unwrap();
+    let id = s.run("insert.editFooter", &json!({"page": 0})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Hal. "})).unwrap();
+    s.run("insert.field", &json!({"instr": "PAGE"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    (s, id)
+}
+
+fn footer_text(s: &mut Session, page: usize) -> String {
+    let l = s.layout();
+    let id = l.pages[page].footer_story.unwrap();
+    s.doc.parts[&id].blocks.iter().filter_map(|b| if let Block::Para(p) = &**b { Some(p.text.clone()) } else { None }).collect()
+}
+
+/// A later section's footer starts linked to the one before it; Link to Previous off gives it
+/// its own, a copy, which changes without changing the first section's; on again shows the
+/// first's (Word's Header & Footer › Link to Previous).
+#[test]
+fn link_to_previous_off_gives_a_section_its_own_footer() {
+    let (mut s, first) = two_sections_with_a_footer();
+    assert_eq!(s.layout().pages[1].footer_story, Some(first), "linked at first");
+    let editing = s.run("insert.editFooter", &json!({"page": 1})).unwrap()["story"].as_u64().unwrap() as u32;
+    assert_eq!(editing, first);
+    assert_eq!(
+        {
+            s.layout();
+            hf_linked(&s, true)
+        },
+        Some(true)
+    );
+    assert_eq!(s.run("layout.linkToPrevious", &json!({})).unwrap()["linked"], false);
+    assert_eq!(
+        {
+            s.layout();
+            hf_linked(&s, true)
+        },
+        Some(false)
+    );
+    let own = s.layout().pages[1].footer_story.unwrap();
+    assert_ne!(own, first, "its own footer");
+    assert_eq!(s.sel.focus.story, StoryRef::Part(own), "the caret goes on in the footer the page shows");
+    // The copy keeps the text and the page number; changing it leaves page 1's alone.
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Part(own)));
+    s.run("text.insert", &json!({"text": "Lampiran "})).unwrap();
+    assert!(footer_text(&mut s, 1).starts_with("Lampiran Hal. "));
+    assert!(footer_text(&mut s, 0).starts_with("Hal. "));
+    // On again: page 2 shows page 1's footer.
+    assert_eq!(s.run("layout.linkToPrevious", &json!({"value": true})).unwrap()["linked"], true);
+    assert_eq!(s.layout().pages[1].footer_story, Some(first));
+    assert_eq!(s.sel.focus.story, StoryRef::Part(first));
+    // Undo takes it back step by step.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.layout().pages[1].footer_story, Some(own));
+}
+
+/// The first section has nothing to link to; the header of the caret's page is the default.
+#[test]
+fn link_to_previous_needs_a_section_before() {
+    let (mut s, _) = two_sections_with_a_footer();
+    s.run("insert.editFooter", &json!({"page": 0})).unwrap();
+    assert_eq!(
+        {
+            s.layout();
+            hf_linked(&s, true)
+        },
+        None
+    );
+    assert!(s.run("layout.linkToPrevious", &json!({})).is_err());
+    // From the body, on page 2, the header (none yet anywhere) unlinks into an empty one of its own.
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    s.sel = Selection::caret(wordcraft_doc::Pos::body(1, 0));
+    assert_eq!(
+        {
+            s.layout();
+            hf_linked(&s, false)
+        },
+        Some(true)
+    );
+    s.run("layout.linkToPrevious", &json!({"footer": false, "value": false})).unwrap();
+    assert!(s.doc.sections()[1].1.headers.default.is_some());
+    assert_eq!(s.doc.sections()[0].1.headers.default, None);
+}
+
+/// Different First Page, while editing the footer a later section shows from the one before
+/// it, is that later section's.
+#[test]
+fn header_options_apply_to_the_section_of_the_page_being_edited() {
+    let (mut s, _) = two_sections_with_a_footer();
+    s.run("insert.editFooter", &json!({"page": 1})).unwrap();
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    let sections = s.doc.sections();
+    assert!(!sections[0].1.title_page && sections[1].1.title_page, "{:?}", sections.iter().map(|x| x.1.title_page).collect::<Vec<_>>());
+}

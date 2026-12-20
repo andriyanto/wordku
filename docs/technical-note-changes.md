@@ -625,3 +625,24 @@ pane's Settings tab. A formula's own decimals and notation (`Math::format`, `for
 picker's Result tab) are written after its bookmark's number (`_WordKuFormula4_D2_NE`) and read
 back from it.
 
+## 35. Headers and footers per section (20 December 2026)
+
+A section after the first shows the header (and footer) of the section before it until it has
+its own, as in Word, but nothing let a section have its own: the only command,
+`layout.linkToPrevious`, always linked, so changing the footer on a later section's page changed
+every earlier page's. `layout.linkToPrevious` now toggles (or takes `value`): off gives the
+section its own header or footer for the slot the page uses (first page, even page or default),
+starting as a copy of the one it showed, and the caret goes on in it; on drops the section's own
+and shows the previous section's again. `insert::hf_linked` says which it is.
+
+While a header or footer is edited, the ribbon shows a contextual **Header & Footer** tab (it was
+listed in `docs/ui-parity.md` but not drawn): Header, Footer and Page Number; Date & Time;
+Previous, Next and **Link to Previous**; Different First Page and Different Odd & Even Pages; the
+distances from the page edges; Close Header and Footer. A section that shows the previous
+section's header or footer is labelled "Same as Previous" on the page.
+
+Commands that work on "the section" while a header or footer is edited
+(`page::section_index_of_focus`: Different First Page, Position, Page Number format) now use the
+section of the page being edited, not the first section naming the part, which was the earlier
+section for an inherited header.
+

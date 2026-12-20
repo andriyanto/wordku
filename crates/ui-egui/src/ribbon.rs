@@ -14,6 +14,7 @@ mod charts;
 mod common;
 mod design;
 mod draw;
+mod header_footer;
 mod home;
 mod insert;
 mod language;
@@ -40,6 +41,7 @@ use design::design;
 #[cfg(test)]
 use design::style_set_box;
 use draw::draw;
+use header_footer::header_footer;
 use home::home;
 #[cfg(test)]
 use home::painter_double_click;
@@ -98,6 +100,20 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
     } else if let Some(prev) = app.equation_prev_tab.take()
         && app.ui.tab == "Equation"
+    {
+        app.ui.tab = prev;
+    }
+    // Editing a header or footer brings up the Header & Footer tab; leaving it goes back.
+    let hf_prev = egui::Id::unique("header_footer_prev_tab");
+    if header_footer::editing_header_footer(&app.session) && app.session.math.is_none() {
+        if ui.ctx().data(|d| d.get_temp::<String>(hf_prev)).is_none() {
+            let prev = app.ui.tab.clone();
+            ui.ctx().data_mut(|d| d.insert_temp(hf_prev, prev));
+            app.ui.tab = "Header & Footer".into();
+        }
+    } else if !header_footer::editing_header_footer(&app.session)
+        && let Some(prev) = ui.ctx().data_mut(|d| d.remove_temp::<String>(hf_prev))
+        && app.ui.tab == "Header & Footer"
     {
         app.ui.tab = prev;
     }
@@ -452,6 +468,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         "Table Design" => table_design(app, ui),
                         "Table Layout" => table_layout(app, ui),
                         "Equation" if app.session.math.is_some() => crate::equation_tab::show(app, ui),
+                        "Header & Footer" if header_footer::editing_header_footer(&app.session) => header_footer(app, ui),
                         "Picture Format" => picture_format(app, ui),
                         "Shape Format" => shape_format(app, ui),
                         "SmartArt Design" => smart_art_design(app, ui),
