@@ -115,6 +115,26 @@ Diputuskan sebelum panel: mesin hitung dilengkapi dulu, lalu pengguna diberi car
 - **Perintah baru:** `view.formulaPane`, `formula.goto {"line": n}`.
 - **Uji:** daftar blok dan variabel (nilai, definisi ulang, pemakaian di atas definisi, tidak dipakai), `formula.goto` menghitung baris yang ditinggalkan, panel buka dan tutup otomatis, ✕, dan View › Formula Pane; tampilan diperiksa dengan `ui_shot`.
 
+### Tahap 6b. Satuan ✅
+
+Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan hasil yang sudah bersatuan.
+
+- **Satuan dipilih dari popup, tidak diketik.** Kotak Functions mendapat dua tab, **Functions** dan **Units**, dengan kategori di kiri dan isinya di kanan. Ketik `6`, klik `m`, jadi `6 m`.
+- **Satuan tegak, variabel miring.** Hanya teks tegak yang ada di daftar satuan dibaca sebagai satuan; `m` yang diketik tetap variabel. Di Word tampil sama (tegak dan miring).
+- **Sistem satuan:** SI dan satuan teknis (kgf, tf, kgf/cm², tf·m). Tanpa imperial.
+- **Kategori:** Length, Area/Volume, Section properties (mm³, mm⁴, cm⁴, m⁴), Mass, Force, Moment, Distributed load (kN/m, kN/m², kgf/m), Stress/Pressure (Pa, kPa, MPa, GPa, N/mm², kgf/cm²), Density/Unit weight (kg/m³, kN/m³), Time, Velocity, Acceleration, Angle (°, rad), Temperature (°C, K), Others (%, Hz, kW, kJ). Satuan gabungan yang sering dipakai tersedia langsung; yang lain dirangkai dengan `·` dan `/`.
+- **Cek dimensi:** setiap satuan diturunkan ke dimensi dasar SI. Menjumlahkan satuan yang tidak cocok (`6 m + 2 kN`) adalah kesalahan (coret merah).
+- **Satuan hasil dihitung otomatis** dari satuan di rumus:
+  - perkalian dan pembagian menggabungkan satuan (`2 kN · 3 m = 6 kN·m`); satuan berdimensi sama saling coret (`12 kN·m / 4 m = 3 kN`, `kN·m/m³` → `kN/m²`; `6 m / 2 m = 3`);
+  - penjumlahan dan pengurangan memakai satuan suku pertama (`6 m + 50 cm = 6,5 m`);
+  - tidak diubah ke SI dasar dan tidak diganti nama lain (`kN/m²` tetap, bukan `kPa`).
+- **Mengganti satuan hasil:** klik satuan pada hasil; popup Units hanya menampilkan satuan berdimensi sama, ditambah **Automatic** di atas. Pilihan tersimpan di rumus (dan DOCX); hasil dihitung ulang dalam satuan itu. Automatic mengembalikannya ke satuan otomatis.
+- **Suhu:** °C dan K dengan selisih 273,15. `T₁ − T₂` adalah selisih suhu; suhu yang dikalikan dengan satuan lain dihitung sebagai selisih (pemuaian `α·ΔT·L`); menjumlahkan dua suhu mutlak (`30 °C + 20 °C`) diberi penanda jingga.
+- **Tanpa satuan:** satuan tidak wajib. Angka tanpa satuan adalah angka biasa; rumus yang seluruhnya tanpa satuan dihitung seperti sebelumnya, dan dokumen lama tidak berubah. Mengalikan atau membagi dengan angka biasa boleh (`2 · 6 m = 12 m`, `6 m / 2 = 3 m`). Menjumlahkan atau mengurangkan angka bersatuan dengan angka tanpa satuan (`6 m + 2`) adalah kesalahan (coret merah, "2 tidak punya satuan"). `exp`, `ln` dan `log` hanya menerima angka tanpa satuan; `sin`, `cos` dan seterusnya angka tanpa satuan atau sudut; `√` membagi pangkat satuannya (`√(16 m²) = 4 m`).
+- **Panel Formula:** nilai variabel ditampilkan dengan satuan definisinya; variabel tanpa satuan hanya nilainya, tanpa penanda.
+- **Uji:** setiap kategori dan konversinya; aturan satuan hasil; satuan tidak cocok; satuan pilihan pengguna tersimpan dan dibuka kembali dari DOCX; suhu; `m` yang diketik tetap variabel; rumus tanpa satuan tetap sama; `6 m + 2` adalah kesalahan.
+- **Yang dibuat:** `wordcraft_doc::math_units` (daftar satuan, dimensi, penggabungan dan penulisan), nilai rumus membawa satuannya (`math_calc::Value`), perintah `formula.insertUnit` dan `formula.resultUnit`, tab Units di popup dengan kategori **Result Unit** saat rumus menampilkan hasil bersatuan (terbuka sendiri saat kursor di hasil). Persen (`%`) adalah skala: `50 % · 8 = 4`, tetapi `ρ := 5 %` tetap ditampilkan `5 %`.
+
 ### Tahap 7. Pengaturan hasil ⏳
 
 - Jumlah angka di belakang koma: bawaan dokumen (3), dan bisa diubah per Formula lewat tab Equation atau tab Formula.
@@ -131,12 +151,11 @@ Diputuskan sebelum panel: mesin hitung dilengkapi dulu, lalu pengguna diberi car
 
 Urutan ini bisa diubah sesuai kebutuhan.
 
-1. **Satuan:** `5 m · 3 kN = 15 kN·m`, konversi satuan (`= … cm`), dan penanda bila satuan tidak cocok.
-2. **Rentang:** `i := 1..10` dan tabel nilai (fungsi bawaan, fungsi buatan sendiri dan `Σ` sudah ada di tahap 5b).
-3. **Matriks dan vektor:** operasi dasar, transpose, determinan.
-4. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
-5. **Grafik** dari rumus, sebagai gambar di dokumen.
-6. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
+1. **Rentang:** `i := 1..10` dan tabel nilai (fungsi bawaan, fungsi buatan sendiri dan `Σ` sudah ada di tahap 5b).
+2. **Matriks dan vektor:** operasi dasar, transpose, determinan.
+3. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
+4. **Grafik** dari rumus, sebagai gambar di dokumen.
+5. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
 
 ## Aturan yang berlaku di semua tahap
 

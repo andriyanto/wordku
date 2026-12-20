@@ -30,6 +30,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"linear"?: string, "latex"?: string, "builtin"?: "pythagoras|area|quadratic|binomial|expansion|euler|derivative|taylor|gaussian|fourier|trig1|trig2|normal|bayes", "display"?: bool, "edit"?: bool (default true)}"#),
         CommandSpec::new("insert.formula", "Formula", "Insert › Symbols", formula::insert).when(formula::insertable),
         CommandSpec::new("formula.info", "Formula Info", "Equation", formula::info).pure(),
+        CommandSpec::new("formula.insertUnit", "Insert Unit", "Equation", formula::insert_unit).when(editing).params(r#"{"unit": string (kN/m, m², °C…)}"#),
+        CommandSpec::new("formula.resultUnit", "Result Unit", "Equation", formula::result_unit)
+            .when(editing)
+            .params(r#"{"unit": string of the result's kind, or "auto"}"#),
         CommandSpec::new("formula.goto", "Go to Formula", "Equation", formula::goto).pure().params(r#"{"line": n (from 0, in document order)}"#),
         CommandSpec::new("equation.edit", "Edit Equation", "Equation", edit)
             .pure()

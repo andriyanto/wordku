@@ -1,19 +1,21 @@
-//! The function picker beside the formula being edited (Insert › Formula): the functions,
-//! constants and structures formulas calculate, by category (categories on the left, their entries
-//! on the right). A click inserts the entry at the caret with empty slots to fill in
-//! (`equation.insertStructure`); hovering shows what it does and an example. It shows while the
-//! caret is in a formula block, beside the line being edited, and ✕ puts it away until the caret
-//! leaves the block.
+//! The picker beside the formula being edited (Insert › Formula), in two tabs. **Functions**: the
+//! functions, constants and structures formulas calculate, by category (categories on the left,
+//! their entries on the right); a click inserts the entry at the caret with empty slots to fill in
+//! (`equation.insertStructure`), hovering shows an example. **Units**: the units formulas know, by
+//! category (`formula.insertUnit`), and, for a formula that shows a result with a unit, the units
+//! its result can be shown in (`formula.resultUnit`); with the caret in the result, the picker
+//! opens there. It shows while the caret is in a formula block, beside the line being edited, and
+//! ✕ puts it away until the caret leaves the block.
 
 use egui::{Align, Area, CornerRadius, Id, Layout, Order, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use serde_json::json;
-use wordcraft_engine::cmd::equation::formula::{PICKER, PICKER_CATEGORIES, picker_template};
+use wordcraft_engine::cmd::equation::formula::{PICKER, PICKER_CATEGORIES, PICKER_UNITS, picker_template};
 
 use crate::WordApp;
 use crate::theme::{Tokens, regular, semibold};
 
 /// The picker's size, in points.
-const SIZE: Vec2 = vec2(370.0, 236.0);
+const SIZE: Vec2 = vec2(380.0, 352.0);
 /// The width of the category list.
 const CATEGORIES_W: f32 = 150.0;
 /// Room between the formula and the picker.
@@ -21,6 +23,35 @@ const GAP: f32 = 14.0;
 
 fn category_id() -> Id {
     Id::unique("formula_picker_category")
+}
+
+fn tab_id() -> Id {
+    Id::unique("formula_picker_tab")
+}
+
+/// The Units tab's category for the result's unit, listed first when the formula shows a result
+/// with a unit.
+const RESULT_UNIT: &str = "Result Unit";
+
+/// What a click in the picker does.
+enum Pick {
+    Structure(String),
+    Unit(String),
+    ResultUnit(String),
+}
+
+/// The tabs' categories: the Functions tab's, or the Units tab's (with "Result Unit" first when
+/// the formula shows a result with a unit).
+fn categories(app: &WordApp, units: bool) -> Vec<&'static str> {
+    if !units {
+        return PICKER_CATEGORIES.to_vec();
+    }
+    let mut out: Vec<&'static str> = Vec::new();
+    if app.session.formula_result_units().is_some() {
+        out.push(RESULT_UNIT);
+    }
+    out.extend(PICKER_UNITS.iter().map(|(c, _)| *c));
+    out
 }
 
 fn dismissed_id() -> Id {
@@ -55,8 +86,18 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
     }
     let Some(rect) = placement(line, viewport) else { return };
     let t = Tokens::get(ctx);
-    let mut category = ctx.data(|d| d.get_temp::<usize>(category_id())).unwrap_or(0).min(PICKER_CATEGORIES.len().saturating_sub(1));
-    let mut insert: Option<String> = None;
+    // With the caret in a result with a unit, the picker offers the result's units.
+    let in_result = app.session.formula_caret_in_result() && app.session.formula_result_units().is_some();
+    let was_in_result = ctx.data(|d| d.get_temp::<bool>(Id::unique("formula_picker_in_result"))).unwrap_or(false);
+    let (mut units, mut category) = ctx.data(|d| (d.get_temp::<bool>(tab_id()).unwrap_or(false), d.get_temp::<String>(category_id())));
+    if in_result && !was_in_result {
+        units = true;
+        category = Some(RESULT_UNIT.to_string());
+    }
+    ctx.data_mut(|d| d.insert_temp(Id::unique("formula_picker_in_result"), in_result));
+    let cats = categories(app, units);
+    let mut current = category.as_deref().and_then(|c| cats.iter().position(|x| *x == c)).unwrap_or(0);
+    let mut pick: Option<Pick> = None;
     let mut close = false;
     // Above the document, below menus and tooltips, like the mini toolbar.
     Area::new(Id::unique("formula_picker")).order(Order::Middle).interactable(true).fixed_pos(rect.min).show(ctx, |ui| {
@@ -64,9 +105,24 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         painter.rect_filled(rect.translate(vec2(0.0, 2.0)), CornerRadius::same(6), t.page_shadow);
         painter.rect_filled(rect, CornerRadius::same(6), t.menu);
         painter.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
-        // Title and ✕.
-        let title = Rect::from_min_size(rect.min, vec2(rect.width(), 26.0));
-        painter.text(pos2(title.min.x + 10.0, title.center().y), egui::Align2::LEFT_CENTER, tl!("Functions"), semibold(12.0), t.text);
+        // The tabs and ✕.
+        let title = Rect::from_min_size(rect.min, vec2(rect.width(), 28.0));
+        let mut x0 = title.min.x + 6.0;
+        for (k, label) in [tl!("Functions"), tl!("Units")].into_iter().enumerate() {
+            let w = ui.painter().layout_no_wrap(label.to_string(), semibold(12.0), t.text).size().x + 16.0;
+            let r = Rect::from_min_size(pos2(x0, title.min.y + 4.0), vec2(w, 20.0));
+            let resp = ui.interact(r, Id::unique(("formula_picker_tab", k)), Sense::click());
+            let on = units == (k == 1);
+            if on || resp.hovered() {
+                ui.painter().rect_filled(r, 3.0, if on { t.selection } else { t.hover });
+            }
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, semibold(12.0), t.text);
+            if resp.clicked() && !on {
+                units = k == 1;
+                current = 0;
+            }
+            x0 = r.max.x + 4.0;
+        }
         let x = Rect::from_center_size(pos2(title.max.x - 14.0, title.center().y), vec2(18.0, 18.0));
         let xr = ui.interact(x, Id::unique("formula_picker_close"), Sense::click());
         if xr.hovered() {
@@ -76,47 +132,79 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         if xr.on_hover_text(tl!("Hide until the caret leaves this block")).clicked() {
             close = true;
         }
+        let cats = categories(app, units);
         let body = Rect::from_min_max(pos2(rect.min.x, title.max.y), rect.max).shrink(6.0);
-        let cats = Rect::from_min_max(body.min, pos2(body.min.x + CATEGORIES_W, body.max.y));
-        ui.painter().line_segment([pos2(cats.max.x + 3.0, cats.min.y), pos2(cats.max.x + 3.0, cats.max.y)], Stroke::new(1.0, t.border));
+        let list = Rect::from_min_max(body.min, pos2(body.min.x + CATEGORIES_W, body.max.y));
+        ui.painter().line_segment([pos2(list.max.x + 3.0, list.min.y), pos2(list.max.x + 3.0, list.max.y)], Stroke::new(1.0, t.border));
         // Categories.
-        let row = (cats.height() / PICKER_CATEGORIES.len() as f32).min(21.0);
-        for (i, name) in PICKER_CATEGORIES.iter().enumerate() {
-            let r = Rect::from_min_size(pos2(cats.min.x, cats.min.y + i as f32 * row), vec2(cats.width(), row));
-            let resp = ui.interact(r, Id::unique(("formula_picker_cat", i)), Sense::click());
-            let on = i == category;
+        let row = (list.height() / cats.len().max(1) as f32).min(21.0);
+        current = current.min(cats.len().saturating_sub(1));
+        for (i, name) in cats.iter().enumerate() {
+            let r = Rect::from_min_size(pos2(list.min.x, list.min.y + i as f32 * row), vec2(list.width(), row));
+            let resp = ui.interact(r, Id::unique(("formula_picker_cat", units, i)), Sense::click());
+            let on = i == current;
             if on || resp.hovered() {
                 ui.painter().rect_filled(r, 3.0, if on { t.selection } else { t.hover });
             }
             ui.painter().text(pos2(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, tl!(name), regular(11.5), t.text);
             if resp.clicked() {
-                category = i;
+                current = i;
             }
         }
         // Its entries.
-        let items = Rect::from_min_max(pos2(cats.max.x + 8.0, body.min.y), body.max);
+        let category = cats.get(current).copied().unwrap_or_default();
+        let items = Rect::from_min_max(pos2(list.max.x + 8.0, body.min.y), body.max);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(items).layout(Layout::top_down(Align::Min)));
-        egui::ScrollArea::vertical().id_salt("formula_picker_items").max_height(items.height()).show(&mut child, |ui| {
+        egui::ScrollArea::vertical().id_salt(("formula_picker_items", units)).max_height(items.height()).show(&mut child, |ui| {
             ui.set_width(items.width() - 8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                for (label, template, tip) in entries(app, PICKER_CATEGORIES.get(category).copied().unwrap_or_default()) {
-                    let b = ui.add(egui::Button::new(egui::RichText::new(&label).font(regular(12.5))).min_size(vec2(44.0, 24.0)));
-                    if b.on_hover_text(tip).clicked() {
-                        insert = Some(template);
+                for (label, action, tip, on) in tab_entries(app, units, category) {
+                    let b = ui.add(egui::Button::new(egui::RichText::new(&label).font(regular(12.5))).selected(on).min_size(vec2(44.0, 24.0)));
+                    let b = if tip.is_empty() { b } else { b.on_hover_text(tip) };
+                    if b.clicked() {
+                        pick = Some(action);
                     }
                 }
             });
         });
+        ctx.data_mut(|d| d.insert_temp(category_id(), category.to_string()));
     });
-    ctx.data_mut(|d| d.insert_temp(category_id(), category));
+    ctx.data_mut(|d| d.insert_temp(tab_id(), units));
     if close {
         ctx.data_mut(|d| d.insert_temp(dismissed_id(), first));
     }
-    if let Some(linear) = insert {
-        let _ = app.run("equation.insertStructure", json!({"linear": linear}));
+    if let Some(pick) = pick {
+        let _ = match pick {
+            Pick::Structure(linear) => app.run("equation.insertStructure", json!({"linear": linear})),
+            Pick::Unit(unit) => app.run("formula.insertUnit", json!({"unit": unit})),
+            Pick::ResultUnit(unit) => app.run("formula.resultUnit", json!({"unit": unit})),
+        };
         app.canvas.want_focus = true;
     }
+}
+
+/// A tab's entries in `category`: (label, what a click does, tooltip, shown as chosen).
+fn tab_entries(app: &WordApp, units: bool, category: &str) -> Vec<(String, Pick, String, bool)> {
+    if !units {
+        return entries(app, category).into_iter().map(|(label, template, tip)| (label, Pick::Structure(template), tip, false)).collect();
+    }
+    if category == RESULT_UNIT {
+        let Some((shown, chosen, choices)) = app.session.formula_result_units() else { return Vec::new() };
+        let mut out =
+            vec![(tl!("Automatic").to_string(), Pick::ResultUnit("auto".into()), tl!("The unit the formula works out").to_string(), !chosen)];
+        out.extend(choices.into_iter().map(|u| {
+            let on = chosen && u == shown;
+            (u.clone(), Pick::ResultUnit(u), String::new(), on)
+        }));
+        return out;
+    }
+    PICKER_UNITS
+        .iter()
+        .filter(|(c, _)| *c == category)
+        .flat_map(|(_, units)| units.iter())
+        .map(|u| ((*u).to_string(), Pick::Unit((*u).to_string()), String::new(), false))
+        .collect()
 }
 
 /// A category's entries: (what the button shows, the linear text it inserts, its tooltip). "Your

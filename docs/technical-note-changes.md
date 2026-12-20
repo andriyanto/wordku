@@ -560,7 +560,8 @@ letters are defined suggests `a·b`. The canvas marks those lines still as they 
 one being edited, struck through the middle of the equation, red for an error and orange for a
 warning, and shows the message in a tooltip (`paint_formula_marks`); on screen only. Undo and
 Redo work the marks out again without writing results. `formula.info` gives the formula at the
-caret and its issue. The messages are English for now.
+caret and its issue. The messages are English for now. An empty formula line (one left behind in
+a block when the caret jumps away) is not marked (PR #89).
 
 ## 31. Formulas, part 6: functions, calculus and the function picker (20 December 2026)
 
@@ -594,3 +595,22 @@ The Formula pane (`ui-egui/src/formula_pane.rs`, docked right) shows them in two
 Variables. It opens while the caret is in a formula block and closes when the caret leaves; ✕
 hides it until the caret leaves that block, and View › Show › Formula Pane (`view.formulaPane`)
 keeps it open.
+
+## 33. Formulas, part 8: units (20 December 2026)
+
+A unit in a formula is an upright, literal math run (`m:sty p` and `m:lit` in DOCX) that the
+formula picker's Units tab inserts (`formula.insertUnit`); a letter typed stays a variable.
+`wordcraft_doc::math_units` lists the units (SI with prefixes, and kgf and tf), their kinds as
+powers of the SI base units, and how they combine and are written. A formula's value
+(`math_calc::Value`) keeps its number in SI and the units it is written in: products and quotients
+join units and cancel units of one kind (`kN·m / mm` is `kN`), sums need one kind and keep the
+first term's unit, a plain number added to a unit is an error, and `exp`, `ln`, `log` and the
+trigonometric functions take plain numbers. Temperatures (°C, K) are absolute until subtracted; a
+product reads them as differences, and two temperatures added are a warning. A percentage times
+anything else is a plain number.
+
+The result is written with its unit, after a thin space. `formula.resultUnit` shows it in another
+unit of its kind: the unit run then starts with an invisible word joiner (U+2060), which marks it
+as chosen, so it stays through recalculation and DOCX; `"auto"` removes the choice. With the caret
+in a result that has a unit, the picker opens its Result Unit list.
+

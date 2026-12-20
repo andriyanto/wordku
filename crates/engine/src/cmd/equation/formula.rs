@@ -281,7 +281,7 @@ pub struct FormulaLine {
     /// The variable the line defines, if it defines one.
     pub defines: Option<String>,
     /// The line's value, when it has one (not a function's definition).
-    pub value: Option<f64>,
+    pub value: Option<wordcraft_doc::math_calc::Value>,
     /// The variables the line reads.
     pub uses: Vec<String>,
 }
@@ -422,7 +422,7 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
             changed = true;
         }
         let function = outcome.function.clone().map(|f| (f, outcome.params.clone()));
-        let value = outcome.value.as_ref().ok().filter(|_| function.is_none()).map(|v| v.number);
+        let value = outcome.value.as_ref().ok().filter(|_| function.is_none()).cloned();
         issues.push(FormulaLine { linear: linear_at(s, at), issue, function, defines: outcome.defines, value, uses: outcome.uses });
     }
     s.formula_issues = issues;
@@ -518,7 +518,10 @@ pub struct OverviewLine {
 pub struct Definition {
     pub block: usize,
     pub line: usize,
+    /// The value as written in its unit.
     pub value: Option<f64>,
+    /// Its unit (`kN/m`); empty for a plain number.
+    pub unit: String,
 }
 
 /// A variable of the document's formulas, for the Formula pane's Variables tab.
@@ -548,6 +551,9 @@ fn readable(linear: &str) -> String {
         match c {
             '≔' => out.push_str(" := "),
             '=' => out.push_str(" = "),
+            // A unit's thin space and the mark of a unit chosen for a result.
+            '\u{2009}' => out.push(' '),
+            '\u{2060}' => {}
             _ => out.push(c),
         }
     }
@@ -559,7 +565,7 @@ impl Session {
     /// decimals; a very large or small one as `1,5·10^9`).
     pub fn formula_number(&self, v: f64) -> String {
         let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(self), digits: 3, degrees: true };
-        wordcraft_doc::math::to_linear(&wordcraft_doc::math_calc::format_value(wordcraft_doc::math_calc::Value { number: v }, &options))
+        wordcraft_doc::math::to_linear(&wordcraft_doc::math_calc::format_value(&wordcraft_doc::math_calc::Value::plain(v), &options))
     }
 
     /// The document's formula blocks and variables (the Formula pane). Lines and blocks are as the
@@ -583,7 +589,12 @@ impl Session {
         let mut variables: Vec<FormulaVariable> = Vec::new();
         for (i, l) in self.formula_issues.iter().enumerate().take(lines.len()) {
             let Some(name) = &l.defines else { continue };
-            let definition = Definition { block: block_of(i), line: i, value: l.value };
+            let definition = Definition {
+                block: block_of(i),
+                line: i,
+                value: l.value.as_ref().map(wordcraft_doc::math_calc::Value::shown),
+                unit: l.value.as_ref().map(|v| v.unit.text()).unwrap_or_default(),
+            };
             match variables.iter_mut().find(|v| v.name == *name) {
                 Some(v) => v.definitions.push(definition),
                 None => variables.push(FormulaVariable { name: name.clone(), definitions: vec![definition], uses: 0, used_before_defined: false }),
@@ -612,4 +623,143 @@ pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
     s.math = None;
     s.sel = Selection::caret(at);
     super::edit(s, &serde_json::json!({}))
+}
+
+/// The units the formula picker offers, by category (`wordcraft_doc::math_units`).
+pub use wordcraft_doc::math_units::PICKER_UNITS;
+
+/// The unit `text` as a unit run reads it: one of the picker's, or another unit expression of
+/// known units. `°` and `rad` are angles.
+fn unit_text(text: &str) -> Result<String, CmdError> {
+    let t = text.trim();
+    if matches!(t, "°" | "rad") {
+        return Ok(t.to_string());
+    }
+    wordcraft_doc::math_units::Unit::parse(t).map(|u| u.text()).map_err(|_| CmdError::Params(format!("{t} is not a unit formulas know")))
+}
+
+/// `formula.insertUnit`: a unit at the caret of the formula being edited (`{"unit": "kN/m"}`).
+pub(super) fn insert_unit(s: &mut Session, v: &Value) -> CmdResult {
+    let text = unit_text(crate::p::req_str(v, "unit")?)?;
+    let m = current(s)?;
+    if !is_formula(s, &m.at) {
+        return Err(CmdError::Disabled("units go in formulas".into()));
+    }
+    let mut pos = m.pos.clone();
+    let (_, effect) = with_eq(s, &m.at, |math, _| {
+        pos = me::insert_nodes(&mut math.nodes, &pos, vec![wordcraft_doc::math_calc::unit_run(&text, false)]);
+    })?;
+    if let Some(m) = s.math.as_mut() {
+        m.pos = pos;
+    }
+    apply_effect(s, effect, false);
+    result(s)
+}
+
+/// Where the top-level `=` that shows a result ends in `nodes`: the index of the run holding it
+/// and the byte after it. `None` when the formula shows no result.
+fn result_start(nodes: &[MNode]) -> Option<(usize, usize)> {
+    for (i, n) in nodes.iter().enumerate() {
+        let MNode::Run(r) = n else { continue };
+        if r.nor || wordcraft_doc::math_calc::is_unit_run(r) {
+            continue;
+        }
+        let mut prev = None;
+        for (b, c) in r.text.char_indices() {
+            // `:=` defines; an `=` alone shows the result.
+            if c == '=' && prev != Some(':') {
+                return Some((i, b + c.len_utf8()));
+            }
+            prev = Some(c);
+        }
+    }
+    None
+}
+
+impl Session {
+    /// For the formula being edited, when it shows a result with a unit: the unit it is written
+    /// in, whether that one was chosen, and the units of the picker it could be shown in.
+    pub fn formula_result_units(&self) -> Option<(String, bool, Vec<String>)> {
+        let at = editing(self)?;
+        let lines = formula_lines(self);
+        let line = lines.iter().position(|p| *p == at).and_then(|i| self.formula_issues.get(i))?;
+        let value = line.value.as_ref()?;
+        let nodes = nodes_at(self, &at)?;
+        let (node, _) = result_start(&nodes)?;
+        let written: Option<&wordcraft_doc::math::MRun> = nodes.iter().skip(node + 1).find_map(|n| match n {
+            MNode::Run(r) if wordcraft_doc::math_calc::is_unit_run(r) => Some(r),
+            _ => None,
+        });
+        let chosen = written.is_some_and(|r| r.text.contains(wordcraft_doc::math_calc::CHOSEN_UNIT));
+        let shown = written.and_then(|r| wordcraft_doc::math_units::Unit::parse(&r.text).ok()).unwrap_or_else(|| value.unit.clone());
+        let kind = shown.dim();
+        if shown.is_none() {
+            return None;
+        }
+        let mut choices: Vec<String> = Vec::new();
+        for (_, units) in PICKER_UNITS {
+            for u in units.iter() {
+                if let Ok(unit) = wordcraft_doc::math_units::Unit::parse(u)
+                    && unit.dim() == kind
+                    && !unit.is_scale()
+                    && !choices.iter().any(|c| c == u)
+                {
+                    choices.push((*u).to_string());
+                }
+            }
+        }
+        Some((shown.text(), chosen, choices))
+    }
+
+    /// Whether the caret of the formula being edited is in its result (after its `=`).
+    pub fn formula_caret_in_result(&self) -> bool {
+        let Some(m) = &self.math else { return false };
+        if editing(self).is_none() {
+            return false;
+        }
+        let Some(nodes) = nodes_at(self, &m.at) else { return false };
+        let Some((node, byte)) = result_start(&nodes) else { return false };
+        let Some(first) = m.pos.path.first() else {
+            let before: usize = nodes.iter().take(node).map(|n| me::units(std::slice::from_ref(n))).sum();
+            let inside = match nodes.get(node) {
+                Some(MNode::Run(r)) => r.text.get(..byte).map_or(0, |t| t.chars().count()),
+                _ => 0,
+            };
+            return m.pos.off >= before + inside;
+        };
+        first.0 > node
+    }
+}
+
+/// `formula.resultUnit`: show the result of the formula being edited in `unit` (one of its kind),
+/// or in its own unit again (`"auto"`). The formulas are calculated again.
+pub(super) fn result_unit(s: &mut Session, v: &Value) -> CmdResult {
+    let wanted = crate::p::req_str(v, "unit")?.trim().to_string();
+    let chosen = if wanted == "auto" { None } else { Some(unit_text(&wanted)?) };
+    let m = current(s)?;
+    if !is_formula(s, &m.at) {
+        return Err(CmdError::Disabled("not a formula".into()));
+    }
+    let nodes = nodes_at(s, &m.at).unwrap_or_default();
+    let Some((node, byte)) = result_start(&nodes) else {
+        return Err(CmdError::Disabled("the formula shows no result".into()));
+    };
+    // What follows the `=` goes; the calculation writes the result in the unit chosen.
+    let mut kept: Arg = nodes.iter().take(node).cloned().collect();
+    if let Some(MNode::Run(r)) = nodes.get(node) {
+        let mut r = r.clone();
+        r.text = r.text.get(..byte).unwrap_or(&r.text).to_string();
+        kept.push(MNode::Run(r));
+    }
+    if let Some(u) = &chosen {
+        kept.push(wordcraft_doc::math_calc::unit_run(u, true));
+    }
+    let end = MathPos { path: Vec::new(), off: me::units(&kept) };
+    let (_, effect) = with_eq(s, &m.at, |math, _| math.nodes = kept)?;
+    if let Some(m) = s.math.as_mut() {
+        m.pos = end;
+    }
+    apply_effect(s, effect, false);
+    recalculate(s);
+    result(s)
 }
