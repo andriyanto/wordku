@@ -581,6 +581,11 @@ fn paint_clipboard_to_insert(pen: &Pen, name: &str) -> bool {
             pen.fcircle(10.0, 10.0, 3.5, a);
         }
         "equation" => pen.text(10.0, 10.0, 17.0, "π", a, false),
+        // A formula block: a framed line defining a variable.
+        "formula" => {
+            pen.rect(2.0, 4.0, 18.0, 16.0, c);
+            pen.text(10.0, 10.0, 9.5, "x:=", a, false);
+        }
         "symbol" => pen.text(10.0, 10.0, 17.0, "Ω", c, false),
         _ => return false,
     }

@@ -28,6 +28,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.equation", "Equation", "Insert › Symbols", insert)
             .key("Alt+=")
             .params(r#"{"linear"?: string, "latex"?: string, "builtin"?: "pythagoras|area|quadratic|binomial|expansion|euler|derivative|taylor|gaussian|fourier|trig1|trig2|normal|bayes", "display"?: bool, "edit"?: bool (default true)}"#),
+        CommandSpec::new("insert.formula", "Formula", "Insert › Symbols", formula::insert).when(formula::insertable),
         CommandSpec::new("equation.edit", "Edit Equation", "Equation", edit)
             .pure()
             .when(near_equation)
@@ -308,6 +309,7 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     }
     let latex = s.math_latex;
     let style = TypeStyle { nor: s.math_normal_text };
+    let is_formula = formula::is_formula(s, &m.at);
     let mut pos = m.pos.clone();
     let mut transformed = false;
     let (_, effect) = with_eq(s, &m.at, |math, _| {
@@ -319,6 +321,16 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
             return;
         }
         for c in text.chars().take(crate::MAX_EQUATION_TYPE_CHARS) {
+            // In a formula `:=` is the definition sign `≔`.
+            if is_formula
+                && c == '='
+                && !style.nor
+                && let Some(p) = formula::colon_equals(&mut math.nodes, &pos)
+            {
+                pos = p;
+                transformed = true;
+                continue;
+            }
             let rel = matches!(wordcraft_doc::math::math_class(c), wordcraft_doc::math::MClass::Rel);
             if !style.nor && (c == ' ' || c == '\t' || rel) {
                 let mut changed = false;
@@ -474,8 +486,14 @@ fn move_caret(s: &mut Session, v: &Value) -> CmdResult {
     let next = match dir {
         "left" => me::move_left(&nodes, &pos),
         "right" => me::move_right(&nodes, &pos),
-        "up" => Some(me::move_vertical(&nodes, &pos, true).unwrap_or(pos.clone())),
-        "down" => Some(me::move_vertical(&nodes, &pos, false).unwrap_or(pos.clone())),
+        "up" | "down" => match me::move_vertical(&nodes, &pos, dir == "up") {
+            Some(p) => Some(p),
+            // Past a formula line's top or bottom: the block's next line, or out of the block.
+            None => match formula::leave_vertically(s, dir == "up") {
+                Some(r) => return r,
+                None => Some(pos.clone()),
+            },
+        },
         "home" => Some(me::home_end(&nodes, &pos, false)),
         "end" => Some(me::home_end(&nodes, &pos, true)),
         "next" | "prev" => Some(me::next_placeholder(&nodes, &pos, dir == "prev").unwrap_or(pos.clone())),
@@ -578,6 +596,9 @@ fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
 /// leaves the equation and splits a new paragraph.
 fn enter(s: &mut Session, _: &Value) -> CmdResult {
     let m = current(s)?;
+    if formula::is_formula(s, &m.at) {
+        return formula::enter(s);
+    }
     let latex = s.math_latex;
     let mut pos = m.pos.clone();
     let mut changed = false;
@@ -841,6 +862,8 @@ fn gallery(_: &mut Session, _: &Value) -> CmdResult {
     let builtins: Vec<Value> = crate::math_gallery::BUILT_INS.iter().map(|(id, l, lin)| json!({"id": id, "label": l, "linear": lin})).collect();
     Ok(json!({"structures": structures, "symbols": symbols, "builtins": builtins}))
 }
+
+mod formula;
 
 #[cfg(test)]
 mod tests;

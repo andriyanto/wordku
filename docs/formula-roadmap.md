@@ -18,6 +18,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Pemicu hitung | **Enter** setelah selesai menulis rumus, atau **klik di luar blok**. Enter tidak keluar dari blok, melainkan membuat baris baru di dalam blok yang sama. Selama masih mengetik, tidak ada yang dihitung ulang. |
 | Keluar dari blok | Enter pada baris kosong terakhir (Enter dua kali; baris kosong dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok. |
 | Space | Sama seperti di Equation: merapikan rumus yang diketik (`a/b` lalu Space menjadi pecahan, `\alpha` menjadi α). Spasi tidak ikut dihitung, dan Space bukan pemicu hitung. Spasi di antara dua nama (`a b`) bukan perkalian; baris itu ditandai merah dengan saran `a·b`. |
+| Latar blok | Saat kursor di dalam blok: sedikit lebih gelap pada halaman terang, sedikit lebih terang pada halaman gelap. Di luar blok: warna halaman. |
 | Tab | Sama seperti di Equation: pindah ke kotak berikutnya di dalam struktur (pembilang ke penyebut, bilangan ke pangkat), Shift+Tab mundur. Tidak menyisipkan tab dan bukan pemicu hitung. |
 | Panel Formula | Panel samping dengan dua tab: **Blocks** (daftar semua blok Formula di berkas) dan **Variables** (daftar variabel yang terpakai beserta keterangannya). Muncul otomatis saat kursor masuk blok Formula dan tertutup saat keluar; bisa juga dibuka tetap lewat menu View. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
@@ -37,15 +38,16 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - Kesalahan dilaporkan sebagai nilai, tidak pernah panic. Hasil lama tetap dibiarkan bila terjadi kesalahan.
 - Uji: 13 uji unit, termasuk 5.000 rumus acak.
 
-### Tahap 2. Objek Formula dan tombolnya ⏳
+### Tahap 2. Objek Formula dan tombolnya ✅ (PR berikutnya)
 
-- **Model dokumen:** equation yang ditandai sebagai Formula (sebuah penanda di `Math`), supaya dikenali di mana pun ia berada.
+- **Model dokumen:** equation yang ditandai sebagai Formula (`Math::formula`), tampil (display) dan sendirian di paragrafnya. Paragraf-paragraf Formula yang berurutan dalam satu wadah (isi utama atau sel tabel) adalah satu blok; tiap baris blok adalah satu paragraf.
 - **Perintah:** `insert.formula` menyisipkan blok Formula kosong sebagai paragraf tersendiri di posisi kursor, seperti equation tampilan, lalu langsung masuk mode edit. Formula tidak bisa disisipkan atau dipindah ke tengah kalimat. Di header, footer, kotak teks dan catatan kaki tombolnya nonaktif. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
 - **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
 - **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
-- **Baris dalam blok:** Enter membuat baris baru di dalam blok Formula. Di DOCX ini menjadi beberapa persamaan dalam satu paragraf persamaan (`m:oMathPara`), dan tiap baris dihitung sebagai satu rumus.
+- **Baris dalam blok:** Enter membuat baris baru di dalam blok Formula, berupa paragraf Formula berikutnya. Tiap baris dihitung sebagai satu rumus.
+- **Latar blok:** selama kursor di dalam blok, seluruh blok diberi latar sedikit lebih gelap pada halaman terang dan sedikit lebih terang pada halaman gelap (View › Switch Modes). Di luar blok, latarnya kembali ke warna halaman. Latar ini tidak ikut tercetak.
 - **Keluar dari blok:** Enter pada baris kosong terakhir (Enter dua kali, seperti keluar dari daftar bernomor di Word; baris kosong itu dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok.
-- **Katalog:** masuk `catalog.rs` dan dokumen parity.
+- **Katalog:** tidak masuk `catalog.rs`, karena katalog itu daftar fitur Word untuk mengukur kesetaraan, dan Formula bukan fitur Word.
 - **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
 - **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
 
@@ -62,7 +64,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Urutan dokumen:** isi utama, termasuk tabel, dibaca dari atas ke bawah. Header, footer, kotak teks dan catatan kaki tidak memuat Formula. Formula yang masuk ke sana, misalnya lewat tempel, diperlakukan sebagai equation biasa.
 - **Kapan:** saat Enter ditekan di dalam blok Formula, saat kursor keluar dari blok, saat dokumen dibuka, dan saat wilayah diganti. Menghapus, menempel atau memindah blok Formula di luar mode edit juga memicu. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
 - **Undo:** pembaruan hasil masuk ke langkah undo yang sama dengan perubahan yang memicunya.
-- **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti.
+- **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti. Koma desimal di persamaan saat ini tampil dengan spasi sesudahnya (`2, 5`), karena tata letak persamaan memperlakukan koma sebagai tanda baca; di Formula koma desimal harus tampil rapat (`2,5`).
 - **Batas:** jumlah Formula yang dihitung per dokumen dibatasi supaya dokumen yang sengaja dibuat aneh tidak membuat WordKu macet.
 - **Uji:** mengubah `x := 5` menjadi `6` lalu Enter memperbarui semua hasil di bawahnya; selama masih mengetik tidak ada hasil yang berubah; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
 - **Selesai bila:** mengetik di Formula langsung memperbarui hasil di seluruh dokumen.

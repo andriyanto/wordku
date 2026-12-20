@@ -639,3 +639,137 @@ fn a_math_name_is_corrected_by_any_character_that_cannot_continue_it() {
     s.run("equation.type", &json!({"text": r"\alpha+"})).unwrap();
     assert_eq!(linear(&s), r"\alpha+");
 }
+
+/// The formula paragraphs of the body, as their linear text, in order; other paragraphs as `¶`
+/// plus their text.
+fn formula_lines(s: &Session) -> Vec<String> {
+    s.doc
+        .para_paths(wordcraft_doc::StoryRef::Body)
+        .iter()
+        .map(|path| match formula::formula_in(s, path) {
+            Some(at) => s.doc.para_at(&at).and_then(|p| p.object_at(0)).map(|o| o.plain_text().to_string()).unwrap_or_default(),
+            None => format!("¶{}", s.doc.para(wordcraft_doc::StoryRef::Body, path).map(|p| p.text.clone()).unwrap_or_default()),
+        })
+        .collect()
+}
+
+#[test]
+fn insert_formula_makes_a_formula_paragraph_of_its_own() {
+    let mut s = session();
+    s.run("text.insert", &json!({"text": "Beban dan bentang"})).unwrap();
+    // The caret between "Beban" and " dan": the text around it stays in paragraphs of its own.
+    s.sel = Selection::caret(Pos::body(0, "Beban".len()));
+    s.run("insert.formula", &json!({})).unwrap();
+    let m = s.math.clone().expect("editing the new formula");
+    assert!(formula::is_formula(&s, &m.at));
+    assert!(matches!(s.doc.para_at(&m.at).unwrap().object_at(0), Some(InlineObject::Equation { display: true, .. })));
+    s.run("equation.type", &json!({"text": "L:=6"})).unwrap();
+    assert_eq!(formula_lines(&s), ["¶Beban", "L≔6", "¶ dan bentang"]);
+    // An equation is not a formula.
+    s.run("equation.exit", &json!({})).unwrap();
+    s.sel = Selection::caret(Pos::body(2, 0));
+    s.run("insert.equation", &json!({})).unwrap();
+    assert!(!formula::is_formula(&s, &s.math.clone().unwrap().at));
+}
+
+#[test]
+fn enter_starts_the_next_line_and_twice_leaves_the_block() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "L:=6"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    assert!(s.math.as_ref().is_some_and(|m| formula::is_formula(&s, &m.at)), "still in the block, on a new line");
+    s.run("equation.type", &json!({"text": "q:=2"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    assert_eq!(formula_lines(&s), ["L≔6", "q≔2", ""]);
+    // Enter on the empty last line: out of the block, the empty line gone.
+    s.run("equation.enter", &json!({})).unwrap();
+    assert!(s.math.is_none(), "out of the block");
+    assert_eq!(formula_lines(&s), ["L≔6", "q≔2", "¶"]);
+    assert_eq!(s.sel.focus, Pos::body(2, 0));
+    s.run("text.insert", &json!({"text": "Teks"})).unwrap();
+    assert_eq!(formula_lines(&s), ["L≔6", "q≔2", "¶Teks"]);
+}
+
+#[test]
+fn enter_in_a_middle_line_adds_a_line_below_it() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "a:=1"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "c:=3"})).unwrap();
+    s.run("equation.move", &json!({"dir": "up"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "b:=2"})).unwrap();
+    assert_eq!(formula_lines(&s), ["a≔1", "b≔2", "c≔3"]);
+    // An empty line with a line below it stays: only the last line's Enter leaves.
+    s.run("equation.move", &json!({"dir": "up"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    assert!(s.math.is_some(), "still in the block");
+}
+
+#[test]
+fn up_and_down_move_between_lines_and_down_leaves_the_block() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "x:=1"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "y:=2"})).unwrap();
+    s.run("equation.move", &json!({"dir": "up"})).unwrap();
+    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(0));
+    // Up from the first line stays.
+    s.run("equation.move", &json!({"dir": "up"})).unwrap();
+    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(0));
+    s.run("equation.move", &json!({"dir": "down"})).unwrap();
+    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(1));
+    // Down from the last line: a new paragraph below the block, undoable on its own.
+    s.run("equation.move", &json!({"dir": "down"})).unwrap();
+    assert!(s.math.is_none());
+    assert_eq!(formula_lines(&s), ["x≔1", "y≔2", "¶"]);
+    assert_eq!(s.sel.focus, Pos::body(2, 0));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(formula_lines(&s), ["x≔1", "y≔2"]);
+    // With a paragraph below, Down goes to its start.
+    let mut s = session();
+    s.run("text.insert", &json!({"text": "Akhir"})).unwrap();
+    s.sel = Selection::caret(Pos::body(0, 0));
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.move", &json!({"dir": "down"})).unwrap();
+    assert_eq!(s.sel.focus, Pos::body(1, 0));
+    assert_eq!(formula_lines(&s), ["", "¶Akhir"]);
+}
+
+#[test]
+fn formulas_stay_out_of_headers_and_text_boxes() {
+    let mut s = session();
+    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Part(1), wordcraft_doc::Path::top(0), 0));
+    assert!(matches!(s.run("insert.formula", &json!({})), Err(CmdError::Disabled(_))));
+}
+
+#[test]
+fn colon_equals_becomes_the_definition_sign_only_in_formulas() {
+    let mut s = session();
+    s.run("insert.equation", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "a:=b"})).unwrap();
+    assert_eq!(linear(&s), "a:=b");
+}
+
+#[test]
+fn the_block_being_edited_is_its_formula_lines() {
+    let mut s = session();
+    s.run("text.insert", &json!({"text": "Teks"})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "a:=1"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "b:=2"})).unwrap();
+    let lines: Vec<_> = s.formula_block().iter().map(|p| p.path.last()).collect();
+    assert_eq!(lines, [1, 2]);
+    // Out of the block, or in an equation, there is none.
+    s.run("equation.exit", &json!({})).unwrap();
+    assert!(s.formula_block().is_empty());
+    s.sel = Selection::caret(Pos::body(0, 0));
+    s.run("insert.equation", &json!({})).unwrap();
+    assert!(s.formula_block().is_empty());
+}

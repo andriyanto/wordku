@@ -1695,6 +1695,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         // top left, an options strip at its right) and draw the caret inside it.
         let mut math_caret = false;
         app.canvas.eq_options = None;
+        // The formula block being edited is shaded: a little darker on a light page, a little
+        // lighter on a dark one. Out of the block it has the page's colour again.
+        paint_formula_block(app, &painter, &layout, &rects, geo.scale);
         if let Some(m) = app.session.math.clone()
             && let Some(bx) = layout.equation_box(&m.at, app.session.page_hint)
             && let Some(pr) = rects.get(bx.page)
@@ -1867,3 +1870,35 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
 
 #[cfg(test)]
 mod tests;
+
+/// Shades the formula block being edited ([`formula_block_rects`], [`formula_block_tint`]).
+fn paint_formula_block(app: &WordApp, painter: &egui::Painter, layout: &wordcraft_layout::DocLayout, pages: &[Rect], scale: f32) {
+    let tint = formula_block_tint(dark_page(app));
+    for r in formula_block_rects(app, layout, pages, scale) {
+        painter.rect_filled(r, 3.0, tint);
+    }
+}
+
+/// The shade over the formula block being edited: darker on a light page, lighter on a dark one.
+pub(crate) fn formula_block_tint(dark_page: bool) -> Color32 {
+    if dark_page { Color32::from_white_alpha(28) } else { Color32::from_black_alpha(18) }
+}
+
+/// The screen rectangles of the formula block being edited, one per page it is on: its lines'
+/// equation boxes joined, with a little room around them.
+pub(crate) fn formula_block_rects(app: &WordApp, layout: &wordcraft_layout::DocLayout, pages: &[Rect], scale: f32) -> Vec<Rect> {
+    let mut by_page: Vec<(usize, Rect)> = Vec::new();
+    for at in app.session.formula_block() {
+        let Some(bx) = layout.equation_box(&at, app.session.page_hint) else { continue };
+        let Some(pr) = pages.get(bx.page) else { continue };
+        let r = Rect::from_min_max(
+            pos2(pr.min.x + bx.x * scale, pr.min.y + bx.top * scale),
+            pos2(pr.min.x + (bx.x + bx.math.width) * scale, pr.min.y + bx.bottom * scale),
+        );
+        match by_page.iter_mut().find(|(p, _)| *p == bx.page) {
+            Some((_, u)) => *u = u.union(r),
+            None => by_page.push((bx.page, r)),
+        }
+    }
+    by_page.into_iter().map(|(_, r)| r.expand(6.0)).collect()
+}

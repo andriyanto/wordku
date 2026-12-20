@@ -505,3 +505,17 @@ multiplies it (`2x`). Results show up to three decimals without trailing zeros, 
 or small ones as powers of ten. Undefined variables, division by zero and results that aren't
 numbers are errors, which keep the result written before. Units are not part of it yet; a value
 is a struct so they can be added.
+
+## 27. Formulas, part 2: the formula block (20 December 2026)
+
+Insert › Formula, beside Equation (`insert.formula`), puts a formula in a paragraph of its own
+at the caret, in the body only (tables included; the button is off in headers, footers, text
+boxes and notes), and edits it with the equation editor. A formula is a display equation marked
+`Math::formula`; consecutive formula paragraphs in one container are one block. Enter in a
+formula starts the block's next line (a formula paragraph below it); Enter on an empty last
+line leaves the block and that line becomes an empty paragraph, as Enter does on an empty list
+item; Up and Down move between the lines, and Down from the last line leaves the block (to the
+next paragraph, or a new one). Typing `:=` in a formula gives `≔`. While the caret is in a block
+the whole block is shaded, a little darker on a light page and a little lighter on a dark one
+(View › Switch Modes); out of it the block has the page's colour. Formulas aren't calculated yet,
+and are saved as ordinary equations until part 3. Plan: [`formula-roadmap.md`](formula-roadmap.md).
