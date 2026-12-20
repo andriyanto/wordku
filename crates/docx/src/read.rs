@@ -109,6 +109,8 @@ pub(crate) struct Reader<'p> {
     pub bookmarks: HashMap<String, String>,
     /// Between a formula's bookmarks (`_WordKuFormula…`): display equations read are formulas.
     pub in_formula: bool,
+    /// The settings in the name of the formula bookmark open (`_WordKuFormula4_D2`).
+    pub formula_format: wordcraft_doc::math::FormulaFormat,
     /// The file's ids of the formula bookmarks open, so their ends are known (bounded).
     pub formula_ids: HashSet<String>,
     /// Restrict Editing exception ranges (`w:permStart`): the file's id → ours.
@@ -226,6 +228,7 @@ fn read_opened_in(pkg: &Package, chunks: ChunkState) -> Result<(Document, usize,
         comments_ended: HashSet::new(),
         bookmarks: HashMap::new(),
         in_formula: false,
+        formula_format: wordcraft_doc::math::FormulaFormat::default(),
         formula_ids: HashSet::new(),
         perms: HashMap::new(),
         next_perm: 0,

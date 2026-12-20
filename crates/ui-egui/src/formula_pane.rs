@@ -6,6 +6,7 @@
 use egui::{RichText, Ui};
 use serde_json::json;
 use wordcraft_doc::Pos;
+use wordcraft_doc::math::Notation;
 use wordcraft_engine::cmd::equation::formula::{FormulaOverview, FormulaVariable, OverviewLine};
 
 use crate::WordApp;
@@ -13,7 +14,7 @@ use crate::i18n::fmt;
 use crate::theme::{Tokens, regular, semibold};
 
 /// The pane's tabs.
-const TABS: [(&str, &str); 2] = [("blocks", "Blocks"), ("variables", "Variables")];
+const TABS: [(&str, &str); 3] = [("blocks", "Blocks"), ("variables", "Variables"), ("settings", "Settings")];
 
 fn tab_id() -> egui::Id {
     egui::Id::unique("formula_pane_tab")
@@ -43,6 +44,52 @@ pub(crate) fn close(app: &mut WordApp) {
     app.canvas.formula_pane_closed_for = block_start(app);
 }
 
+/// The Settings tab: how the document's formulas write their results (`formula.settings`). A
+/// formula can write its own way (the picker's Result tab).
+fn settings(app: &mut WordApp, ui: &mut Ui) {
+    let f = app.session.formula_settings();
+    let mut change: Option<serde_json::Value> = None;
+    egui::Grid::new("formula_settings").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+        ui.label(tl!("Decimals"));
+        let mut digits = f.digits;
+        if ui
+            .add(egui::DragValue::new(&mut digits).range(0..=15))
+            .on_hover_text(tl!("Most digits after the decimal separator; trailing zeros are dropped"))
+            .changed()
+        {
+            change = Some(json!({"digits": digits}));
+        }
+        ui.end_row();
+        ui.label(tl!("Large numbers"));
+        let name = |n: Notation| match n {
+            Notation::Auto => tl!("Automatic"),
+            Notation::Scientific => tl!("Scientific"),
+            Notation::Engineering => tl!("Engineering"),
+        };
+        craft_ui::ComboBox::from_id_salt("formula_notation").selected_text(name(f.notation)).show_ui(ui, |ui| {
+            for (n, key) in [(Notation::Auto, "auto"), (Notation::Scientific, "scientific"), (Notation::Engineering, "engineering")] {
+                if ui.selectable_label(f.notation == n, name(n)).clicked() && f.notation != n {
+                    change = Some(json!({"notation": key}));
+                }
+            }
+        });
+        ui.end_row();
+        ui.label(tl!("Thousands"));
+        let mut t = f.thousands;
+        if ui.checkbox(&mut t, tl!("Group thousands")).changed() {
+            change = Some(json!({"thousands": t}));
+        }
+        ui.end_row();
+    });
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(tl!("For every formula in this document. One formula can write its result its own way from the Result tab beside it.")).weak(),
+    );
+    if let Some(change) = change {
+        let _ = app.run("formula.settings", change);
+    }
+}
+
 /// The block's heading: its number and the page it starts on.
 fn block_label(app: &mut WordApp, n: usize, first: &OverviewLine) -> String {
     let layout = app.session.layout();
@@ -64,6 +111,10 @@ pub fn body(app: &mut WordApp, ui: &mut Ui) {
     });
     ui.data_mut(|d| d.insert_temp(tab_id(), tab));
     ui.separator();
+    if tab == 2 {
+        settings(app, ui);
+        return;
+    }
     let overview = app.session.formula_overview();
     if overview.blocks.is_empty() {
         ui.label(RichText::new(tl!("This document has no formulas yet. Insert › Formula adds one.")).weak());

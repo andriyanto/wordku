@@ -134,3 +134,23 @@ fn units_and_a_chosen_result_unit_survive_save_and_open() {
     let unit = back.iter().find_map(|n| if let MNode::Run(r) = n { is_unit_run(r).then(|| r.text.clone()) } else { None });
     assert_eq!(unit, Some(format!("\u{2009}{CHOSEN_UNIT}cm")), "{back:?}");
 }
+
+/// A formula's own decimals and notation are kept in its bookmark's name and read back.
+#[test]
+fn a_formulas_own_result_settings_survive_save_and_open() {
+    use wordcraft_doc::math::{FormulaFormat, MNode, MRun, Notation};
+    let format = FormulaFormat { digits: Some(2), notation: Some(Notation::Engineering) };
+    let mut p = Paragraph::with_text("", CharProps::default());
+    let math = Math { formula: true, nodes: vec![MNode::Run(MRun::new("a=1"))], format, ..Default::default() };
+    p.insert_object(0, InlineObject::Equation { linear: "a=1".into(), display: true, math }, &CharProps::default()).unwrap();
+    let mut d = Document::new();
+    d.body = vec![Block::Para(p).into()];
+    let bytes = write(&d).unwrap();
+    let r = read(&bytes).unwrap();
+    let back =
+        r.body.iter().filter_map(|b| if let Block::Para(p) = &**b { Some(p) } else { None }).flat_map(|p| p.objects.iter()).find_map(|o| match o {
+            InlineObject::Equation { math, .. } => Some((math.formula, math.format)),
+            _ => None,
+        });
+    assert_eq!(back, Some((true, format)));
+}

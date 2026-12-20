@@ -41,6 +41,32 @@ pub struct Math {
     /// that WordKu calculates (`math_calc`). Consecutive formula paragraphs form one block.
     #[serde(default, skip_serializing_if = "is_default")]
     pub formula: bool,
+    /// How a formula's result is written, where it differs from the document's formula settings.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub format: FormulaFormat,
+}
+
+/// How a formula writes large and small results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Notation {
+    /// As a plain number, with a power of ten only when very large (10¹⁵ and up) or too small for
+    /// the decimals shown.
+    #[default]
+    Auto,
+    /// Always as a number from 1 to 10 times a power of ten (`1,25·10³`).
+    Scientific,
+    /// A power of ten that is a multiple of three (`12,5·10³`, `1,25·10⁶`).
+    Engineering,
+}
+
+/// One formula's own result settings: each `None` follows the document's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct FormulaFormat {
+    /// Most decimals shown (0 to 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digits: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notation: Option<Notation>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {

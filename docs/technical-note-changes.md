@@ -614,3 +614,14 @@ unit of its kind: the unit run then starts with an invisible word joiner (U+2060
 as chosen, so it stays through recalculation and DOCX; `"auto"` removes the choice. With the caret
 in a result that has a unit, the picker opens its Result Unit list.
 
+## 34. Formulas, part 9: result settings (20 December 2026)
+
+`CalcOptions` gained `notation` (automatic, scientific, engineering) and `thousands` (grouped as
+the region writes them: `.` beside a decimal comma, `,` beside a point); `calculate_each` gives
+each formula its own options. The document's settings (decimals, notation, thousands; by default
+3, automatic, grouped) are the document property `WordKuFormula`
+(`digits=3;notation=auto;thousands=1`), changed with `formula.settings` and shown in the Formula
+pane's Settings tab. A formula's own decimals and notation (`Math::format`, `formula.format`, the
+picker's Result tab) are written after its bookmark's number (`_WordKuFormula4_D2_NE`) and read
+back from it.
+

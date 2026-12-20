@@ -34,6 +34,11 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("formula.resultUnit", "Result Unit", "Equation", formula::result_unit)
             .when(editing)
             .params(r#"{"unit": string of the result's kind, or "auto"}"#),
+        CommandSpec::new("formula.settings", "Formula Settings", "Equation", formula::settings)
+            .params(r#"{"digits"?: 0-15, "notation"?: "auto" | "scientific" | "engineering", "thousands"?: bool}"#),
+        CommandSpec::new("formula.format", "Formula Result Format", "Equation", formula::format)
+            .when(editing)
+            .params(r#"{"digits"?: 0-15 or null, "notation"?: "auto" | "scientific" | "engineering" or null}"#),
         CommandSpec::new("formula.goto", "Go to Formula", "Equation", formula::goto).pure().params(r#"{"line": n (from 0, in document order)}"#),
         CommandSpec::new("equation.edit", "Edit Equation", "Equation", edit)
             .pure()

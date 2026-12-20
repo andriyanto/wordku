@@ -1186,3 +1186,29 @@ fn the_result_unit_can_be_chosen_and_set_back() {
     assert!(s.run("formula.resultUnit", &json!({"unit": "kg"})).is_ok(), "a unit of another kind is the result's error");
     assert!(s.formula_overview().blocks[0][1].issue.is_some() || s.formula_issues[1].issue.is_some());
 }
+
+#[test]
+fn the_documents_settings_and_a_formulas_own_change_its_result() {
+    let mut s = session();
+    block(&mut s, &["a:=12500/3", "a=", "a="]);
+    let text = |s: &Session, i: usize| s.formula_overview().blocks[0][i].text.clone();
+    assert_eq!(text(&s, 1), "a = 4,166.667", "three decimals, thousands grouped by default");
+    s.run("formula.settings", &json!({"digits": 1, "thousands": false})).unwrap();
+    assert_eq!(text(&s, 1), "a = 4166.7");
+    assert_eq!(s.formula_settings().digits, 1);
+    assert!(s.doc.custom_props.iter().any(|p| p.name == formula::SETTINGS_PROPERTY && p.value == "digits=1;notation=auto;thousands=0"));
+    // The last line writes its own way.
+    s.run("formula.goto", &json!({"line": 2})).unwrap();
+    s.run("formula.format", &json!({"digits": 2, "notation": "engineering"})).unwrap();
+    assert_eq!(text(&s, 2), "a = 4.17·10^3");
+    assert_eq!(text(&s, 1), "a = 4166.7", "the others follow the document");
+    s.run("formula.format", &json!({"digits": null, "notation": null})).unwrap();
+    assert_eq!(text(&s, 2), "a = 4166.7");
+    assert!(s.run("formula.settings", &json!({"digits": 16})).is_err());
+    assert!(s.run("formula.settings", &json!({"notation": "roman"})).is_err());
+    // Undo puts the settings back.
+    s.run("edit.undo", &json!({})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.formula_settings(), formula::FormulaSettings::default());
+}

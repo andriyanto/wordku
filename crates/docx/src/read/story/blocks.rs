@@ -169,6 +169,7 @@ impl Reader<'_> {
                     self.formula_ids.insert(id.to_string());
                 }
                 self.in_formula = true;
+                self.formula_format = crate::write::math::formula_format_of(e.attr("w:name").unwrap_or(""));
                 true
             }
             "w:bookmarkEnd" if self.formula_ids.remove(id) => {

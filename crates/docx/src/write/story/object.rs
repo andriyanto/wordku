@@ -66,7 +66,12 @@ impl Writer<'_> {
                 };
                 let mark = formula.then(|| {
                     self.formulas = self.formulas.saturating_add(1);
-                    let name = format!("{}{}", crate::write::math::FORMULA_BOOKMARK, self.formulas);
+                    let name = format!(
+                        "{}{}{}",
+                        crate::write::math::FORMULA_BOOKMARK,
+                        self.formulas,
+                        crate::write::math::formula_format_suffix(&math.format)
+                    );
                     let id = self.bookmark_id(&name);
                     w.empty("w:bookmarkStart", &[("w:id", &id), ("w:name", &name)]);
                     id
