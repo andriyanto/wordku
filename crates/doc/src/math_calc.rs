@@ -50,6 +50,9 @@ pub enum CalcError {
     Empty,
     /// A variable not defined above this formula.
     Undefined(String),
+    /// A name not defined above this formula whose letters are (`ab`, with `a` and `b`
+    /// defined): `product` is how to write their product, `a·b`.
+    UndefinedProduct { name: String, product: String },
     /// A character or structure a formula can't read.
     Unexpected(String),
     /// Operators or operands out of place (`2 + · 3`, `(2`).
@@ -69,6 +72,7 @@ impl std::fmt::Display for CalcError {
             CalcError::BadName => write!(f, "Only a variable name can be defined"),
             CalcError::Empty => write!(f, "Nothing to calculate"),
             CalcError::Undefined(name) => write!(f, "{name} is not defined above this formula"),
+            CalcError::UndefinedProduct { name, product } => write!(f, "{name} is not defined above this formula; for a product, write {product}"),
             CalcError::Unexpected(what) => write!(f, "{what} can't be calculated"),
             CalcError::Syntax => write!(f, "The formula is incomplete or has an operator out of place"),
             CalcError::DivisionByZero => write!(f, "Division by zero"),
@@ -95,6 +99,27 @@ pub struct Outcome {
     /// differs from what is written there now. `None` leaves the formula as it is (a definition,
     /// an unchanged result, or an error: an error keeps the result written before).
     pub rewritten: Option<Arg>,
+    /// Something that may not be what was meant, though the formula calculates.
+    pub warning: Option<CalcWarning>,
+}
+
+/// A formula that calculates, but may not mean what it says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CalcWarning {
+    /// A name that is also a product of variables (`ab`, with `ab`, `a` and `b` all defined): the
+    /// name is used. `product` is the other reading, `a·b`.
+    Ambiguous { name: String, product: String },
+    /// A variable defined again with another value; `before` is the value it had.
+    Redefined { name: String, before: f64 },
+}
+
+impl std::fmt::Display for CalcWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CalcWarning::Ambiguous { name, product } => write!(f, "{name} is read as one variable; for a product, write {product}"),
+            CalcWarning::Redefined { name, .. } => write!(f, "{name} is defined again with another value"),
+        }
+    }
 }
 
 /// Calculates `formulas` in order, each seeing the variables the formulas before it defined, and
@@ -104,7 +129,14 @@ pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
     formulas
         .iter()
         .map(|f| {
-            let outcome = calculate_one(f, &vars, options);
+            let mut outcome = calculate_one(f, &vars, options);
+            if let Some(name) = &outcome.defines
+                && let (Some(before), Ok(v)) = (vars.get(name), &outcome.value)
+                && before.number != v.number
+                && outcome.warning.is_none()
+            {
+                outcome.warning = Some(CalcWarning::Redefined { name: name.clone(), before: before.number });
+            }
             if let Some(name) = &outcome.defines {
                 match outcome.value {
                     Ok(v) => {
@@ -125,16 +157,30 @@ pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
 fn calculate_one(formula: &Arg, vars: &HashMap<String, Value>, options: &CalcOptions) -> Outcome {
     let parts = match split(formula) {
         Ok(p) => p,
-        Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None },
+        Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None, warning: None },
     };
     let defines = match &parts.name {
         Some(name) => match read_name(name, options) {
             Ok(n) => Some(n),
-            Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None },
+            Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None, warning: None },
         },
         None => None,
     };
-    let value = tokens(&parts.expr, options, 0).and_then(|t| Parser { toks: &t, pos: 0, vars, depth: 0 }.whole());
+    let toks = tokens(&parts.expr, options, 0);
+    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser { toks: t, pos: 0, vars, depth: 0 }.whole());
+    // `ab` undefined where `a` and `b` are: a product was probably meant.
+    if let Err(CalcError::Undefined(name)) = &value
+        && let Some(product) = product_of(name, vars)
+    {
+        value = Err(CalcError::UndefinedProduct { name: name.clone(), product });
+    }
+    // `ab` defined, and `a` and `b` too: the name is read, but the product may have been meant.
+    let warning = toks.ok().and_then(|t| {
+        let mut used = Vec::new();
+        names(&t, &mut used, 0);
+        used.into_iter()
+            .find_map(|name| product_of(&name, vars).filter(|_| vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product }))
+    });
     let rewritten = match (&value, parts.shown) {
         (Ok(v), Some(at)) => {
             let mut nodes: Arg = formula.iter().take(at.node).cloned().collect();
@@ -154,7 +200,7 @@ fn calculate_one(formula: &Arg, vars: &HashMap<String, Value>, options: &CalcOpt
         }
         _ => None,
     };
-    Outcome { defines, value, rewritten }
+    Outcome { defines, value, rewritten, warning }
 }
 
 /// Where the `=` that shows the result ends: in top-level node `node`, a run, at byte `end`.
@@ -214,6 +260,41 @@ fn split(formula: &Arg) -> Result<Parts, CalcError> {
     let expr = cut(formula, expr_from, equals);
     let shown = equals.map(|(node, byte)| Shown { node, end: byte + '='.len_utf8() });
     Ok(Parts { name, expr, shown })
+}
+
+/// `a·b` for a name of two or more letters that are each a defined variable (`ab`).
+fn product_of(name: &str, vars: &HashMap<String, Value>) -> Option<String> {
+    let letters: Vec<String> = name.chars().map(String::from).collect();
+    (letters.len() > 1 && letters.iter().all(|l| vars.contains_key(l))).then(|| letters.join("·"))
+}
+
+/// The variable names `toks` read, structures included.
+fn names(toks: &[Tok], out: &mut Vec<String>, depth: usize) {
+    if depth > MAX_NESTING {
+        return;
+    }
+    for t in toks {
+        match t {
+            Tok::Name(n) => out.push(n.clone()),
+            Tok::Group(e) => expr_names(e, out, depth + 1),
+            _ => {}
+        }
+    }
+}
+
+fn expr_names(e: &Expr, out: &mut Vec<String>, depth: usize) {
+    if depth > MAX_NESTING {
+        return;
+    }
+    match e {
+        Expr::Var(n) => out.push(n.clone()),
+        Expr::Bin(_, l, r) | Expr::Root(l, r) => {
+            expr_names(l, out, depth + 1);
+            expr_names(r, out, depth + 1);
+        }
+        Expr::Toks(t) => names(t, out, depth + 1),
+        Expr::Num(_) => {}
+    }
 }
 
 /// `formula` between (node, byte) `from` and `to` (`None`: to the end), cutting runs at those
@@ -720,7 +801,8 @@ mod tests {
         assert_eq!(value("2^3^2 ="), Ok(Value { number: 512.0 }));
         assert_eq!(value("12/b/3 ="), Ok(Value { number: 1.0 }));
         // Two names side by side are one name, as in a worksheet.
-        assert_eq!(value("ab ="), Err(CalcError::Undefined("ab".into())));
+        assert_eq!(value("ab ="), Err(CalcError::UndefinedProduct { name: "ab".into(), product: "a·b".into() }));
+        assert_eq!(value("ac ="), Err(CalcError::Undefined("ac".into())));
         assert_eq!(value("2 3 ="), Err(CalcError::Syntax));
         assert_eq!(value("2 + ·3 ="), Err(CalcError::Syntax));
         assert_eq!(value("(2 ="), Err(CalcError::Syntax));
@@ -836,5 +918,17 @@ mod tests {
             let formulas = vec![vec![run("x := 2")], vec![run(&text)], vec![run(&text), run("=")]];
             let _ = calculate(&formulas, &options);
         }
+    }
+
+    #[test]
+    fn ambiguous_names_and_new_values_are_warnings() {
+        let d = CalcOptions::default();
+        let out = texts(&["a := 2", "b := 3", "ab := 10", "ab =", "a := 2", "a := 4", "a·b ="], &d);
+        assert_eq!(out[3].value, Ok(Value { number: 10.0 }), "the name is read");
+        assert_eq!(out[3].warning, Some(CalcWarning::Ambiguous { name: "ab".into(), product: "a·b".into() }));
+        assert_eq!(out[4].warning, None, "the same value again");
+        assert_eq!(out[5].warning, Some(CalcWarning::Redefined { name: "a".into(), before: 2.0 }));
+        assert_eq!(out[6].warning, None);
+        assert_eq!(out[6].value, Ok(Value { number: 12.0 }));
     }
 }

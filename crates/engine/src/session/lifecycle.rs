@@ -74,6 +74,7 @@ impl Session {
             bib_style,
             merge,
             math,
+            formula_issues,
             password,
             #[cfg(not(target_arch = "wasm32"))]
             recovery_slot,
@@ -149,6 +150,7 @@ impl Session {
             merge,
             ui_requests: Vec::new(),
             math,
+            formula_issues,
             math_latex: false,
             math_normal_text: false,
             also_selected,

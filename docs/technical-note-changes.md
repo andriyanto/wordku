@@ -549,3 +549,15 @@ their edits). Opening a document and changing the region calculate as well; an o
 stays unchanged until saved. At most 10,000 formula lines are calculated. In a formula a comma or
 point between digits is set as part of the number (`2,5`, not `2, 5`; `layout/src/math/nodes.rs`);
 in an equation it stays punctuation.
+
+## 30. Formulas, part 5: marking what is wrong (20 December 2026)
+
+Each calculation (§29) keeps what it found wrong with each formula line (`Session::formula_issues`,
+with the line's text then): an error (no value: incomplete, undefined variable, division by zero,
+not a number) or a warning (`math_calc::CalcWarning`: a name like `ab` that is also a product of
+defined variables, or a variable defined again with another value). An undefined `ab` whose
+letters are defined suggests `a·b`. The canvas marks those lines still as they were then, not the
+one being edited, with a dashed line under the equation, red for an error and orange for a
+warning, and shows the message in a tooltip (`paint_formula_marks`); on screen only. Undo and
+Redo work the marks out again without writing results. `formula.info` gives the formula at the
+caret and its issue. The messages are English for now.

@@ -964,3 +964,61 @@ fn changing_the_region_calculates_again_in_its_decimal_separator() {
     s.run("file.options", &json!({"region": "id-ID"})).unwrap();
     assert_eq!(formula::formula_texts(&s.doc), ["1/4=0,25"]);
 }
+
+/// The marked lines: (index among the formulas, warning?, message).
+fn marks(s: &Session) -> Vec<(usize, bool, String)> {
+    let lines = formula::formula_lines(s);
+    s.formula_marks().into_iter().map(|(at, i)| (lines.iter().position(|p| *p == at).unwrap(), i.warning, i.message)).collect()
+}
+
+#[test]
+fn wrong_and_ambiguous_lines_are_marked_once_finished() {
+    let mut s = session();
+    block(&mut s, &["a:=2", "b:=3", "y=", "1/0=", "ab:=6", "ab=", "ab·2+c="]);
+    assert_eq!(
+        marks(&s),
+        [
+            (2, false, "y is not defined above this formula".to_string()),
+            (3, false, "Division by zero".to_string()),
+            (5, true, "ab is read as one variable; for a product, write a·b".to_string()),
+            (6, false, "c is not defined above this formula".to_string()),
+        ]
+    );
+    // Editing a marked line: not marked while being edited, nor once changed until finished.
+    s.sel = Selection::caret(Pos::body(2, 0));
+    s.run("equation.edit", &json!({})).unwrap();
+    assert!(marks(&s).iter().all(|m| m.0 != 2), "not the line being edited");
+    s.run("equation.move", &json!({"dir": "home"})).unwrap();
+    s.run("equation.delete", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "a"})).unwrap();
+    assert!(marks(&s).iter().all(|m| m.0 != 2), "not while editing");
+    // Finished: `a =` is right, and calculated.
+    s.run("equation.exit", &json!({})).unwrap();
+    assert!(marks(&s).iter().all(|m| m.0 != 2), "{:?}", marks(&s));
+    assert_eq!(formula::formula_texts(&s.doc)[2], "a=2");
+}
+
+#[test]
+fn formula_info_tells_what_is_wrong_at_the_caret() {
+    let mut s = session();
+    block(&mut s, &["x="]);
+    s.sel = Selection::caret(Pos::body(0, 0));
+    let r = s.run("formula.info", &json!({})).unwrap();
+    assert_eq!(r["issue"]["message"], "x is not defined above this formula");
+    assert_eq!(r["issue"]["warning"], false);
+    s.sel = Selection::caret(Pos::body(1, 0));
+    assert!(s.run("formula.info", &json!({})).is_err(), "not a formula");
+}
+
+#[test]
+fn undo_shows_the_marks_of_the_formulas_it_puts_back() {
+    let mut s = session();
+    block(&mut s, &["x:=1", "x="]);
+    assert!(marks(&s).is_empty());
+    // Delete the definition: `x =` is now wrong.
+    s.sel = Selection { anchor: Pos::body(0, 0), focus: Pos::body(1, 0) };
+    s.run("text.backspace", &json!({})).unwrap();
+    assert_eq!(marks(&s).len(), 1);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(marks(&s).is_empty(), "{:?}", marks(&s));
+}

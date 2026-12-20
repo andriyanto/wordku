@@ -79,14 +79,17 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Uji:** mengubah `x := 5` menjadi `6` lalu Enter memperbarui semua hasil di bawahnya; selama masih mengetik tidak ada hasil yang berubah; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
 - **Selesai bila:** mengetik di Formula langsung memperbarui hasil di seluruh dokumen.
 
-### Tahap 5. Tampilan kesalahan ⏳
+### Tahap 5. Tampilan kesalahan ✅ (PR #85)
 
-- **Merah (kesalahan):** rumus belum lengkap atau susunannya salah, variabel belum didefinisikan, pembagian dengan nol, hasil bukan angka. Contoh tampilan: garis bawah merah putus-putus di baris itu.
-- **Jingga (peringatan, ambigu):** rumus bisa dibaca dengan lebih dari satu arti. Contohnya `ab` ketika `ab`, `a` dan `b` semuanya terdefinisi (nama `ab`, atau `a·b`?), atau variabel yang didefinisikan ulang dengan nilai berbeda. Kalau `ab` tidak terdefinisi tapi `a` dan `b` ada, kesalahannya disertai saran "maksudnya a·b?".
-- Penanda muncul setelah rumus dipicu (Enter atau keluar blok), tidak saat mengetik. Penanda ini tidak ikut tercetak dan tidak masuk PDF.
-- Arahkan kursor atau klik untuk melihat keterangannya, misalnya "x is not defined above this formula". Keterangan diterjemahkan lewat i18n, termasuk ke bahasa Indonesia.
-- Perintah `formula.info` memberi nilai dan kesalahan Formula di posisi kursor, untuk MCP dan agen.
-- **Uji:** tampilan diperiksa dengan `ui_shot`; keterangan sesuai jenis kesalahan.
+- **Merah (kesalahan):** rumus belum lengkap atau susunannya salah, variabel belum didefinisikan, pembagian dengan nol, atau hasilnya bukan angka. Tampil sebagai garis putus-putus merah di bawah baris itu.
+- **Jingga (peringatan):**
+  - nama yang juga bisa dibaca sebagai perkalian, misalnya `ab` ketika `ab`, `a` dan `b` semuanya terdefinisi; nama `ab` yang dipakai;
+  - variabel yang didefinisikan ulang dengan nilai berbeda.
+- **Saran perkalian:** kalau `ab` belum terdefinisi tapi `a` dan `b` ada, kesalahannya menyarankan `a·b`.
+- **Kapan penanda muncul:** dihitung saat rumus dipicu (Enter, keluar baris, buka berkas, hapus atau tempel). Baris yang sedang disunting tidak ditandai, begitu juga baris yang isinya sudah berubah sejak terakhir dihitung, sampai dipicu lagi. Undo dan Redo memperbarui penandanya.
+- **Keterangan:** arahkan tetikus ke baris yang ditandai untuk melihat keterangannya. Keterangan masih dalam bahasa Inggris, dan belum lewat i18n.
+- **Hanya di layar:** penanda tidak ikut dicetak dan tidak masuk PDF.
+- **Perintah `formula.info`:** memberi teks, nomor baris, dan masalah Formula di posisi kursor, untuk MCP dan agen.
 
 ### Tahap 6. Panel Formula ⏳
 

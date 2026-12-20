@@ -5320,3 +5320,24 @@ fn the_formula_block_being_edited_is_shaded() {
     let layout = a.session.layout();
     assert!(super::formula_block_rects(&a, &layout, &pages, 1.0).is_empty(), "out of the block");
 }
+
+/// A formula line the calculation found wrong is marked under its equation; a right one isn't.
+#[test]
+fn wrong_formula_lines_are_marked() {
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    a.run("insert.formula", json!({})).unwrap();
+    for l in ["x:=2", "x+y=", "x·3="] {
+        a.run("equation.type", json!({"text": l})).unwrap();
+        a.run("equation.enter", json!({})).unwrap();
+    }
+    a.run("equation.enter", json!({})).unwrap();
+    let layout = a.session.layout();
+    let pages: Vec<Rect> = (0..layout.pages.len()).map(|i| Rect::from_min_size(pos2(0.0, i as f32 * 900.0), vec2(612.0, 792.0))).collect();
+    let marks = super::formula_mark_rects(&a, &layout, &pages, 1.0);
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let (r, issue) = &marks[0];
+    assert!(!issue.warning && issue.message.contains("y is not defined"), "{issue:?}");
+    let second = a.session.formula_marks()[0].0.clone();
+    let bx = layout.equation_box(&second, 0).unwrap();
+    assert!((r.min.y - bx.top).abs() < 0.5 && r.width() > 10.0, "under the second line: {r:?} {bx:?}");
+}

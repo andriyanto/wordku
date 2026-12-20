@@ -298,7 +298,11 @@ impl Session {
         use crate::cmd::equation::formula;
         // Undo and Redo put back results with the edits they belong to; a failed command
         // changed nothing.
-        if !ok || matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo" | "edit.redoTo") {
+        if !ok {
+            return;
+        }
+        if matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo" | "edit.redoTo") {
+            formula::refresh_issues(self);
             return;
         }
         let now = formula::editing(self);
