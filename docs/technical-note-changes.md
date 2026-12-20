@@ -489,3 +489,19 @@ reached the screen before one covering the whole window: WordKu's first frames w
 `apps/wordcraft/src/main.rs`, the theme's panel colour), so it opens in that colour. The log
 records the first frames, their window size and visibility, and whether the window was
 maximized, shrunk or moved at start.
+
+## 26. Formulas, part 1: the calculation (20 December 2026)
+
+A first step towards formulas (plan: [`formula-roadmap.md`](formula-roadmap.md)): equations WordKu calculates in the manner of a worksheet, to be
+inserted with Insert › Formula beside Insert › Equation. This part is the calculation alone
+(`doc/src/math_calc.rs`); the button, the formula object, saving and recalculating the
+document come next. A formula defines a variable (`x := 5`, `y := 2·x + 1`, also `≔`) or shows a
+value (`y =`), whose result is written after the `=`, replacing what was there; a definition can
+show its value too (`A := 3·r² =`). Formulas are calculated in order, each seeing the variables
+defined above it. They hold decimal numbers in the region's decimal separator, variables (a
+letter then letters and digits, as one name; `F₁` and `F_1` alike), `+ − · × / ÷`, powers,
+fractions, roots and parentheses; a number before a name, a parenthesis or a structure
+multiplies it (`2x`). Results show up to three decimals without trailing zeros, and very large
+or small ones as powers of ten. Undefined variables, division by zero and results that aren't
+numbers are errors, which keep the result written before. Units are not part of it yet; a value
+is a struct so they can be added.

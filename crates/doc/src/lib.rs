@@ -35,6 +35,7 @@ pub mod line_dash;
 pub mod link;
 pub mod locale_number;
 pub mod math;
+pub mod math_calc;
 pub mod math_edit;
 pub mod math_latex;
 pub mod math_linear;
