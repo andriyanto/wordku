@@ -235,3 +235,110 @@ pub(super) fn strip_headers(doc: &mut wordcraft_doc::Document, ids: &[u32]) -> b
     }
     any
 }
+
+/// The header (or footer) slot the caret's page uses in section `si`: its own part, or `None`
+/// when it shows the one before it (linked to previous).
+fn hf_slot_mut(set: &mut wordcraft_doc::section::HeaderSet, slot: wordcraft_layout::HfSlot) -> &mut Option<u32> {
+    match slot {
+        wordcraft_layout::HfSlot::First => &mut set.first,
+        wordcraft_layout::HfSlot::Even => &mut set.even,
+        wordcraft_layout::HfSlot::Default => &mut set.default,
+    }
+}
+
+/// The section and slot (first page, even page or default) of the header or footer being
+/// edited, or of the caret's page in the body, found in `layout`. `None` outside the body,
+/// headers and footers.
+fn hf_place_in(s: &Session, layout: Option<&wordcraft_layout::DocLayout>) -> Option<(usize, wordcraft_layout::HfSlot)> {
+    let si = crate::cmd::page::section_index_of_focus(s);
+    let page = match s.sel.focus.story {
+        StoryRef::Body => layout.and_then(|l| l.page_of(&s.sel.focus)),
+        StoryRef::Part(id) => {
+            let kind = s.doc.parts.get(&id).map(|p| p.kind);
+            if !matches!(kind, Some(PartKind::Header | PartKind::Footer)) {
+                return None;
+            }
+            Some(s.page_hint)
+        }
+    };
+    let slot = page.and_then(|pg| layout?.pages.get(pg)).filter(|pg| pg.section == si).map(|pg| pg.hf_slot).unwrap_or_default();
+    Some((si, slot))
+}
+
+fn hf_place(s: &mut Session) -> Option<(usize, wordcraft_layout::HfSlot)> {
+    let layout = s.layout();
+    hf_place_in(s, Some(&layout))
+}
+
+/// Whether the header (`footer` false) or footer being edited, or the caret page's, is linked to
+/// the previous section's, from the layout last made: `None` in the first section (nothing
+/// before it) or outside the body, headers and footers.
+pub fn hf_linked(s: &Session, footer: bool) -> Option<bool> {
+    let (si, slot) = hf_place_in(s, s.last_layout().map(|l| &**l))?;
+    if si == 0 {
+        return None;
+    }
+    let sections = s.doc.sections();
+    let (_, sect) = sections.get(si)?;
+    let mut set = if footer { sect.footers } else { sect.headers };
+    Some(hf_slot_mut(&mut set, slot).is_none())
+}
+
+/// Whether the header or footer being edited is a footer.
+pub fn editing_footer(s: &Session) -> bool {
+    matches!(s.sel.focus.story, StoryRef::Part(id) if s.doc.parts.get(&id).map(|p| p.kind) == Some(PartKind::Footer))
+}
+
+/// Link to Previous (Header & Footer › Navigation): `value` true makes the section show the
+/// previous section's header (or footer), dropping its own; false gives it its own, starting as
+/// a copy of the one it showed, so changing it leaves the sections before it alone. Without
+/// `value` it toggles. The first section has nothing before it.
+pub(crate) fn link_to_previous(s: &mut Session, v: &Value) -> CmdResult {
+    let footer = p::bool(v, "footer").unwrap_or_else(|| editing_footer(s));
+    let Some((si, slot)) = hf_place(s) else { return Err(CmdError::Disabled("edit a header or footer, or put the caret in the document".into())) };
+    if si == 0 {
+        return Err(CmdError::Disabled("the first section has no section before it to link to".into()));
+    }
+    let sections = s.doc.sections();
+    let end = sections.get(si).map(|(e, _)| *e).unwrap_or(0);
+    // What the section shows now: its own part, else the nearest earlier section's.
+    let set_of = |sp: &wordcraft_doc::section::SectionProps| if footer { sp.footers } else { sp.headers };
+    let own = sections.get(si).map(|(_, sp)| *hf_slot_mut(&mut set_of(sp), slot)).unwrap_or_default();
+    let inherited = sections.iter().take(si).rev().find_map(|(_, sp)| *hf_slot_mut(&mut set_of(sp), slot));
+    let linked = own.is_none();
+    let want = p::bool(v, "value").unwrap_or(!linked);
+    if want == linked {
+        return Ok(json!({"linked": linked}));
+    }
+    let editing = match s.sel.focus.story {
+        StoryRef::Part(id) => Some(id),
+        StoryRef::Body => None,
+    };
+    let caret = s.sel.focus.clone();
+    let shown = if want {
+        let sect = s.doc.section_mut(end);
+        *hf_slot_mut(if footer { &mut sect.footers } else { &mut sect.headers }, slot) = None;
+        inherited
+    } else {
+        let style = if footer { "Footer" } else { "Header" };
+        let blocks = inherited
+            .and_then(|id| s.doc.parts.get(&id))
+            .map(|part| part.blocks.clone())
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| vec![para_block(Paragraph::new().styled(style))]);
+        let id = s.doc.add_part(if footer { PartKind::Footer } else { PartKind::Header }, blocks);
+        let sect = s.doc.section_mut(end);
+        *hf_slot_mut(if footer { &mut sect.footers } else { &mut sect.headers }, slot) = Some(id);
+        Some(id)
+    };
+    // Editing the one the section showed: go on editing the one it shows now, at the same place.
+    if editing.is_some_and(|id| Some(id) == own || Some(id) == inherited)
+        && let Some(id) = shown
+    {
+        let mut at = caret;
+        at.story = StoryRef::Part(id);
+        let fits = s.doc.para(at.story, &at.path).is_some_and(|p| at.off <= p.len());
+        s.sel = Selection::caret(if fits { at } else { s.doc.start_of(StoryRef::Part(id)) });
+    }
+    Ok(json!({"linked": want}))
+}

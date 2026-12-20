@@ -5,6 +5,11 @@ use super::view::DRAFT_WIDTH;
 use super::{Arc, DocLayout, Document, LayoutCache, LayoutOptions, Session, StoryRef, Value, ViewMode};
 
 impl Session {
+    /// The layout last made, without making one (it may be out of date).
+    pub fn last_layout(&self) -> Option<&Arc<DocLayout>> {
+        self.layout.first().and_then(|e| e.as_ref()).map(|e| &e.5)
+    }
+
     /// The current layout (recomputed when the document or view changed).
     pub fn layout(&mut self) -> Arc<DocLayout> {
         let typing = self.typing_word();

@@ -243,7 +243,13 @@ fn section_of_part(s: &Session, id: u32) -> usize {
 pub fn section_index_of_focus(s: &Session) -> usize {
     match s.sel.focus.story {
         wordcraft_doc::StoryRef::Body => s.doc.section_index_of(s.sel.focus.path.0.first().copied().unwrap_or(0) as usize),
-        wordcraft_doc::StoryRef::Part(id) => section_of_part(s, id),
+        // A header or footer is edited on a page: that page's section, which may show a header
+        // it inherits from a section before it (Link to Previous).
+        wordcraft_doc::StoryRef::Part(id) => s
+            .last_layout()
+            .and_then(|l| l.pages.get(s.page_hint))
+            .filter(|pg| pg.header_story == Some(id) || pg.footer_story == Some(id))
+            .map_or_else(|| section_of_part(s, id), |pg| pg.section),
     }
 }
 
