@@ -91,6 +91,20 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Hanya di layar:** penanda tidak ikut dicetak dan tidak masuk PDF.
 - **Perintah `formula.info`:** memberi teks, nomor baris, dan masalah Formula di posisi kursor, untuk MCP dan agen.
 
+### Tahap 5b. Fungsi matematika, kalkulus dan pemilih fungsi ✅
+
+Diputuskan sebelum panel: mesin hitung dilengkapi dulu, lalu pengguna diberi cara memilih fungsinya.
+
+- **Fungsi bawaan:** `exp`, `ln`, `log` (basis 10, atau `log(x; b)`), `√` dan akar ke-n, `sin cos tan cot sec csc`, `arcsin arccos arctan arccot` (juga `asin`, `atan2` dan sejenisnya; `arctan(y; x)` dua argumen), `sinh cosh tanh coth`, `arsinh arcosh artanh`, `abs` dan `|x|`, `round` (dengan atau tanpa jumlah desimal), `floor ceil trunc sign mod`, `min max` (berapa pun argumennya), `C(n; k)`, `P(n; k)` dan faktorial `n!`.
+- **Konstanta** `π` dan `e`. Mendefinisikan ulang nama bawaan boleh, dengan penanda jingga.
+- **Sudut:** bawaan derajat (`sin(30) = 0,5`). `rad` setelah sudut menghitungnya dalam radian, `°` dalam derajat.
+- **Pemisah argumen:** `;` selalu; `,` juga bila desimalnya titik.
+- **Fungsi buatan sendiri:** `f(x) := x² + 1` lalu `f(3) =`; beberapa parameter `M(q; L) := q·L²/8`. Badan fungsi hanya melihat parameternya dan variabel global. Fungsi yang memanggil dirinya sendiri berhenti dengan kesalahan, tidak hang.
+- **Kalkulus:** integral tentu `∫_a^b f(x) dx` (Simpson adaptif), jumlah `∑_(i=1)^n` dan perkalian `∏_(k=1)^n` (paling banyak 100.000 suku), dan turunan `d/dx f(x)` di nilai `x` saat itu.
+- **Batas kerja:** tiap rumus dibatasi jumlah langkah hitungnya, supaya integral di dalam jumlah tidak membuat WordKu macet.
+- **Pemilih fungsi:** saat kursor di blok Formula, kotak **Functions** muncul otomatis di kanan baris yang sedang diedit. Kategori di kiri (Roots & Powers, Exponents & Logarithms, Trigonometry, Hyperbolic, Rounding & Values, Minimum & Maximum, Combinatorics, Constants & Angles, Calculus & Series, Your Functions), isinya di kanan. Arahkan tetikus untuk melihat contoh, klik untuk menyisipkan dengan kotak kosong yang tinggal diisi. **Your Functions** berisi fungsi yang didefinisikan di berkas. ✕ menyembunyikannya sampai kursor keluar blok.
+- **Uji:** setiap fungsi, sudut, pemisah argumen, fungsi buatan sendiri, integral, jumlah, perkalian dan turunan; setiap isi pemilih bisa dihitung setelah kotaknya diisi; letak pemilih tetap di dalam layar.
+
 ### Tahap 6. Panel Formula ⏳
 
 - **Dua tab** di bagian atas panel: **Blocks** dan **Variables**. Panel mengingat tab terakhir yang dipilih.
@@ -124,13 +138,11 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 Urutan ini bisa diubah sesuai kebutuhan.
 
 1. **Satuan:** `5 m · 3 kN = 15 kN·m`, konversi satuan (`= … cm`), dan penanda bila satuan tidak cocok.
-2. **Fungsi bawaan:** `sin cos tan log ln exp abs min max round`, dengan pemisah argumen `;` bila desimalnya koma.
-3. **Fungsi buatan sendiri:** `f(x) := x² + 1`, lalu `f(3) =`.
-4. **Deret dan rentang:** `i := 1..10`, `Σ`, dan tabel nilai.
-5. **Matriks dan vektor:** operasi dasar, transpose, determinan.
-6. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
-7. **Grafik** dari rumus, sebagai gambar di dokumen.
-8. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
+2. **Rentang:** `i := 1..10` dan tabel nilai (fungsi bawaan, fungsi buatan sendiri dan `Σ` sudah ada di tahap 5b).
+3. **Matriks dan vektor:** operasi dasar, transpose, determinan.
+4. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
+5. **Grafik** dari rumus, sebagai gambar di dokumen.
+6. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
 
 ## Aturan yang berlaku di semua tahap
 

@@ -1469,6 +1469,11 @@ fn finish_canvas_frame(finish: CanvasFinish<'_>, out: egui::scroll_area::ScrollA
     {
         crate::mini_toolbar::show(app, ui.ctx(), sel, out.inner_rect);
     }
+    // The function picker stands to the right of the formula line being edited.
+    match app.canvas.eq_options.as_ref().filter(|_| !app.session.view.read_mode) {
+        Some(frame) => crate::formula_picker::show(app, ui.ctx(), frame.outline.union(frame.strip), out.inner_rect),
+        None => crate::formula_picker::show(app, ui.ctx(), Rect::NOTHING, out.inner_rect),
+    }
     if app.session.view.read_mode {
         // Fixed navigation chrome, independent of the horizontally moving columns.
         let step = app.session.view.read_width * app.canvas.scale + GAP;

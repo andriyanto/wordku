@@ -1,41 +1,100 @@
-//! Formulas: equations WordKu calculates, in the manner of a worksheet. A formula either defines
-//! a variable (`x := 5`, `y := 2·x + 1`) or shows a value (`y =`, `x² + 1 =`), whose result is
-//! written after the `=`. Formulas are calculated in document order, so a formula sees the
-//! variables defined above it.
+//! Formulas: equations WordKu calculates, in the manner of a worksheet. A formula defines a
+//! variable (`x := 5`, `y := 2·x + 1`) or a function (`f(x) := x² + 1`, `M(q; L) := q·L²/8`), or
+//! shows a value (`y =`, `f(3) =`), whose result is written after the `=`. Formulas are calculated
+//! in document order, so a formula sees the variables and functions defined above it.
 //!
 //! This module works on the equation tree alone ([`Arg`]): it reads each formula, calculates it
 //! and gives back the formula with its result written in. Which equations are formulas, and
 //! writing the results into the document, is the caller's.
 //!
-//! What a formula can hold: decimal numbers (written with [`CalcOptions::decimal`]), variables
-//! (a letter followed by letters and digits, `L_total`, or a name with a subscript, `F₁`), `+`
-//! `−` `·` `×` `*` `/` `÷`, powers (superscripts and `^`), fractions, square and nth roots, and
-//! parentheses. A number before a name or a parenthesis multiplies it (`2x`, `3(a + b)`); two names
-//! side by side are one name (`ab`), as in a worksheet, not a product.
+//! What a formula can hold:
+//! - decimal numbers (written with [`CalcOptions::decimal`]) and the constants `π` and `e`;
+//! - variables (a letter followed by letters and digits, `L_total`, or a name with a subscript,
+//!   `F₁`); two names side by side are one name (`ab`), as in a worksheet, not a product;
+//! - `+ − · × * / ÷`, powers (superscripts and `^`), fractions, square and nth roots,
+//!   parentheses, `|x|`, `n!`, and `°` and `rad` after an angle;
+//! - the functions of [`FUNCTIONS`] (`sin(30)`, `log(100)`, `log(8; 2)`, `max(a; b; c)`), and
+//!   the functions defined above; their arguments are separated by `;`, or by `,` where the
+//!   decimal separator is a point;
+//! - definite integrals (`∫₀² x² dx`), sums and products over a range (`∑ᵢ₌₁¹⁰ i²`), and the
+//!   derivative at a variable's value (`d/dx (x³)`), all calculated numerically.
+//!
+//! A number before a name, a parenthesis or a structure multiplies it (`2x`, `3(a + b)`).
+//! Angles are in degrees unless [`CalcOptions::degrees`] is off.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use crate::math::{Arg, MNode, MRun, ScriptKind};
 
-/// Deepest nesting of structures and parentheses read; deeper formulas are an error.
+/// Deepest nesting of structures, parentheses and function calls read; deeper is an error.
 const MAX_NESTING: usize = 64;
 
 /// Longest variable name, in characters.
 const MAX_NAME: usize = 64;
 
+/// Most work one formula may do (values read, function calls, integration steps): a recursive
+/// function or a huge sum is an error, not a hang. A formula is calculated on the interface's
+/// thread, so this keeps the worst one to a fraction of a second.
+const MAX_WORK: u64 = 200_000;
+
+/// Most terms of one sum or product.
+const MAX_TERMS: i64 = 100_000;
+
+/// The functions every formula knows: (name, fewest and most values it takes, `None`: no most,
+/// category for the picker, what it does).
+pub const FUNCTIONS: &[(&str, usize, Option<usize>, &str, &str)] = &[
+    ("exp", 1, Some(1), "Exponents & Logarithms", "e to the power of x"),
+    ("ln", 1, Some(1), "Exponents & Logarithms", "natural logarithm"),
+    ("log", 1, Some(2), "Exponents & Logarithms", "logarithm, base 10 or the base given"),
+    ("sqrt", 1, Some(1), "Roots & Powers", "square root"),
+    ("sin", 1, Some(1), "Trigonometry", "sine"),
+    ("cos", 1, Some(1), "Trigonometry", "cosine"),
+    ("tan", 1, Some(1), "Trigonometry", "tangent"),
+    ("cot", 1, Some(1), "Trigonometry", "cotangent"),
+    ("sec", 1, Some(1), "Trigonometry", "secant"),
+    ("csc", 1, Some(1), "Trigonometry", "cosecant"),
+    ("arcsin", 1, Some(1), "Trigonometry", "arcsine"),
+    ("arccos", 1, Some(1), "Trigonometry", "arccosine"),
+    ("arctan", 1, Some(2), "Trigonometry", "arctangent; with two values y and x, the angle of the point (x, y)"),
+    ("arccot", 1, Some(1), "Trigonometry", "arccotangent"),
+    ("sinh", 1, Some(1), "Hyperbolic", "hyperbolic sine"),
+    ("cosh", 1, Some(1), "Hyperbolic", "hyperbolic cosine"),
+    ("tanh", 1, Some(1), "Hyperbolic", "hyperbolic tangent"),
+    ("coth", 1, Some(1), "Hyperbolic", "hyperbolic cotangent"),
+    ("arsinh", 1, Some(1), "Hyperbolic", "inverse hyperbolic sine"),
+    ("arcosh", 1, Some(1), "Hyperbolic", "inverse hyperbolic cosine"),
+    ("artanh", 1, Some(1), "Hyperbolic", "inverse hyperbolic tangent"),
+    ("abs", 1, Some(1), "Rounding & Values", "absolute value"),
+    ("round", 1, Some(2), "Rounding & Values", "rounded, to the decimals given"),
+    ("floor", 1, Some(1), "Rounding & Values", "rounded down"),
+    ("ceil", 1, Some(1), "Rounding & Values", "rounded up"),
+    ("trunc", 1, Some(1), "Rounding & Values", "the whole part"),
+    ("sign", 1, Some(1), "Rounding & Values", "−1, 0 or 1"),
+    ("mod", 2, Some(2), "Rounding & Values", "remainder of x divided by y"),
+    ("min", 1, None, "Minimum & Maximum", "the smallest value"),
+    ("max", 1, None, "Minimum & Maximum", "the largest value"),
+    ("C", 2, Some(2), "Combinatorics", "combinations of k from n"),
+    ("P", 2, Some(2), "Combinatorics", "permutations of k from n"),
+];
+
 /// How formulas read and write numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalcOptions {
     /// The decimal separator: `,` in Indonesian, `.` in English (the region's,
-    /// [`crate::locale_number::decimal_separator`]).
+    /// [`crate::locale_number::decimal_separator`]). With a decimal comma, a function's
+    /// arguments are separated by `;`.
     pub decimal: char,
     /// Most digits shown after the decimal separator; trailing zeros are dropped.
     pub digits: u8,
+    /// Angles in degrees (`sin(30) = 0,5`; `rad` after an angle in radians); off, in radians
+    /// (`°` after an angle in degrees).
+    pub degrees: bool,
 }
 
 impl Default for CalcOptions {
     fn default() -> Self {
-        CalcOptions { decimal: '.', digits: 3 }
+        CalcOptions { decimal: '.', digits: 3, degrees: true }
     }
 }
 
@@ -44,7 +103,7 @@ impl Default for CalcOptions {
 pub enum CalcError {
     /// Neither `:=` nor `=`: nothing to define or show.
     NothingToDo,
-    /// A definition whose left side isn't a single name (`2x := 5`).
+    /// A definition whose left side isn't a name or a function's name and parameters.
     BadName,
     /// Nothing to calculate (`x :=`, `=`).
     Empty,
@@ -53,6 +112,10 @@ pub enum CalcError {
     /// A name not defined above this formula whose letters are (`ab`, with `a` and `b`
     /// defined): `product` is how to write their product, `a·b`.
     UndefinedProduct { name: String, product: String },
+    /// A name used as a function (`g(2)`) that is none.
+    NotAFunction(String),
+    /// A function given too few or too many values: its name, and how many it takes.
+    Arguments(String, String),
     /// A character or structure a formula can't read.
     Unexpected(String),
     /// Operators or operands out of place (`2 + · 3`, `(2`).
@@ -63,21 +126,38 @@ pub enum CalcError {
     NotANumber,
     /// Nested deeper than [`MAX_NESTING`].
     TooDeep,
+    /// More work than [`MAX_WORK`] (a function calling itself, a sum of millions of terms).
+    TooMuchWork,
+    /// An integral without `dx` (or `dt`…) at the end of what it integrates.
+    NoDifferential,
+    /// An integral without limits: only definite integrals have a value.
+    Indefinite,
+    /// A sum or product whose start isn't `i = …`, or whose limits aren't whole numbers.
+    BadRange,
+    /// A function definition followed by `=`: a function has no value to show.
+    FunctionValue,
 }
 
 impl std::fmt::Display for CalcError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CalcError::NothingToDo => write!(f, "A formula needs := to define a variable or = to show a value"),
-            CalcError::BadName => write!(f, "Only a variable name can be defined"),
+            CalcError::BadName => write!(f, "Only a variable, or a function and its parameters, can be defined"),
             CalcError::Empty => write!(f, "Nothing to calculate"),
             CalcError::Undefined(name) => write!(f, "{name} is not defined above this formula"),
             CalcError::UndefinedProduct { name, product } => write!(f, "{name} is not defined above this formula; for a product, write {product}"),
+            CalcError::NotAFunction(name) => write!(f, "{name} is not a function"),
+            CalcError::Arguments(name, takes) => write!(f, "{name} takes {takes}"),
             CalcError::Unexpected(what) => write!(f, "{what} can't be calculated"),
             CalcError::Syntax => write!(f, "The formula is incomplete or has an operator out of place"),
             CalcError::DivisionByZero => write!(f, "Division by zero"),
             CalcError::NotANumber => write!(f, "The result is not a number"),
             CalcError::TooDeep => write!(f, "The formula is nested too deeply"),
+            CalcError::TooMuchWork => write!(f, "Too much to calculate (a function that calls itself, or too many terms)"),
+            CalcError::NoDifferential => write!(f, "An integral needs dx (or the variable it integrates over) at its end"),
+            CalcError::Indefinite => write!(f, "Only an integral with limits has a value"),
+            CalcError::BadRange => write!(f, "A sum or product needs i = start below it and whole numbers as its limits"),
+            CalcError::FunctionValue => write!(f, "A function has no value to show"),
         }
     }
 }
@@ -93,6 +173,10 @@ pub struct Value {
 pub struct Outcome {
     /// The variable defined, if the formula defines one.
     pub defines: Option<String>,
+    /// The function defined, if the formula defines one (its value is then 0).
+    pub function: Option<String>,
+    /// The defined function's parameters.
+    pub params: Vec<String>,
     /// The formula's value, or why it has none.
     pub value: Result<Value, CalcError>,
     /// The formula with its result written after its `=`, when it shows one and the result
@@ -111,6 +195,8 @@ pub enum CalcWarning {
     Ambiguous { name: String, product: String },
     /// A variable defined again with another value; `before` is the value it had.
     Redefined { name: String, before: f64 },
+    /// A definition that hides a constant or a function every formula knows (`e := 5`).
+    Shadows(String),
 }
 
 impl std::fmt::Display for CalcWarning {
@@ -118,34 +204,77 @@ impl std::fmt::Display for CalcWarning {
         match self {
             CalcWarning::Ambiguous { name, product } => write!(f, "{name} is read as one variable; for a product, write {product}"),
             CalcWarning::Redefined { name, .. } => write!(f, "{name} is defined again with another value"),
+            CalcWarning::Shadows(name) => write!(f, "{name} is defined here instead of the built-in {name}"),
         }
     }
 }
 
-/// Calculates `formulas` in order, each seeing the variables the formulas before it defined, and
-/// gives one [`Outcome`] for each.
+/// A function defined in the document: its parameters and what it calculates.
+#[derive(Clone, Debug, PartialEq)]
+struct Function {
+    params: Vec<String>,
+    body: Vec<Tok>,
+}
+
+/// What the formulas above a formula defined.
+#[derive(Default)]
+struct Env {
+    vars: HashMap<String, Value>,
+    funcs: HashMap<String, Function>,
+}
+
+/// Whether `name` is a constant or a function every formula knows.
+fn built_in(name: &str) -> bool {
+    matches!(name, "π" | "e") || FUNCTIONS.iter().any(|f| f.0 == name)
+}
+
+/// Calculates `formulas` in order, each seeing the variables and functions the formulas before it
+/// defined, and gives one [`Outcome`] for each.
 pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
-    let mut vars: HashMap<String, Value> = HashMap::new();
+    let mut env = Env::default();
+    let work = Cell::new(0u64);
     formulas
         .iter()
         .map(|f| {
-            let mut outcome = calculate_one(f, &vars, options);
+            work.set(0);
+            let (mut outcome, function) = calculate_one(f, &env, options, &work);
+            if let Some(name) = outcome.defines.clone().or_else(|| outcome.function.clone())
+                && outcome.value.is_ok()
+                && outcome.warning.is_none()
+                && built_in(&name)
+                && !env.vars.contains_key(&name)
+                && !env.funcs.contains_key(&name)
+            {
+                outcome.warning = Some(CalcWarning::Shadows(name));
+            }
             if let Some(name) = &outcome.defines
-                && let (Some(before), Ok(v)) = (vars.get(name), &outcome.value)
+                && let (Some(before), Ok(v)) = (env.vars.get(name), &outcome.value)
                 && before.number != v.number
                 && outcome.warning.is_none()
             {
                 outcome.warning = Some(CalcWarning::Redefined { name: name.clone(), before: before.number });
             }
             if let Some(name) = &outcome.defines {
+                env.funcs.remove(name);
                 match outcome.value {
                     Ok(v) => {
-                        vars.insert(name.clone(), v);
+                        env.vars.insert(name.clone(), v);
                     }
                     // A definition that fails leaves its variable undefined, so later formulas
                     // don't quietly use an older value.
                     Err(_) => {
-                        vars.remove(name);
+                        env.vars.remove(name);
+                    }
+                }
+            }
+            if let Some(name) = &outcome.function {
+                env.vars.remove(name);
+                match function {
+                    Some(func) if outcome.value.is_ok() => {
+                        env.funcs.insert(name.clone(), func);
+                    }
+                    _ => {
+                        env.funcs.remove(name);
                     }
                 }
             }
@@ -154,23 +283,44 @@ pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
         .collect()
 }
 
-fn calculate_one(formula: &Arg, vars: &HashMap<String, Value>, options: &CalcOptions) -> Outcome {
+/// What a definition's left side names: a variable, or a function and its parameters.
+enum Head {
+    Variable(String),
+    Function(String, Vec<String>),
+}
+
+fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u64>) -> (Outcome, Option<Function>) {
+    let fail = |e| (Outcome { defines: None, function: None, params: Vec::new(), value: Err(e), rewritten: None, warning: None }, None);
     let parts = match split(formula) {
         Ok(p) => p,
-        Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None, warning: None },
+        Err(e) => return fail(e),
     };
-    let defines = match &parts.name {
-        Some(name) => match read_name(name, options) {
-            Ok(n) => Some(n),
-            Err(e) => return Outcome { defines: None, value: Err(e), rewritten: None, warning: None },
+    let head = match &parts.name {
+        Some(name) => match read_head(name, options) {
+            Ok(h) => Some(h),
+            Err(e) => return fail(e),
         },
         None => None,
     };
     let toks = tokens(&parts.expr, options, 0);
-    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser { toks: t, pos: 0, vars, depth: 0 }.whole());
+    if let Some(Head::Function(name, params)) = head {
+        // A function is calculated when it is used; here it is only read.
+        let outcome = |value| Outcome { defines: None, function: Some(name.clone()), params: params.clone(), value, rewritten: None, warning: None };
+        return match toks {
+            Ok(_) if parts.shown.is_some() => (outcome(Err(CalcError::FunctionValue)), None),
+            Ok(t) if t.is_empty() => (outcome(Err(CalcError::Empty)), None),
+            Ok(body) => (outcome(Ok(Value { number: 0.0 })), Some(Function { params, body })),
+            Err(e) => (outcome(Err(e)), None),
+        };
+    }
+    let defines = match head {
+        Some(Head::Variable(n)) => Some(n),
+        _ => None,
+    };
+    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser::new(t, env, &[], options, work, 0).whole());
     // `ab` undefined where `a` and `b` are: a product was probably meant.
     if let Err(CalcError::Undefined(name)) = &value
-        && let Some(product) = product_of(name, vars)
+        && let Some(product) = product_of(name, &env.vars)
     {
         value = Err(CalcError::UndefinedProduct { name: name.clone(), product });
     }
@@ -178,8 +328,9 @@ fn calculate_one(formula: &Arg, vars: &HashMap<String, Value>, options: &CalcOpt
     let warning = toks.ok().and_then(|t| {
         let mut used = Vec::new();
         names(&t, &mut used, 0);
-        used.into_iter()
-            .find_map(|name| product_of(&name, vars).filter(|_| vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product }))
+        used.into_iter().find_map(|name| {
+            product_of(&name, &env.vars).filter(|_| env.vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product })
+        })
     });
     let rewritten = match (&value, parts.shown) {
         (Ok(v), Some(at)) => {
@@ -200,7 +351,7 @@ fn calculate_one(formula: &Arg, vars: &HashMap<String, Value>, options: &CalcOpt
         }
         _ => None,
     };
-    Outcome { defines, value, rewritten, warning }
+    (Outcome { defines, function: None, params: Vec::new(), value, rewritten, warning }, None)
 }
 
 /// Where the `=` that shows the result ends: in top-level node `node`, a run, at byte `end`.
@@ -268,15 +419,16 @@ fn product_of(name: &str, vars: &HashMap<String, Value>) -> Option<String> {
     (letters.len() > 1 && letters.iter().all(|l| vars.contains_key(l))).then(|| letters.join("·"))
 }
 
-/// The variable names `toks` read, structures included.
+/// The variable names `toks` read, structures included; not the names of functions called.
 fn names(toks: &[Tok], out: &mut Vec<String>, depth: usize) {
     if depth > MAX_NESTING {
         return;
     }
-    for t in toks {
+    for (i, t) in toks.iter().enumerate() {
         match t {
-            Tok::Name(n) => out.push(n.clone()),
+            Tok::Name(n) if !matches!(toks.get(i + 1), Some(Tok::Open | Tok::Group(_) | Tok::List(_))) => out.push(n.clone()),
             Tok::Group(e) => expr_names(e, out, depth + 1),
+            Tok::List(args) => args.iter().for_each(|a| names(a, out, depth + 1)),
             _ => {}
         }
     }
@@ -292,7 +444,13 @@ fn expr_names(e: &Expr, out: &mut Vec<String>, depth: usize) {
             expr_names(l, out, depth + 1);
             expr_names(r, out, depth + 1);
         }
-        Expr::Toks(t) => names(t, out, depth + 1),
+        Expr::Toks(t) | Expr::Abs(t) => names(t, out, depth + 1),
+        Expr::Call(_, args) => args.iter().for_each(|a| names(a, out, depth + 1)),
+        Expr::Nary { from, to, body, .. } => {
+            for t in [from, to, body] {
+                names(t, out, depth + 1);
+            }
+        }
         Expr::Num(_) => {}
     }
 }
@@ -344,26 +502,73 @@ fn reads_as(arg: &Arg) -> Vec<Result<String, &MNode>> {
     out
 }
 
-/// The variable a definition's left side names.
-fn read_name(name: &Arg, options: &CalcOptions) -> Result<String, CalcError> {
-    match tokens(name, options, 0)?.as_slice() {
-        [Tok::Name(n)] => Ok(n.clone()),
+/// What a definition's left side names: `x`, `F₁`, or a function and its parameters, `f(x)`,
+/// `M(q; L)`.
+fn read_head(name: &Arg, options: &CalcOptions) -> Result<Head, CalcError> {
+    let toks = tokens(name, options, 0)?;
+    let param = |t: &[Tok]| match t {
+        [Tok::Name(p)] => Ok(p.clone()),
+        _ => Err(CalcError::BadName),
+    };
+    match toks.as_slice() {
+        [Tok::Name(n)] => Ok(Head::Variable(n.clone())),
+        [Tok::Name(n), Tok::Group(Expr::Toks(p))] => Ok(Head::Function(n.clone(), split_args(p).iter().map(|p| param(p)).collect::<Result<_, _>>()?)),
+        [Tok::Name(n), Tok::List(ps)] => Ok(Head::Function(n.clone(), ps.iter().map(|p| param(p)).collect::<Result<_, _>>()?)),
+        [Tok::Name(n), Tok::Open, inner @ .., Tok::Close] => {
+            let params = split_args(inner).iter().map(|p| param(p)).collect::<Result<Vec<_>, _>>()?;
+            Ok(Head::Function(n.clone(), params))
+        }
         [] => Err(CalcError::Empty),
         _ => Err(CalcError::BadName),
     }
+    .and_then(|h| match &h {
+        // Each parameter once: `f(x; x)` can't say which value is which.
+        Head::Function(_, ps) if ps.iter().enumerate().any(|(i, p)| ps.iter().skip(i + 1).any(|q| q == p)) => Err(CalcError::BadName),
+        Head::Function(_, ps) if ps.is_empty() => Err(CalcError::BadName),
+        _ => Ok(h),
+    })
 }
 
-/// A formula read into tokens. Structures (fractions, powers, roots) are read into
-/// sub-expressions on the way.
+/// Tokens split at the argument separators outside parentheses.
+fn split_args(toks: &[Tok]) -> Vec<Vec<Tok>> {
+    let mut out = vec![Vec::new()];
+    let mut depth = 0usize;
+    for t in toks {
+        match t {
+            Tok::Sep if depth == 0 => out.push(Vec::new()),
+            _ => {
+                match t {
+                    Tok::Open => depth += 1,
+                    Tok::Close => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                if let Some(last) = out.last_mut() {
+                    last.push(t.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A formula read into tokens. Structures (fractions, powers, roots, functions, integrals) are
+/// read into sub-expressions on the way.
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
     Num(f64),
     Name(String),
+    /// `+ - * / ^`, and after a value `!` (factorial) and `°` (degrees).
     Op(char),
     Open,
     Close,
+    /// Between a function's arguments: `;`, or `,` where the decimal separator is a point.
+    Sep,
     /// A structure's expression, already read.
     Group(Expr),
+    /// A list in parentheses (the equation editor's `(a, b)`): a function's arguments.
+    List(Vec<Vec<Tok>>),
+    /// `d/dx`: the derivative of what follows, over the variable named.
+    Deriv(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -375,6 +580,18 @@ enum Expr {
     Root(Box<Expr>, Box<Expr>),
     /// Tokens to parse once the variables are known (a structure's argument).
     Toks(Vec<Tok>),
+    /// `|x|`.
+    Abs(Vec<Tok>),
+    /// A function written as the equation editor's function structure (`sin x`, `log₂ x`).
+    Call(String, Vec<Vec<Tok>>),
+    /// `∫` (with `op` `∫`), `∑` or `∏` over `var` from `from` to `to`.
+    Nary {
+        op: char,
+        var: String,
+        from: Vec<Tok>,
+        to: Vec<Tok>,
+        body: Vec<Tok>,
+    },
 }
 
 fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, CalcError> {
@@ -386,9 +603,16 @@ fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, Ca
         match node {
             MNode::Run(r) => run_tokens(&r.text, options, &mut out)?,
             MNode::Frac { num, den, .. } => {
-                let num = Expr::Toks(tokens(num, options, depth + 1)?);
-                let den = Expr::Toks(tokens(den, options, depth + 1)?);
-                out.push(Tok::Group(Expr::Bin('/', Box::new(num), Box::new(den))));
+                let (num, den) = (tokens(num, options, depth + 1)?, tokens(den, options, depth + 1)?);
+                // `d/dx`: the derivative of what follows.
+                if let ([Tok::Name(d)], [Tok::Name(dv)]) = (num.as_slice(), den.as_slice())
+                    && (d == "d" || d == "ⅆ")
+                    && let Some(var) = differential(dv)
+                {
+                    out.push(Tok::Deriv(var));
+                    continue;
+                }
+                out.push(Tok::Group(Expr::Bin('/', Box::new(Expr::Toks(num)), Box::new(Expr::Toks(den)))));
             }
             MNode::Script { kind: ScriptKind::Sub, base, sub, .. } => {
                 // `F₁`: a name with a subscript is a name of its own.
@@ -417,17 +641,159 @@ fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, Ca
                 let e = Expr::Toks(tokens(e, options, depth + 1)?);
                 out.push(Tok::Group(Expr::Root(Box::new(deg), Box::new(e))));
             }
-            MNode::Delim { beg, end, elems, .. } if matches!((beg, end), (Some('('), Some(')')) | (Some('['), Some(']'))) => {
+            MNode::Delim { beg: Some('|'), end: Some('|'), elems, .. } => {
                 let [one] = elems.as_slice() else {
-                    return Err(CalcError::Unexpected("A list in parentheses".into()));
+                    return Err(CalcError::Unexpected("A list between bars".into()));
                 };
-                out.push(Tok::Group(Expr::Toks(tokens(one, options, depth + 1)?)));
+                out.push(Tok::Group(Expr::Abs(tokens(one, options, depth + 1)?)));
             }
+            MNode::Delim { beg, end, elems, .. } if matches!((beg, end), (Some('('), Some(')')) | (Some('['), Some(']'))) => match elems.as_slice() {
+                [one] => out.push(Tok::Group(Expr::Toks(tokens(one, options, depth + 1)?))),
+                many => out.push(Tok::List(many.iter().map(|e| tokens(e, options, depth + 1)).collect::<Result<_, _>>()?)),
+            },
+            // An invisible group (`〖…〗` in the linear format) only groups.
+            MNode::Delim { beg: None, end: None, elems, .. } if elems.len() == 1 => {
+                for e in elems {
+                    out.extend(tokens(e, options, depth + 1)?);
+                }
+            }
+            MNode::Func { name, e } => {
+                let mut call = function_node(name, e, options, depth + 1)?;
+                // `asin`, `arcsinh`, `arsinh`: the editor sets `sin`/`sinh` apart as a function
+                // and leaves the prefix before it as letters; together they are the inverse.
+                if let (Some(Tok::Name(prefix)), Expr::Call(f, _)) = (out.last(), &mut call)
+                    && let Some(inverse) = inverse_of(prefix, f)
+                {
+                    *f = inverse.to_string();
+                    out.pop();
+                }
+                out.push(Tok::Group(call));
+            }
+            MNode::Nary { chr, sub, sup, e, .. } => out.push(Tok::Group(nary_node(*chr, sub, sup, e, options, depth + 1)?)),
             MNode::Boxed { e } | MNode::Phant { e, .. } => out.extend(tokens(e, options, depth + 1)?),
             other => return Err(CalcError::Unexpected(structure_name(other).into())),
         }
     }
     Ok(out)
+}
+
+/// Other spellings of the functions of [`FUNCTIONS`]: `asin` for `arcsin`, `asinh` and
+/// `arcsinh` for `arsinh`, `atan2` for `arctan`.
+fn canonical(name: &str) -> &str {
+    match name {
+        "asin" => "arcsin",
+        "acos" => "arccos",
+        "atan" | "atan2" => "arctan",
+        "acot" => "arccot",
+        "asinh" | "arcsinh" => "arsinh",
+        "acosh" | "arccosh" => "arcosh",
+        "atanh" | "arctanh" => "artanh",
+        other => other,
+    }
+}
+
+/// The inverse function written as `prefix` then the function `f` (`a` + `sin`, `ar` + `sinh`).
+fn inverse_of(prefix: &str, f: &str) -> Option<&'static str> {
+    if !matches!(prefix, "a" | "ar" | "arc") {
+        return None;
+    }
+    Some(match f {
+        "sin" => "arcsin",
+        "cos" => "arccos",
+        "tan" => "arctan",
+        "cot" => "arccot",
+        "sinh" => "arsinh",
+        "cosh" => "arcosh",
+        "tanh" => "artanh",
+        _ => return None,
+    })
+}
+
+/// The variable of a differential: `x` of `dx` (or `ⅆx`).
+fn differential(name: &str) -> Option<String> {
+    let rest = name.strip_prefix('d').or_else(|| name.strip_prefix('ⅆ'))?;
+    (!rest.is_empty()).then(|| rest.to_string())
+}
+
+/// The equation editor's function structure: `sin x`, `sin(x)`, `log₂ x`, `max(a, b)`.
+fn function_node(name: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Result<Expr, CalcError> {
+    let text = |a: &Arg| -> Option<String> {
+        let mut s = String::new();
+        for n in a {
+            let MNode::Run(r) = n else { return None };
+            s.push_str(r.text.trim());
+        }
+        Some(s)
+    };
+    // `log₂`: the logarithm's base as a subscript.
+    let (fname, base) = match name.as_slice() {
+        [MNode::Script { kind: ScriptKind::Sub, base, sub, .. }] => (text(base), Some(tokens(sub, options, depth + 1)?)),
+        _ => (text(name), None),
+    };
+    let Some(fname) = fname.filter(|f| !f.is_empty()) else {
+        return Err(CalcError::Unexpected("This function".into()));
+    };
+    let mut args = match e.as_slice() {
+        [MNode::Delim { beg: Some('('), end: Some(')'), elems, .. }] => {
+            elems.iter().map(|a| tokens(a, options, depth + 1)).collect::<Result<Vec<_>, _>>()?
+        }
+        _ => vec![tokens(e, options, depth + 1)?],
+    };
+    // Arguments typed with separators inside one pair of parentheses.
+    if let [one] = args.as_slice()
+        && one.contains(&Tok::Sep)
+    {
+        args = split_args(one);
+    }
+    if let Some(b) = base {
+        args.push(b);
+    }
+    Ok(Expr::Call(fname, args))
+}
+
+/// `∫ₐᵇ f(x) dx`, `∑ᵢ₌ₐᵇ`, `∏ᵢ₌ₐᵇ`.
+fn nary_node(chr: char, sub: &Arg, sup: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Result<Expr, CalcError> {
+    match chr {
+        '∫' => {
+            let mut body = tokens(e, options, depth)?;
+            let var = match body.as_slice() {
+                [.., Tok::Name(d), Tok::Name(v)] if d == "d" || d == "ⅆ" => Some((v.clone(), 2, None)),
+                [.., Tok::Name(dv)] => differential(dv).map(|v| (v, 1, None)).or_else(|| {
+                    // `xdx`: the letters run together, the integrand's last name before the `d`.
+                    let k = dv.rfind(['d', 'ⅆ']).filter(|k| *k > 0)?;
+                    let (before, after) = dv.split_at(k);
+                    differential(after).map(|v| (v, 1, Some(before.to_string())))
+                }),
+                _ => None,
+            };
+            let Some((var, len, rest)) = var else { return Err(CalcError::NoDifferential) };
+            body.truncate(body.len().saturating_sub(len));
+            body.extend(rest.map(Tok::Name));
+            // `x² · dx`: an operator before the differential goes with it.
+            if matches!(body.last(), Some(Tok::Op('*'))) {
+                body.pop();
+            }
+            if sub.is_empty() || sup.is_empty() {
+                return Err(CalcError::Indefinite);
+            }
+            Ok(Expr::Nary { op: '∫', var, from: tokens(sub, options, depth)?, to: tokens(sup, options, depth)?, body })
+        }
+        '∑' | '∏' => {
+            // Below it, `i = 1`: the variable and where it starts.
+            let parts = split(sub).map_err(|_| CalcError::BadRange)?;
+            let (Some(at), None) = (parts.shown, parts.name) else { return Err(CalcError::BadRange) };
+            let var = match tokens(&parts.expr, options, depth)?.as_slice() {
+                [Tok::Name(v)] => v.clone(),
+                _ => return Err(CalcError::BadRange),
+            };
+            let from = tokens(&cut(sub, (at.node, at.end), None), options, depth)?;
+            if sup.is_empty() || from.is_empty() {
+                return Err(CalcError::BadRange);
+            }
+            Ok(Expr::Nary { op: chr, var, from, to: tokens(sup, options, depth)?, body: tokens(e, options, depth)? })
+        }
+        _ => Err(CalcError::Unexpected("This operator".into())),
+    }
 }
 
 /// `name_sub`: the subscript is read as plain characters (letters and digits).
@@ -452,8 +818,8 @@ fn subscripted(name: &str, sub: &Arg) -> Result<String, CalcError> {
 
 fn structure_name(n: &MNode) -> &'static str {
     match n {
-        MNode::Nary { .. } => "A sum or integral",
-        MNode::Func { .. } => "A function",
+        MNode::Nary { .. } => "This sum or integral",
+        MNode::Func { .. } => "This function",
         MNode::Matrix { .. } => "A matrix",
         MNode::Delim { .. } => "These brackets",
         MNode::Script { .. } => "A pre-script",
@@ -485,10 +851,10 @@ fn run_tokens(text: &str, options: &CalcOptions, out: &mut Vec<Tok>) -> Result<(
             }
             let n: f64 = s.parse().map_err(|_| CalcError::Syntax)?;
             out.push(Tok::Num(n));
-        } else if c.is_alphabetic() {
+        } else if c.is_alphabetic() || c == 'ⅆ' {
             let mut s = String::new();
             while let Some(&d) = chars.get(i) {
-                if d.is_alphanumeric() || d == '_' {
+                if d.is_alphanumeric() || d == '_' || d == 'ⅆ' {
                     s.push(d);
                     i += 1;
                 } else {
@@ -506,8 +872,13 @@ fn run_tokens(text: &str, options: &CalcOptions, out: &mut Vec<Tok>) -> Result<(
                 '*' | '·' | '×' | '⋅' | '∙' => Tok::Op('*'),
                 '/' | '÷' | '∕' => Tok::Op('/'),
                 '^' => Tok::Op('^'),
+                '!' => Tok::Op('!'),
+                '°' => Tok::Op('°'),
                 '(' | '[' => Tok::Open,
                 ')' | ']' => Tok::Close,
+                ';' => Tok::Sep,
+                // With a decimal point, a comma separates a function's arguments.
+                ',' if options.decimal == '.' => Tok::Sep,
                 other => return Err(CalcError::Unexpected(format!("“{other}”"))),
             };
             out.push(tok);
@@ -521,12 +892,24 @@ fn run_tokens(text: &str, options: &CalcOptions, out: &mut Vec<Tok>) -> Result<(
 struct Parser<'a> {
     toks: &'a [Tok],
     pos: usize,
-    vars: &'a HashMap<String, Value>,
+    env: &'a Env,
+    /// Values bound here, last first: a function's parameters, an integral's variable.
+    locals: &'a [(String, f64)],
+    opts: &'a CalcOptions,
+    /// Work done so far on this formula ([`MAX_WORK`]).
+    work: &'a Cell<u64>,
     depth: usize,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(toks: &'a [Tok], env: &'a Env, locals: &'a [(String, f64)], opts: &'a CalcOptions, work: &'a Cell<u64>, depth: usize) -> Self {
+        Parser { toks, pos: 0, env, locals, opts, work, depth }
+    }
+
     fn whole(mut self) -> Result<Value, CalcError> {
+        if self.depth > MAX_NESTING {
+            return Err(CalcError::TooDeep);
+        }
         if self.toks.is_empty() {
             return Err(CalcError::Empty);
         }
@@ -535,6 +918,18 @@ impl Parser<'_> {
             return Err(CalcError::Syntax);
         }
         finite(v)
+    }
+
+    /// Counts one unit of work; past [`MAX_WORK`] the calculation stops.
+    fn step(&self) -> Result<(), CalcError> {
+        let n = self.work.get().saturating_add(1);
+        self.work.set(n);
+        if n > MAX_WORK { Err(CalcError::TooMuchWork) } else { Ok(()) }
+    }
+
+    /// `toks` calculated on their own, with `locals` bound.
+    fn eval(&self, toks: &[Tok], locals: &[(String, f64)]) -> Result<f64, CalcError> {
+        Parser::new(toks, self.env, locals, self.opts, self.work, self.depth + 1).whole().map(|v| v.number)
     }
 
     fn peek(&self) -> Option<&Tok> {
@@ -562,9 +957,22 @@ impl Parser<'_> {
                     let r = self.unary()?;
                     v = binary(op, v, r)?;
                 }
+                // An angle's unit, after all of it: `30°`, `π/6 rad`.
+                Some(Tok::Op('°')) => {
+                    self.pos += 1;
+                    if !self.opts.degrees {
+                        v = v.to_radians();
+                    }
+                }
+                Some(Tok::Name(n)) if n == "rad" && self.lookup("rad").is_err() => {
+                    self.pos += 1;
+                    if self.opts.degrees {
+                        v = v.to_degrees();
+                    }
+                }
                 // A number before a name, a parenthesis or a structure multiplies it (`2x`,
                 // `3(a + b)`, `2√x`), and so does a closing parenthesis before one (`(a)(b)`).
-                Some(Tok::Name(_) | Tok::Open | Tok::Group(_) | Tok::Num(_)) if self.implicit_product() => {
+                Some(Tok::Name(_) | Tok::Open | Tok::Group(_) | Tok::Num(_) | Tok::Deriv(_)) if self.implicit_product() => {
                     let r = self.unary()?;
                     v *= r;
                 }
@@ -579,8 +987,8 @@ impl Parser<'_> {
         match (prev, self.peek()) {
             // `2 3` is a mistake, not 6.
             (_, Some(Tok::Num(_))) => false,
-            (Some(Tok::Num(_) | Tok::Close | Tok::Group(_)), Some(_)) => true,
-            // `x(…)` and `x y` are not products: names have no implicit multiplication after them.
+            (Some(Tok::Num(_) | Tok::Close | Tok::Group(_) | Tok::Op('!' | '°')), Some(_)) => true,
+            // `x y` is not a product: names have no implicit multiplication after them.
             _ => false,
         }
     }
@@ -600,7 +1008,7 @@ impl Parser<'_> {
     }
 
     fn power(&mut self) -> Result<f64, CalcError> {
-        let base = self.atom()?;
+        let base = self.postfix()?;
         if let Some(Tok::Op('^')) = self.peek() {
             self.pos += 1;
             // Right-associative, and binds tighter than a leading minus on its exponent.
@@ -610,12 +1018,78 @@ impl Parser<'_> {
         Ok(base)
     }
 
+    /// A value and the `!` after it.
+    fn postfix(&mut self) -> Result<f64, CalcError> {
+        let mut v = self.atom()?;
+        loop {
+            match self.peek() {
+                Some(Tok::Op('!')) => {
+                    self.pos += 1;
+                    v = factorial(v, self)?;
+                }
+                _ => return Ok(v),
+            }
+        }
+    }
+
+    /// A variable's value: bound here, defined above, or a constant.
+    fn lookup(&self, name: &str) -> Result<f64, CalcError> {
+        if let Some((_, v)) = self.locals.iter().rev().find(|(n, _)| n == name) {
+            return Ok(*v);
+        }
+        if let Some(v) = self.env.vars.get(name) {
+            return Ok(v.number);
+        }
+        match name {
+            "π" => Ok(std::f64::consts::PI),
+            "e" => Ok(std::f64::consts::E),
+            _ => Err(CalcError::Undefined(name.to_string())),
+        }
+    }
+
     fn atom(&mut self) -> Result<f64, CalcError> {
+        self.step()?;
         let tok = self.peek().cloned().ok_or(CalcError::Syntax)?;
         self.pos += 1;
         match tok {
             Tok::Num(n) => Ok(n),
-            Tok::Name(name) => self.vars.get(&name).map(|v| v.number).ok_or(CalcError::Undefined(name)),
+            Tok::Name(name) => match self.peek() {
+                // `f(…)`: a function called.
+                Some(Tok::Open) => {
+                    let start = self.pos + 1;
+                    let mut depth = 0usize;
+                    let mut end = None;
+                    for (k, t) in self.toks.iter().enumerate().skip(self.pos) {
+                        match t {
+                            Tok::Open => depth += 1,
+                            Tok::Close => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    end = Some(k);
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    let end = end.ok_or(CalcError::Syntax)?;
+                    let args = split_args(self.toks.get(start..end).unwrap_or(&[]));
+                    self.pos = end + 1;
+                    self.call(&name, &args)
+                }
+                Some(Tok::Group(Expr::Toks(t))) => {
+                    // `log(8; 2)` built up: one bracket group holding the separators.
+                    let args = split_args(t);
+                    self.pos += 1;
+                    self.call(&name, &args)
+                }
+                Some(Tok::List(args)) => {
+                    let args = args.clone();
+                    self.pos += 1;
+                    self.call(&name, &args)
+                }
+                _ => self.lookup(&name),
+            },
             Tok::Open => {
                 self.depth += 1;
                 if self.depth > MAX_NESTING {
@@ -632,8 +1106,28 @@ impl Parser<'_> {
                 }
             }
             Tok::Group(e) => self.expr(&e),
-            Tok::Op(_) | Tok::Close => Err(CalcError::Syntax),
+            Tok::Deriv(var) => self.derivative(&var),
+            Tok::Op(_) | Tok::Close | Tok::Sep | Tok::List(_) => Err(CalcError::Syntax),
         }
+    }
+
+    /// `d/dx` and what follows it: its derivative at the value `x` has, numerically.
+    fn derivative(&mut self, var: &str) -> Result<f64, CalcError> {
+        let x = self.lookup(var)?;
+        let start = self.pos;
+        // Read once, for where it ends.
+        self.unary()?;
+        let body = self.toks.get(start..self.pos).unwrap_or(&[]).to_vec();
+        let h = 1e-3 * x.abs().max(1.0);
+        let mut locals = self.locals.to_vec();
+        let mut at = |t: f64| {
+            locals.push((var.to_string(), t));
+            let v = self.eval(&body, &locals);
+            locals.pop();
+            v
+        };
+        let (a, b, c, d) = (at(x + 2.0 * h)?, at(x + h)?, at(x - h)?, at(x - 2.0 * h)?);
+        Ok((-a + 8.0 * b - 8.0 * c + d) / (12.0 * h))
     }
 
     fn expr(&mut self, e: &Expr) -> Result<f64, CalcError> {
@@ -643,7 +1137,7 @@ impl Parser<'_> {
         }
         let v = match e {
             Expr::Num(n) => Ok(*n),
-            Expr::Var(name) => self.vars.get(name).map(|v| v.number).ok_or_else(|| CalcError::Undefined(name.clone())),
+            Expr::Var(name) => self.lookup(name),
             Expr::Bin(op, l, r) => {
                 let l = self.expr(l)?;
                 let r = self.expr(r)?;
@@ -654,14 +1148,198 @@ impl Parser<'_> {
                 let x = self.expr(radicand)?;
                 root(n, x)
             }
-            Expr::Toks(toks) => {
-                let inner = Parser { toks, pos: 0, vars: self.vars, depth: self.depth };
-                inner.whole().map(|v| v.number)
-            }
+            Expr::Toks(toks) => self.eval(toks, self.locals),
+            Expr::Abs(toks) => self.eval(toks, self.locals).map(f64::abs),
+            Expr::Call(name, args) => self.call(name, args),
+            Expr::Nary { op, var, from, to, body } => self.nary(*op, var, (from, to), body),
         };
         self.depth -= 1;
         v
     }
+
+    /// A function called with `args`: one defined above, or one of [`FUNCTIONS`].
+    fn call(&mut self, name: &str, args: &[Vec<Tok>]) -> Result<f64, CalcError> {
+        self.step()?;
+        let name = if self.env.funcs.contains_key(name) { name } else { canonical(name) };
+        if self.depth > MAX_NESTING {
+            return Err(CalcError::TooDeep);
+        }
+        let values = args.iter().map(|a| self.eval(a, self.locals)).collect::<Result<Vec<f64>, _>>();
+        if let Some(f) = self.env.funcs.get(name) {
+            if f.params.len() != args.len() {
+                return Err(CalcError::Arguments(name.to_string(), values_taken(f.params.len(), Some(f.params.len()))));
+            }
+            // The body sees its parameters and what is defined above, not the caller's locals.
+            let locals: Vec<(String, f64)> = f.params.iter().cloned().zip(values?).collect();
+            return self.eval(&f.body, &locals);
+        }
+        let Some(&(_, least, most, ..)) = FUNCTIONS.iter().find(|f| f.0 == name) else {
+            return Err(CalcError::NotAFunction(name.to_string()));
+        };
+        if args.len() < least || most.is_some_and(|m| args.len() > m) {
+            return Err(CalcError::Arguments(name.to_string(), values_taken(least, most)));
+        }
+        let v = values?;
+        let x = v.first().copied().unwrap_or(0.0);
+        let y = v.get(1).copied();
+        let rad = |a: f64| if self.opts.degrees { a.to_radians() } else { a };
+        let angle = |a: f64| if self.opts.degrees { a.to_degrees() } else { a };
+        let whole = |a: f64| if a.fract() == 0.0 && a >= 0.0 { Ok(a) } else { Err(CalcError::NotANumber) };
+        Ok(match name {
+            "exp" => x.exp(),
+            "ln" => x.ln(),
+            "log" => match y {
+                Some(1.0) => return Err(CalcError::DivisionByZero),
+                Some(b) => x.ln() / b.ln(),
+                None => x.log10(),
+            },
+            "sqrt" => x.sqrt(),
+            "sin" => rad(x).sin(),
+            "cos" => rad(x).cos(),
+            "tan" => rad(x).tan(),
+            "cot" => binary('/', 1.0, rad(x).tan())?,
+            "sec" => binary('/', 1.0, rad(x).cos())?,
+            "csc" => binary('/', 1.0, rad(x).sin())?,
+            "arcsin" => angle(x.asin()),
+            "arccos" => angle(x.acos()),
+            "arctan" => angle(match y {
+                // `arctan(y; x)`: the angle of the point (x, y), in its quadrant.
+                Some(xx) => x.atan2(xx),
+                None => x.atan(),
+            }),
+            "arccot" => angle(if x == 0.0 { std::f64::consts::FRAC_PI_2 } else { (1.0 / x).atan() }),
+            "sinh" => x.sinh(),
+            "cosh" => x.cosh(),
+            "tanh" => x.tanh(),
+            "coth" => binary('/', 1.0, x.tanh())?,
+            "arsinh" => x.asinh(),
+            "arcosh" => x.acosh(),
+            "artanh" => x.atanh(),
+            "abs" => x.abs(),
+            "round" => {
+                let n = y.unwrap_or(0.0).round().clamp(-15.0, 15.0);
+                let p = 10f64.powf(n);
+                (x * p).round() / p
+            }
+            "floor" => x.floor(),
+            "ceil" => x.ceil(),
+            "trunc" => x.trunc(),
+            "sign" => {
+                if x == 0.0 {
+                    0.0
+                } else {
+                    x.signum()
+                }
+            }
+            "mod" => match y {
+                Some(0.0) => return Err(CalcError::DivisionByZero),
+                Some(m) => x.rem_euclid(m),
+                None => x,
+            },
+            "min" => v.iter().copied().fold(f64::INFINITY, f64::min),
+            "max" => v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            "C" | "P" => {
+                let (n, k) = (whole(x)?, whole(y.unwrap_or(0.0))?);
+                if k > n {
+                    return Err(CalcError::NotANumber);
+                }
+                let k = if name == "C" { k.min(n - k) } else { k };
+                if k > MAX_TERMS as f64 {
+                    return Err(CalcError::TooMuchWork);
+                }
+                let mut r = 1.0;
+                for i in 0..(k as i64) {
+                    self.step()?;
+                    r *= (n - i as f64) / if name == "C" { i as f64 + 1.0 } else { 1.0 };
+                }
+                r
+            }
+            _ => return Err(CalcError::NotAFunction(name.to_string())),
+        })
+    }
+
+    /// `∫ₐᵇ … dx` numerically (adaptive Simpson), `∑ᵢ₌ₐᵇ` and `∏ᵢ₌ₐᵇ` term by term.
+    fn nary(&mut self, op: char, var: &str, (from, to): (&[Tok], &[Tok]), body: &[Tok]) -> Result<f64, CalcError> {
+        let (a, b) = (self.eval(from, self.locals)?, self.eval(to, self.locals)?);
+        let mut locals = self.locals.to_vec();
+        let mut f = |t: f64| {
+            locals.push((var.to_string(), t));
+            let v = self.eval(body, &locals);
+            locals.pop();
+            v
+        };
+        match op {
+            '∫' => {
+                if a == b {
+                    return Ok(0.0);
+                }
+                let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
+                let (fa, fm, fb) = (f(lo)?, f((lo + hi) / 2.0)?, f(hi)?);
+                let whole = (hi - lo) / 6.0 * (fa + 4.0 * fm + fb);
+                Ok(sign * simpson(&mut f, (lo, hi), (fa, fm, fb), whole, 1e-9 * whole.abs().max(1.0), 24)?)
+            }
+            _ => {
+                if a.fract() != 0.0 || b.fract() != 0.0 {
+                    return Err(CalcError::BadRange);
+                }
+                if b - a + 1.0 > MAX_TERMS as f64 {
+                    return Err(CalcError::TooMuchWork);
+                }
+                let mut acc = if op == '∑' { 0.0 } else { 1.0 };
+                let mut i = a;
+                while i <= b {
+                    let t = f(i)?;
+                    acc = if op == '∑' { acc + t } else { acc * t };
+                    i += 1.0;
+                }
+                Ok(acc)
+            }
+        }
+    }
+}
+
+/// One step of adaptive Simpson integration over `lo..hi`, whose ends and middle `f` gave.
+fn simpson(
+    f: &mut dyn FnMut(f64) -> Result<f64, CalcError>,
+    (lo, hi): (f64, f64),
+    (fa, fm, fb): (f64, f64, f64),
+    whole: f64,
+    eps: f64,
+    depth: u32,
+) -> Result<f64, CalcError> {
+    let m = (lo + hi) / 2.0;
+    let (lm, rm) = ((lo + m) / 2.0, (m + hi) / 2.0);
+    let (flm, frm) = (f(lm)?, f(rm)?);
+    let left = (m - lo) / 6.0 * (fa + 4.0 * flm + fm);
+    let right = (hi - m) / 6.0 * (fm + 4.0 * frm + fb);
+    let delta = left + right - whole;
+    if depth == 0 || delta.abs() <= 15.0 * eps {
+        return Ok(left + right + delta / 15.0);
+    }
+    Ok(simpson(f, (lo, m), (fa, flm, fm), left, eps / 2.0, depth - 1)? + simpson(f, (m, hi), (fm, frm, fb), right, eps / 2.0, depth - 1)?)
+}
+
+/// How many values a function takes, in words.
+fn values_taken(least: usize, most: Option<usize>) -> String {
+    let n = |k: usize| if k == 1 { "1 value".to_string() } else { format!("{k} values") };
+    match most {
+        Some(m) if m == least => n(least),
+        Some(m) => format!("{least} to {}", n(m)),
+        None => format!("at least {}", n(least)),
+    }
+}
+
+/// `n!` for a whole number up to 170 (beyond, it is too large for a number).
+fn factorial(n: f64, p: &Parser<'_>) -> Result<f64, CalcError> {
+    if n.fract() != 0.0 || !(0.0..=170.0).contains(&n) {
+        return Err(CalcError::NotANumber);
+    }
+    let mut r = 1.0;
+    for i in 2..=(n as u32) {
+        p.step()?;
+        r *= f64::from(i);
+    }
+    Ok(r)
 }
 
 fn binary(op: char, l: f64, r: f64) -> Result<f64, CalcError> {
@@ -779,7 +1457,7 @@ mod tests {
 
     #[test]
     fn the_decimal_separator_follows_the_options() {
-        let comma = CalcOptions { decimal: ',', digits: 3 };
+        let comma = CalcOptions { decimal: ',', ..Default::default() };
         let out = texts(&["x := 2,5", "x·3 =", "1/3 ="], &comma);
         assert_eq!(shown(&out[1]), "x·3 =7,5");
         assert_eq!(shown(&out[2]), "1/3 =0,333");
@@ -914,7 +1592,7 @@ mod tests {
             let len = (next() % 24) as usize;
             let text: String = (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
             let decimal = if next() % 2 == 0 { '.' } else { ',' };
-            let options = CalcOptions { decimal, digits: (next() % 20) as u8 };
+            let options = CalcOptions { decimal, digits: (next() % 20) as u8, degrees: next() % 2 == 0 };
             let formulas = vec![vec![run("x := 2")], vec![run(&text)], vec![run(&text), run("=")]];
             let _ = calculate(&formulas, &options);
         }
@@ -930,5 +1608,216 @@ mod tests {
         assert_eq!(out[5].warning, Some(CalcWarning::Redefined { name: "a".into(), before: 2.0 }));
         assert_eq!(out[6].warning, None);
         assert_eq!(out[6].value, Ok(Value { number: 12.0 }));
+    }
+
+    /// Values of single formulas after `defs`, rounded to 6 decimals; errors as they are.
+    fn values(defs: &[&str], shown: &[&str], options: &CalcOptions) -> Vec<Result<f64, CalcError>> {
+        let all: Vec<&str> = defs.iter().chain(shown).copied().collect();
+        texts(&all, options).into_iter().skip(defs.len()).map(|o| o.value.map(|v| (v.number * 1e6).round() / 1e6)).collect()
+    }
+
+    #[test]
+    fn built_in_functions_calculate() {
+        let d = CalcOptions::default();
+        let got = values(
+            &[],
+            &[
+                "sin(30)=",
+                "cos(60)=",
+                "tan(45)=",
+                "asin(0.5)=",
+                "atan2(1,1)=",
+                "exp(0)=",
+                "ln(e)=",
+                "log(1000)=",
+                "log(8;2)=",
+                "sqrt(16)=",
+                "abs(-3)=",
+                "round(2.71828;2)=",
+                "floor(2.7)=",
+                "ceil(2.1)=",
+                "trunc(-2.7)=",
+                "sign(-5)=",
+                "mod(7;3)=",
+                "min(4;2;8)=",
+                "max(4;2;8)=",
+                "C(5;2)=",
+                "P(5;2)=",
+                "5!=",
+                "π=",
+                "2sin(30)=",
+                "sinh(0)=",
+                "cosh(0)=",
+                "cot(45)=",
+            ],
+            &d,
+        );
+        let want = [
+            0.5,
+            0.5,
+            1.0,
+            30.0,
+            45.0,
+            1.0,
+            1.0,
+            3.0,
+            3.0,
+            4.0,
+            3.0,
+            2.72,
+            2.0,
+            3.0,
+            -2.0,
+            -1.0,
+            1.0,
+            2.0,
+            8.0,
+            10.0,
+            20.0,
+            120.0,
+            (std::f64::consts::PI * 1e6).round() / 1e6,
+            1.0,
+            0.0,
+            1.0,
+            1.0,
+        ];
+        assert_eq!(got, want.iter().map(|w| Ok(*w)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn angles_are_degrees_unless_set_otherwise() {
+        let d = CalcOptions::default();
+        assert_eq!(values(&[], &["sin(30°)=", "sin(π/6 rad)=", "cos(0.5π rad)="], &d), [Ok(0.5), Ok(0.5), Ok(0.0)]);
+        let rad = CalcOptions { degrees: false, ..Default::default() };
+        assert_eq!(
+            values(&[], &["sin(π/6)=", "sin(30°)=", "arcsin(1)="], &rad),
+            [Ok(0.5), Ok(0.5), Ok((std::f64::consts::FRAC_PI_2 * 1e6).round() / 1e6)]
+        );
+    }
+
+    #[test]
+    fn arguments_follow_the_decimal_separator() {
+        let comma = CalcOptions { decimal: ',', ..Default::default() };
+        assert_eq!(values(&[], &["log(8;2)=", "max(2,5;1,5)=", "round(2,71828;2)="], &comma), [Ok(3.0), Ok(2.5), Ok(2.72)]);
+        // With a decimal comma, a comma is part of a number: `max(2,5)` is max of 2.5.
+        assert_eq!(values(&[], &["max(2,5)="], &comma), [Ok(2.5)]);
+    }
+
+    #[test]
+    fn functions_defined_above_are_called() {
+        let d = CalcOptions::default();
+        let out = texts(&["f(x):=x^2+1", "f(3)=", "M(q;L):=q·L^2/8", "M(2.5;6)=", "a:=2", "g(x):=a·x", "g(5)=", "f(f(1))="], &d);
+        assert_eq!(out[0].function.as_deref(), Some("f"));
+        assert_eq!(out[0].value, Ok(Value { number: 0.0 }));
+        let v = |i: usize| out[i].value.clone().map(|v| v.number);
+        assert_eq!([v(1), v(3), v(6), v(7)], [Ok(10.0), Ok(11.25), Ok(10.0), Ok(5.0)]);
+        let errs = values(&["f(x):=x+1"], &["f(1;2)=", "h(2)=", "f(x):=x=", "f(x;x):=x"], &d);
+        assert_eq!(errs[0], Err(CalcError::Arguments("f".into(), "1 value".into())));
+        assert_eq!(errs[1], Err(CalcError::NotAFunction("h".into())));
+        assert_eq!(errs[2], Err(CalcError::FunctionValue));
+        assert_eq!(errs[3], Err(CalcError::BadName));
+        assert_eq!(values(&[], &["sin(1;2)=", "min()="], &d)[0], Err(CalcError::Arguments("sin".into(), "1 value".into())));
+    }
+
+    #[test]
+    fn a_function_calling_itself_stops() {
+        let d = CalcOptions::default();
+        let got = values(&["f(x):=f(x)+f(x)"], &["f(1)="], &d);
+        assert!(matches!(got[0], Err(CalcError::TooDeep | CalcError::TooMuchWork)), "{got:?}");
+    }
+
+    #[test]
+    fn built_ins_can_be_redefined_with_a_warning() {
+        let d = CalcOptions::default();
+        let out = texts(&["e:=5", "e·2=", "sin(x):=x", "sin(30)="], &d);
+        assert_eq!(out[0].warning, Some(CalcWarning::Shadows("e".into())));
+        assert_eq!(out[1].value, Ok(Value { number: 10.0 }));
+        assert_eq!(out[2].warning, Some(CalcWarning::Shadows("sin".into())));
+        assert_eq!(out[3].value, Ok(Value { number: 30.0 }));
+    }
+
+    fn nary(chr: char, sub: Arg, sup: Arg, e: Arg) -> MNode {
+        MNode::Nary { chr, lim_loc: None, grow: false, sub_hide: false, sup_hide: false, sub, sup, e }
+    }
+
+    #[test]
+    fn integrals_sums_and_products_calculate() {
+        let d = CalcOptions::default();
+        let integral = |from: &str, to: &str, body: &str| vec![nary('∫', vec![run(from)], vec![run(to)], vec![run(body)]), run("=")];
+        let formulas = vec![
+            vec![run("L:=4")],
+            integral("0", "2", "x^2 dx"),
+            integral("0", "L", "3t^2 dt"),
+            integral("0", "π", "sin(x rad) dx"),
+            integral("2", "0", "x dx"),
+            vec![nary('∑', vec![run("i=1")], vec![run("10")], vec![run("i^2")]), run("=")],
+            vec![nary('∏', vec![run("k=1")], vec![run("5")], vec![run("k")]), run("=")],
+            integral("0", "1", "x^2"),
+            vec![nary('∫', vec![], vec![], vec![run("x dx")]), run("=")],
+            vec![nary('∑', vec![run("i")], vec![run("3")], vec![run("i")]), run("=")],
+            vec![nary('∑', vec![run("i=1")], vec![run("1e9")], vec![run("i")]), run("=")],
+        ];
+        let out = calculate(&formulas, &d);
+        let v = |i: usize| out[i].value.clone().map(|v| (v.number * 1e6).round() / 1e6);
+        assert_eq!(v(1), Ok(2.666667));
+        assert_eq!(v(2), Ok(64.0));
+        assert_eq!(v(3), Ok(2.0));
+        assert_eq!(v(4), Ok(-2.0));
+        assert_eq!(v(5), Ok(385.0));
+        assert_eq!(v(6), Ok(120.0));
+        assert_eq!(v(7), Err(CalcError::NoDifferential));
+        assert_eq!(v(8), Err(CalcError::Indefinite));
+        assert_eq!(v(9), Err(CalcError::BadRange));
+        assert!(v(10).is_err());
+    }
+
+    #[test]
+    fn the_derivative_at_a_variables_value() {
+        let d = CalcOptions::default();
+        let deriv = MNode::Frac { kind: FracKind::Bar, num: vec![run("d")], den: vec![run("dx")] };
+        let formulas = vec![
+            vec![run("x:=2")],
+            vec![
+                deriv.clone(),
+                MNode::Delim { beg: Some('('), end: Some(')'), sep: None, grow: true, shp_match: false, elems: vec![vec![run("x^3")]] },
+                run("="),
+            ],
+            vec![run("f(t):=t^2")],
+            vec![deriv, run("f(x)=")],
+        ];
+        let out = calculate(&formulas, &d);
+        let v = |i: usize| out[i].value.clone().map(|v| (v.number * 1e4).round() / 1e4);
+        assert_eq!(v(1), Ok(12.0));
+        assert_eq!(v(3), Ok(4.0));
+    }
+
+    #[test]
+    fn the_editors_function_and_bar_structures_calculate() {
+        let d = CalcOptions::default();
+        let func = |name: Arg, e: Arg| MNode::Func { name, e };
+        let paren = |a: Vec<Arg>| MNode::Delim { beg: Some('('), end: Some(')'), sep: Some(','), grow: true, shp_match: false, elems: a };
+        let formulas = vec![
+            vec![func(vec![run("sin")], vec![run("30")]), run("=")],
+            vec![
+                func(vec![MNode::Script { kind: ScriptKind::Sub, base: vec![run("log")], sub: vec![run("2")], sup: vec![] }], vec![run("8")]),
+                run("="),
+            ],
+            vec![func(vec![run("max")], vec![paren(vec![vec![run("1")], vec![run("7")], vec![run("3")]])]), run("=")],
+            vec![MNode::Delim { beg: Some('|'), end: Some('|'), sep: None, grow: true, shp_match: false, elems: vec![vec![run("2-5")]] }, run("=")],
+            vec![func(vec![run("lim")], vec![run("x")]), run("=")],
+        ];
+        let out = calculate(&formulas, &d);
+        let v = |i: usize| out[i].value.clone().map(|v| (v.number * 1e6).round() / 1e6);
+        assert_eq!([v(0), v(1), v(2), v(3)], [Ok(0.5), Ok(3.0), Ok(7.0), Ok(3.0)]);
+        assert_eq!(v(4), Err(CalcError::NotAFunction("lim".into())));
+    }
+
+    #[test]
+    fn function_names_are_not_ambiguous_names() {
+        // `sin` used as a function with `s`, `i` and `n` defined is no ambiguous name.
+        let d = CalcOptions::default();
+        let out = texts(&["s:=1", "i:=2", "n:=3", "sin(30)="], &d);
+        assert_eq!(out[3].warning, None);
+        assert!(out[3].value.as_ref().is_ok_and(|v| (v.number - 0.5).abs() < 1e-12));
     }
 }
