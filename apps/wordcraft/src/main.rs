@@ -53,7 +53,7 @@ impl eframe::App for App {
     /// fits or rescues the window and maximizes it after opening, then gates a close or quit request
     /// on unsaved changes and active printing.
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        paint_after_showing(ctx);
+        log_start_frame(ctx);
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.5, &mut self.0, ctx);
         self.0.logic(ctx);
@@ -134,6 +134,9 @@ impl eframe::App for App {
         self.0.ui(ui);
         self.3.show(frame, file_dialogs::first_window_asks(self.0.active_viewport()));
         log_start_frame_drawn(ui.ctx(), frame);
+    }
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        window_background(visuals)
     }
     fn on_exit(&mut self) {
         print::finish_pending_jobs();
@@ -467,43 +470,23 @@ fn open_non_unicode(app: &mut WordApp, path: &std::path::Path) {
 /// Parses the command line, installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents or the Start screen, starts the control server when
 /// asked, and runs the eframe event loop.
-/// How long after its first frame the window keeps painting. eframe keeps the window hidden until
-/// its first frame is painted, then shows it. On Windows through OpenGL (an Adreno GPU,
-/// `graphics::configure`) the window then stayed black for a while, maximized or not, until
-/// something asked for another frame (a mouse move, a timer): the frames painted right after it
-/// was shown don't reach the screen either. Painting on for a moment fills it once the system
-/// takes its frames, without waiting for input.
-const PAINT_AFTER_SHOWING_SECS: f64 = 1.5;
-
-/// Between those frames.
-const PAINT_AFTER_SHOWING_EVERY: std::time::Duration = std::time::Duration::from_millis(50);
-
-/// Asks for another frame until [`PAINT_AFTER_SHOWING_SECS`] after the first one, and logs the
-/// first one, so a slow start shows up in the log.
-fn paint_after_showing(ctx: &egui::Context) {
-    let now = ctx.input(|i| i.time);
-    let id = egui::Id::unique("wordku.first_frame_time");
-    let first = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
-    let frame = ctx.cumulative_frame_nr();
-    let since = now - first;
-    // The frames after the first, timed: the gap before frame 1 is how long the first took to
-    // paint and show (compiling the GPU's shaders), the count how many were painted after it.
-    match frame {
-        0 => log::info!("first frame: the window is shown once it is painted"),
-        1..=3 => log::info!("frame {frame}: {since:.3} s after the first"),
-        _ => {}
-    }
-    if since < PAINT_AFTER_SHOWING_SECS {
-        ctx.request_repaint_after(PAINT_AFTER_SHOWING_EVERY);
-    } else {
-        let logged = egui::Id::unique("wordku.first_frames_logged");
-        if !ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(logged), true)) {
-            log::info!("frame {frame}: {since:.3} s after the first, the start's frames are painted");
-        }
+/// Logs the first frame's start, so a slow start shows up in the log (with the lines
+/// [`log_start_frame_drawn`] writes).
+fn log_start_frame(ctx: &egui::Context) {
+    if ctx.cumulative_frame_nr() == 0 {
+        log::info!("first frame: the window is shown once it is painted");
     }
 }
 
-/// Logs the first frames once drawn, before eframe paints them: with `paint_after_showing`'s
+/// The colour eframe clears the window to before the interface is drawn over it: the
+/// interface's own background. eframe's default is a near-black grey, and on Windows the window
+/// showed it for a moment as it opened and as it was maximized (about 0.3 s, through OpenGL and
+/// DirectX 12 alike), before a frame covering all of it reached the screen.
+fn window_background(visuals: &egui::Visuals) -> [f32; 4] {
+    visuals.panel_fill.to_opaque().to_normalized_gamma_f32()
+}
+
+/// Logs the first frames once drawn, before eframe paints them: with [`log_start_frame`]'s
 /// line for the next frame, the gap between them is the painting and showing. The size, scale
 /// and visibility tell whether the window changed meanwhile.
 fn log_start_frame_drawn(ctx: &egui::Context, frame: &eframe::Frame) {
@@ -633,12 +616,6 @@ fn main() -> eframe::Result {
     let restored = saved.as_ref().and_then(|ui| ui.window?.sanitized());
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
-    }
-    // Experiment, to be removed: a transparent window shows nothing where nothing was painted
-    // yet, rather than black (OpenGL on Windows, technical note 25).
-    if std::env::var_os("WORDKU_START_TRANSPARENT").is_some() {
-        log::info!("window: transparent until painted (experiment)");
-        options.viewport = options.viewport.with_transparent(true);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -829,25 +806,31 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod startup_tests {
-    use super::{PAINT_AFTER_SHOWING_EVERY, paint_after_showing};
+    use super::{App, Services, Session, WordApp, file_dialogs};
+    use wordcraft_ui_egui::window_geometry::RawWindowState;
 
-    /// The window keeps painting for a moment after its first frame, then waits for input again.
-    /// Without it an idle start screen asked for no frame after egui's own first two, and through
-    /// OpenGL on Windows the window stayed black.
+    /// The window is cleared to the interface's background, not eframe's near-black default,
+    /// which showed as a black window for a moment while it opened (Windows).
     #[test]
-    fn the_window_keeps_painting_for_a_moment_after_its_first_frame() {
+    fn the_window_is_cleared_to_the_interface_background() {
         let ctx = egui::Context::default();
-        let mut asked = Vec::new();
-        for time in [0.0, 0.05, 0.1, 0.5, 1.0, 1.45, 1.6, 2.0, 3.0] {
-            let input = egui::RawInput { time: Some(time), ..Default::default() };
-            let mut out = ctx.run_ui(input, |ui| paint_after_showing(ui.ctx()));
-            out.textures_delta.clear();
-            let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay);
-            asked.push(delay.is_some_and(|d| d <= PAINT_AFTER_SHOWING_EVERY));
+        let app = App(
+            WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default()),
+            None,
+            None,
+            file_dialogs::hook(&ctx).1,
+            RawWindowState::default(),
+        );
+        for visuals in [egui::Visuals::light(), egui::Visuals::dark()] {
+            let [r, g, b, a] = eframe::App::clear_color(&app, &visuals);
+            let fill = visuals.panel_fill.to_normalized_gamma_f32();
+            assert_eq!([r, g, b], [fill[0], fill[1], fill[2]]);
+            assert_eq!(a, 1.0, "opaque");
         }
-        assert_eq!(asked, [true, true, true, true, true, true, false, false, false]);
+        let [r, g, b, _] = eframe::App::clear_color(&app, &egui::Visuals::light());
+        assert!(r.min(g).min(b) > 0.5, "a light interface opens light, not black: {r} {g} {b}");
     }
 }
 
