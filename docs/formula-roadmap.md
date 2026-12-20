@@ -1,0 +1,96 @@
+# Roadmap fitur Formula
+
+Status: 20 Desember 2026. Fitur **Formula** membuat WordKu bisa menghitung rumus di dalam dokumen, seperti lembar kerja Mathcad. Rumus disisipkan lewat **Insert › Formula**, di samping Insert › Equation. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request. Tiap tahap mencantumkan hasil, uji, dan syarat selesainya.
+
+Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
+
+## Keputusan yang sudah diambil
+
+| Hal | Keputusan |
+|---|---|
+| Tempat menghitung | Hanya di dalam kotak Formula. Equation biasa tidak pernah dihitung. |
+| Menu | Tombol **Formula** di tab Insert, di samping Equation. Labelnya "Formula". |
+| Cara menulis | `x := 5` untuk definisi, `y =` untuk menampilkan nilai, `A := 3·r² =` untuk keduanya. |
+| Urutan | Dari atas ke bawah dokumen. Tiap rumus hanya melihat variabel di atasnya. |
+| Hitung ulang | Otomatis saat dokumen berubah, dalam langkah undo yang sama. |
+| Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
+| Angka hasil | Paling banyak 3 angka di belakang koma, tanpa nol di ujung. Angka sangat besar atau kecil ditulis sebagai `1,5·10²⁰`. |
+| Nama variabel | Huruf diikuti huruf/angka adalah satu nama (`ab` bukan a·b). Subskrip termasuk nama (`F₁`). |
+| Di Microsoft Word | Tampil sebagai persamaan biasa dengan hasil terakhir. Hanya WordKu yang menghitung ulang. |
+| Satuan | Belum di rilis pertama. Nilai disimpan sebagai struct supaya satuan bisa ditambahkan. |
+
+## Rilis pertama
+
+### Tahap 1. Mesin hitung ✅ (PR #81)
+
+- `crates/doc/src/math_calc.rs` membaca pohon persamaan, menghitung, lalu menulis hasil setelah `=`.
+- Isi yang didukung: angka, variabel, `+ − · × / ÷`, pangkat, pecahan, akar, kurung, perkalian tanpa tanda (`2x`).
+- Kesalahan dilaporkan sebagai nilai, tidak pernah panic. Hasil lama tetap dibiarkan bila terjadi kesalahan.
+- Uji: 13 uji unit, termasuk 5.000 rumus acak.
+
+### Tahap 2. Objek Formula dan tombolnya ⏳
+
+- **Model dokumen:** equation yang ditandai sebagai Formula (sebuah penanda di `Math`), supaya dikenali di mana pun ia berada.
+- **Perintah:** `insert.formula` menyisipkan kotak Formula kosong di posisi kursor dan langsung masuk mode edit. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
+- **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
+- **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
+- **Katalog:** masuk `catalog.rs` dan dokumen parity.
+- **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
+- **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
+
+### Tahap 3. Simpan dan buka ⏳
+
+- **DOCX:** Formula disimpan sebagai persamaan Word biasa, dibungkus content control (`w:sdt`) bertanda `wordku-formula`. Word menyimpan content control apa adanya, jadi penanda tidak hilang meskipun file disunting di Word.
+- **Format lain:** ODT, RTF, HTML dan PDF menulis persamaan beserta hasilnya. Penandanya hanya ada di DOCX.
+- **Salin-tempel:** Formula tetap Formula saat ditempel di dokumen yang sama, ke dokumen lain, atau ke WordKu lain. Jalur ini sudah ada sejak PR #75.
+- **Uji:** simpan lalu buka kembali tetap Formula; file yang disimpan ulang Word tetap dikenali; tanpa penanda tetap equation biasa.
+- **Selesai bila:** Formula bertahan setelah simpan, buka, dan bolak-balik lewat Word.
+
+### Tahap 4. Hitung ulang otomatis ⏳
+
+- **Urutan dokumen:** isi utama, termasuk tabel dan kotak teks, dibaca dari atas ke bawah. Header, footer dan catatan kaki dihitung tersendiri; ini perlu diputuskan di tahap ini.
+- **Kapan:** setelah setiap perintah yang mengubah dokumen, hanya bila dokumen berisi Formula. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
+- **Undo:** pembaruan hasil masuk ke langkah undo yang sama dengan perubahan yang memicunya.
+- **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti.
+- **Batas:** jumlah Formula yang dihitung per dokumen dibatasi supaya dokumen yang sengaja dibuat aneh tidak membuat WordKu macet.
+- **Uji:** mengubah `x := 5` menjadi `6` memperbarui semua hasil di bawahnya; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
+- **Selesai bila:** mengetik di Formula langsung memperbarui hasil di seluruh dokumen.
+
+### Tahap 5. Tampilan kesalahan ⏳
+
+- Formula yang salah ditandai, misalnya garis bawah merah putus-putus. Penanda ini tidak ikut tercetak dan tidak masuk PDF.
+- Arahkan kursor atau klik untuk melihat keterangannya, misalnya "x is not defined above this formula". Keterangan diterjemahkan lewat i18n, termasuk ke bahasa Indonesia.
+- Perintah `formula.info` memberi nilai dan kesalahan Formula di posisi kursor, untuk MCP dan agen.
+- **Uji:** tampilan diperiksa dengan `ui_shot`; keterangan sesuai jenis kesalahan.
+
+### Tahap 6. Pengaturan hasil ⏳
+
+- Jumlah angka di belakang koma: bawaan dokumen (3), dan bisa diubah per Formula lewat tab Equation atau tab Formula.
+- Cara tampil angka besar: biasa atau pangkat sepuluh.
+- Disimpan di dokumen (DOCX), di dalam content control Formula.
+
+### Tahap 7. Dokumentasi dan rilis ⏳
+
+- Panduan singkat penggunaan Formula, dalam bahasa Inggris dan Indonesia.
+- Memperbarui `docs/gaps.md`, dokumen parity, dan nota teknis.
+- Diuji di Windows ARM64 (Adreno) lewat build CI, lalu rilis dengan versi baru. Rilis dikerjakan pemilik repo.
+
+## Setelah rilis pertama
+
+Urutan ini bisa diubah sesuai kebutuhan.
+
+1. **Satuan:** `5 m · 3 kN = 15 kN·m`, konversi satuan (`= … cm`), dan penanda bila satuan tidak cocok.
+2. **Fungsi bawaan:** `sin cos tan log ln exp abs min max round`, dengan pemisah argumen `;` bila desimalnya koma.
+3. **Fungsi buatan sendiri:** `f(x) := x² + 1`, lalu `f(3) =`.
+4. **Deret dan rentang:** `i := 1..10`, `Σ`, dan tabel nilai.
+5. **Matriks dan vektor:** operasi dasar, transpose, determinan.
+6. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
+7. **Grafik** dari rumus, sebagai gambar di dokumen.
+8. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
+
+## Aturan yang berlaku di semua tahap
+
+- Tidak boleh panic: semua masukan dianggap tidak tepercaya, dan rekursi serta alokasi dibatasi.
+- Clean room: perilaku dipelajari dari pengamatan dan spesifikasi publik, tanpa menyalin kode, aset atau teks dari Mathcad.
+- Setiap tahap punya uji yang gagal tanpa perubahannya.
+- Dokumen tanpa Formula tidak berubah sama sekali.

@@ -480,7 +480,7 @@ page of one run and the first of the next don't share a sheet. Untested on a pri
 
 ## 26. Formulas, part 1: the calculation (20 December 2026)
 
-A first step towards formulas: equations WordKu calculates in the manner of a worksheet, to be
+A first step towards formulas (plan: [`formula-roadmap.md`](formula-roadmap.md)): equations WordKu calculates in the manner of a worksheet, to be
 inserted with Insert › Formula beside Insert › Equation. This part is the calculation alone
 (`doc/src/math_calc.rs`); the button, the formula object, saving and recalculating the
 document come next. A formula defines a variable (`x := 5`, `y := 2·x + 1`, also `≔`) or shows a
