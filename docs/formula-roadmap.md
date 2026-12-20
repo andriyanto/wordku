@@ -17,6 +17,8 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Urutan | Dari atas ke bawah dokumen. Tiap rumus hanya melihat variabel di atasnya. |
 | Pemicu hitung | **Enter** setelah selesai menulis rumus, atau **klik di luar blok**. Enter tidak keluar dari blok, melainkan membuat baris baru di dalam blok yang sama. Selama masih mengetik, tidak ada yang dihitung ulang. |
 | Keluar dari blok | Enter pada baris kosong terakhir (Enter dua kali; baris kosong dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok. |
+| Space | Sama seperti di Equation: merapikan rumus yang diketik (`a/b` lalu Space menjadi pecahan, `\alpha` menjadi α). Spasi tidak ikut dihitung, dan Space bukan pemicu hitung. Spasi di antara dua nama (`a b`) bukan perkalian; baris itu ditandai merah dengan saran `a·b`. |
+| Tab | Sama seperti di Equation: pindah ke kotak berikutnya di dalam struktur (pembilang ke penyebut, bilangan ke pangkat), Shift+Tab mundur. Tidak menyisipkan tab dan bukan pemicu hitung. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
 | Penanda | Rumus yang belum lengkap atau salah ditandai merah. Rumus yang ambigu ditandai jingga sebagai peringatan. Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
