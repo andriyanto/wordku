@@ -16,6 +16,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Cara menulis | `x := 5` untuk definisi, `y =` untuk menampilkan nilai, `A := 3·r² =` untuk keduanya. |
 | Urutan | Dari atas ke bawah dokumen. Tiap rumus hanya melihat variabel di atasnya. |
 | Pemicu hitung | **Enter** setelah selesai menulis rumus, atau **klik di luar blok**. Enter tidak keluar dari blok, melainkan membuat baris baru di dalam blok yang sama. Selama masih mengetik, tidak ada yang dihitung ulang. |
+| Keluar dari blok | Enter pada baris kosong terakhir (Enter dua kali; baris kosong dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
 | Penanda | Rumus yang belum lengkap atau salah ditandai merah. Rumus yang ambigu ditandai jingga sebagai peringatan. Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
@@ -40,7 +41,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
 - **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
 - **Baris dalam blok:** Enter membuat baris baru di dalam blok Formula. Di DOCX ini menjadi beberapa persamaan dalam satu paragraf persamaan (`m:oMathPara`), dan tiap baris dihitung sebagai satu rumus.
-- **Keluar dari blok:** klik di luar blok, panah ke bawah dari baris terakhir, atau Enter pada baris kosong terakhir. Baris kosong itu dibuang, sama seperti keluar dari daftar bernomor di Word. Cara ini perlu dikonfirmasi.
+- **Keluar dari blok:** Enter pada baris kosong terakhir (Enter dua kali, seperti keluar dari daftar bernomor di Word; baris kosong itu dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok.
 - **Katalog:** masuk `catalog.rs` dan dokumen parity.
 - **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
 - **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
