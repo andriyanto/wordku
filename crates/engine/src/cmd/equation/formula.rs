@@ -380,6 +380,11 @@ fn issue_of(o: &wordcraft_doc::math_calc::Outcome) -> Option<FormulaIssue> {
     }
 }
 
+/// Whether a formula holds nothing but spaces.
+fn is_blank(nodes: &[MNode]) -> bool {
+    nodes.iter().all(|n| matches!(n, MNode::Run(r) if r.text.trim().is_empty()))
+}
+
 /// The linear text of the equation at `at`.
 fn linear_at(s: &Session, at: &Pos) -> String {
     match s.doc.para_at(at).and_then(|p| p.object_at(at.off)) {
@@ -413,8 +418,9 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
     let outcomes = wordcraft_doc::math_calc::calculate(&formulas, &options);
     let mut changed = false;
     let mut issues = Vec::with_capacity(lines.len());
-    for (at, outcome) in lines.iter().zip(outcomes) {
-        let issue = issue_of(&outcome);
+    for ((at, outcome), nodes) in lines.iter().zip(outcomes).zip(&formulas) {
+        // An empty line (one left behind in a block) is not wrong, only empty.
+        let issue = if is_blank(nodes) { None } else { issue_of(&outcome) };
         if write
             && let Some(nodes) = outcome.rewritten
             && with_eq(s, at, |math, _| math.nodes = nodes).is_ok()

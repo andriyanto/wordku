@@ -1131,3 +1131,16 @@ fn goto_edits_a_formula_line_and_calculates_the_one_left() {
     assert!(s.run("formula.goto", &json!({"line": 9})).is_err());
     assert!(s.run("formula.goto", &json!({})).is_err());
 }
+
+#[test]
+fn an_empty_line_left_in_a_block_is_not_marked() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "x:=1"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    // Leaving the block from its new, empty line without Enter keeps the line.
+    s.run("formula.goto", &json!({"line": 0})).unwrap();
+    assert_eq!(s.formula_overview().blocks[0].len(), 2, "the empty line stays");
+    assert!(s.formula_issues.iter().all(|l| l.issue.is_none()), "{:?}", s.formula_issues);
+    assert!(s.formula_marks().is_empty());
+}
