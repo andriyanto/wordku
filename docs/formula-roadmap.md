@@ -115,7 +115,7 @@ Diputuskan sebelum panel: mesin hitung dilengkapi dulu, lalu pengguna diberi car
 - **Perintah baru:** `view.formulaPane`, `formula.goto {"line": n}`.
 - **Uji:** daftar blok dan variabel (nilai, definisi ulang, pemakaian di atas definisi, tidak dipakai), `formula.goto` menghitung baris yang ditinggalkan, panel buka dan tutup otomatis, ✕, dan View › Formula Pane; tampilan diperiksa dengan `ui_shot`.
 
-### Tahap 6b. Satuan ⏳
+### Tahap 6b. Satuan ✅
 
 Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan hasil yang sudah bersatuan.
 
@@ -133,6 +133,7 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
 - **Tanpa satuan:** satuan tidak wajib. Angka tanpa satuan adalah angka biasa; rumus yang seluruhnya tanpa satuan dihitung seperti sebelumnya, dan dokumen lama tidak berubah. Mengalikan atau membagi dengan angka biasa boleh (`2 · 6 m = 12 m`, `6 m / 2 = 3 m`). Menjumlahkan atau mengurangkan angka bersatuan dengan angka tanpa satuan (`6 m + 2`) adalah kesalahan (coret merah, "2 tidak punya satuan"). `exp`, `ln` dan `log` hanya menerima angka tanpa satuan; `sin`, `cos` dan seterusnya angka tanpa satuan atau sudut; `√` membagi pangkat satuannya (`√(16 m²) = 4 m`).
 - **Panel Formula:** nilai variabel ditampilkan dengan satuan definisinya; variabel tanpa satuan hanya nilainya, tanpa penanda.
 - **Uji:** setiap kategori dan konversinya; aturan satuan hasil; satuan tidak cocok; satuan pilihan pengguna tersimpan dan dibuka kembali dari DOCX; suhu; `m` yang diketik tetap variabel; rumus tanpa satuan tetap sama; `6 m + 2` adalah kesalahan.
+- **Yang dibuat:** `wordcraft_doc::math_units` (daftar satuan, dimensi, penggabungan dan penulisan), nilai rumus membawa satuannya (`math_calc::Value`), perintah `formula.insertUnit` dan `formula.resultUnit`, tab Units di popup dengan kategori **Result Unit** saat rumus menampilkan hasil bersatuan (terbuka sendiri saat kursor di hasil). Persen (`%`) adalah skala: `50 % · 8 = 4`, tetapi `ρ := 5 %` tetap ditampilkan `5 %`.
 
 ### Tahap 7. Pengaturan hasil ⏳
 

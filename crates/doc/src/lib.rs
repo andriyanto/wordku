@@ -40,6 +40,7 @@ pub mod math_edit;
 pub mod math_latex;
 pub mod math_linear;
 pub mod math_symbols;
+pub mod math_units;
 pub mod numbering;
 pub mod para;
 pub mod picfx;

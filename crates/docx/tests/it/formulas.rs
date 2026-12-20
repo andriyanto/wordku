@@ -107,3 +107,30 @@ fn package(body: &str) -> Vec<u8> {
     }
     zw.finish().unwrap().into_inner()
 }
+
+/// A formula's units (upright, literal runs) and the unit chosen for its result come back as they
+/// were saved, so they are units again and the choice stays.
+#[test]
+fn units_and_a_chosen_result_unit_survive_save_and_open() {
+    use wordcraft_doc::math::{MNode, MRun};
+    use wordcraft_doc::math_calc::{CHOSEN_UNIT, is_unit_run, unit_run};
+    let nodes = vec![MNode::Run(MRun::new("L=650")), unit_run("cm", true)];
+    let mut p = Paragraph::with_text("", CharProps::default());
+    let math = Math { formula: true, nodes: nodes.clone(), ..Default::default() };
+    p.insert_object(0, InlineObject::Equation { linear: "L=650 cm".into(), display: true, math }, &CharProps::default()).unwrap();
+    let mut d = Document::new();
+    d.body = vec![Block::Para(p).into()];
+    let r = read(&write(&d).unwrap()).unwrap();
+    let back = r
+        .body
+        .iter()
+        .filter_map(|b| if let Block::Para(p) = &**b { Some(p) } else { None })
+        .flat_map(|p| p.objects.iter())
+        .find_map(|o| match o {
+            InlineObject::Equation { math, .. } => Some(math.nodes.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let unit = back.iter().find_map(|n| if let MNode::Run(r) = n { is_unit_run(r).then(|| r.text.clone()) } else { None });
+    assert_eq!(unit, Some(format!("\u{2009}{CHOSEN_UNIT}cm")), "{back:?}");
+}

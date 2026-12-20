@@ -25,7 +25,8 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use crate::math::{Arg, MNode, MRun, ScriptKind};
+use crate::math::{Arg, MNode, MRun, MSty, ScriptKind};
+use crate::math_units::{Unit, UnitError};
 
 /// Deepest nesting of structures, parentheses and function calls read; deeper is an error.
 const MAX_NESTING: usize = 64;
@@ -136,6 +137,18 @@ pub enum CalcError {
     BadRange,
     /// A function definition followed by `=`: a function has no value to show.
     FunctionValue,
+    /// Units of different kinds added or compared (`6 m + 2 kN`): both units.
+    UnitMismatch(String, String),
+    /// A number without a unit added to one with a unit (`6 m + 2`): the unit.
+    Unitless(String),
+    /// A function given a value with a unit where it needs a plain number (`ln(6 m)`).
+    NeedsNoUnit(String),
+    /// A unit formulas don't know.
+    UnknownUnit(String),
+    /// A power or root that leaves a unit with a fractional power (`√(6 m)`).
+    UnitPower,
+    /// The unit chosen for the result is of another kind than the result's: both units.
+    ResultUnit { chosen: String, unit: String },
 }
 
 impl std::fmt::Display for CalcError {
@@ -158,14 +171,93 @@ impl std::fmt::Display for CalcError {
             CalcError::Indefinite => write!(f, "Only an integral with limits has a value"),
             CalcError::BadRange => write!(f, "A sum or product needs i = start below it and whole numbers as its limits"),
             CalcError::FunctionValue => write!(f, "A function has no value to show"),
+            CalcError::UnitMismatch(a, b) => write!(f, "{a} and {b} are units of different kinds"),
+            CalcError::Unitless(u) => write!(f, "A number without a unit is added to one in {u}"),
+            CalcError::NeedsNoUnit(name) => write!(f, "{name} takes a number without a unit"),
+            CalcError::UnknownUnit(u) => write!(f, "{u} is not a unit formulas know"),
+            CalcError::UnitPower => write!(f, "The power or root leaves a unit with a fractional power"),
+            CalcError::ResultUnit { chosen, unit } => write!(f, "The result is in {unit}, which can't be shown in {chosen}"),
         }
     }
 }
 
-/// A formula's value. A struct of its own so units can join the number later.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A formula's value: a number in SI units of its unit's kind, and the unit it is written in.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Value {
+    /// In SI units (kelvin for a temperature): `2 kN` is 2000.
     pub number: f64,
+    /// The units it is written in; none for a plain number.
+    pub unit: Unit,
+    /// A temperature (`30 °C`), not a difference of temperatures (`30 °C − 20 °C`).
+    pub absolute: bool,
+}
+
+impl Value {
+    /// A number without a unit.
+    pub fn plain(number: f64) -> Value {
+        Value { number, ..Value::default() }
+    }
+
+    /// The number written in `unit` (one of the value's kind): `2000` N in kN is 2.
+    pub fn shown_in(&self, unit: &Unit) -> f64 {
+        match unit.temperature() {
+            Some(t) if self.absolute => (self.number - t.offset) / t.factor,
+            _ => self.number / unit.factor(),
+        }
+    }
+
+    /// The number written in its own unit.
+    pub fn shown(&self) -> f64 {
+        self.shown_in(&self.unit)
+    }
+
+    /// The value with `number` written in its own unit.
+    fn with_shown(&self, number: f64) -> Value {
+        let number = match self.unit.temperature() {
+            Some(t) if self.absolute => number * t.factor + t.offset,
+            _ => number * self.unit.factor(),
+        };
+        Value { number, ..self.clone() }
+    }
+
+    /// A temperature read as a difference (for products and functions): `30 °C` is 30 K.
+    fn relative(&self) -> Value {
+        match self.unit.temperature() {
+            Some(t) if self.absolute => Value { number: self.number - t.offset, unit: self.unit.clone(), absolute: false },
+            _ => Value { absolute: false, ..self.clone() },
+        }
+    }
+
+    fn is_plain_number(&self) -> bool {
+        self.unit.dim() == [0; 7]
+    }
+}
+
+fn unit_error(e: UnitError) -> CalcError {
+    match e {
+        UnitError::Unknown(u) => CalcError::UnknownUnit(u),
+        UnitError::Power => CalcError::UnitPower,
+    }
+}
+
+/// Whether a math run is a unit: upright and literal, as the formula picker inserts units.
+pub fn is_unit_run(r: &MRun) -> bool {
+    r.lit && r.sty == Some(MSty::Plain)
+}
+
+/// Marks a unit run as the unit chosen for a result (invisible; the run holds the unit after it).
+pub const CHOSEN_UNIT: char = '\u{2060}';
+/// Before a unit: a thin space after the number.
+pub const UNIT_SPACE: char = '\u{2009}';
+
+/// The run that writes `unit` (chosen for a result when `chosen`).
+pub fn unit_run(unit: &str, chosen: bool) -> MNode {
+    let mut text = String::from(UNIT_SPACE);
+    if chosen {
+        text.push(CHOSEN_UNIT);
+    }
+    text.push_str(unit);
+    MNode::Run(MRun { text, sty: Some(MSty::Plain), lit: true, ..MRun::default() })
 }
 
 /// What calculating one formula gave.
@@ -200,6 +292,8 @@ pub enum CalcWarning {
     Redefined { name: String, before: f64 },
     /// A definition that hides a constant or a function every formula knows (`e := 5`).
     Shadows(String),
+    /// Two temperatures added (`30 °C + 20 °C`): a temperature and a difference were likely meant.
+    TemperatureSum,
 }
 
 impl std::fmt::Display for CalcWarning {
@@ -208,6 +302,7 @@ impl std::fmt::Display for CalcWarning {
             CalcWarning::Ambiguous { name, product } => write!(f, "{name} is read as one variable; for a product, write {product}"),
             CalcWarning::Redefined { name, .. } => write!(f, "{name} is defined again with another value"),
             CalcWarning::Shadows(name) => write!(f, "{name} is defined here instead of the built-in {name}"),
+            CalcWarning::TemperatureSum => write!(f, "Two temperatures are added; was a temperature difference meant?"),
         }
     }
 }
@@ -217,6 +312,15 @@ impl std::fmt::Display for CalcWarning {
 struct Function {
     params: Vec<String>,
     body: Vec<Tok>,
+}
+
+/// What one formula may still do, and what it found on the way.
+#[derive(Default)]
+struct Budget {
+    /// Work done so far on this formula ([`MAX_WORK`]).
+    work: Cell<u64>,
+    /// Two temperatures were added.
+    temperature_sum: Cell<bool>,
 }
 
 /// What the formulas above a formula defined.
@@ -235,12 +339,11 @@ fn built_in(name: &str) -> bool {
 /// defined, and gives one [`Outcome`] for each.
 pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
     let mut env = Env::default();
-    let work = Cell::new(0u64);
     formulas
         .iter()
         .map(|f| {
-            work.set(0);
-            let (mut outcome, function) = calculate_one(f, &env, options, &work);
+            let budget = Budget::default();
+            let (mut outcome, function) = calculate_one(f, &env, options, &budget);
             if let Some(name) = outcome.defines.clone().or_else(|| outcome.function.clone())
                 && outcome.value.is_ok()
                 && outcome.warning.is_none()
@@ -252,16 +355,16 @@ pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
             }
             if let Some(name) = &outcome.defines
                 && let (Some(before), Ok(v)) = (env.vars.get(name), &outcome.value)
-                && before.number != v.number
+                && (before.number != v.number || before.unit.dim() != v.unit.dim())
                 && outcome.warning.is_none()
             {
-                outcome.warning = Some(CalcWarning::Redefined { name: name.clone(), before: before.number });
+                outcome.warning = Some(CalcWarning::Redefined { name: name.clone(), before: before.shown() });
             }
             if let Some(name) = &outcome.defines {
                 env.funcs.remove(name);
-                match outcome.value {
+                match &outcome.value {
                     Ok(v) => {
-                        env.vars.insert(name.clone(), v);
+                        env.vars.insert(name.clone(), v.clone());
                     }
                     // A definition that fails leaves its variable undefined, so later formulas
                     // don't quietly use an older value.
@@ -292,7 +395,7 @@ enum Head {
     Function(String, Vec<String>),
 }
 
-fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u64>) -> (Outcome, Option<Function>) {
+fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budget) -> (Outcome, Option<Function>) {
     let fail =
         |e| (Outcome { defines: None, function: None, params: Vec::new(), value: Err(e), rewritten: None, warning: None, uses: Vec::new() }, None);
     let parts = match split(formula) {
@@ -335,7 +438,7 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         return match toks {
             Ok(_) if parts.shown.is_some() => (outcome(Err(CalcError::FunctionValue)), None),
             Ok(t) if t.is_empty() => (outcome(Err(CalcError::Empty)), None),
-            Ok(body) => (outcome(Ok(Value { number: 0.0 })), Some(Function { params, body })),
+            Ok(body) => (outcome(Ok(Value::plain(0.0))), Some(Function { params, body })),
             Err(e) => (outcome(Err(e)), None),
         };
     }
@@ -344,7 +447,7 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         _ => None,
     };
     let uses = uses(&[]);
-    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser::new(t, env, &[], options, work, 0).whole());
+    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser::new(t, env, &[], options, budget, 0).whole());
     // `ab` undefined where `a` and `b` are: a product was probably meant.
     if let Err(CalcError::Undefined(name)) = &value
         && let Some(product) = product_of(name, &env.vars)
@@ -352,23 +455,36 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         value = Err(CalcError::UndefinedProduct { name: name.clone(), product });
     }
     // `ab` defined, and `a` and `b` too: the name is read, but the product may have been meant.
-    let warning = toks.ok().and_then(|t| {
-        let mut used = Vec::new();
-        names(&t, &mut used, 0);
-        used.into_iter().find_map(|name| {
-            product_of(&name, &env.vars).filter(|_| env.vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product })
+    let warning = toks
+        .ok()
+        .and_then(|t| {
+            let mut used = Vec::new();
+            names(&t, &mut used, 0);
+            used.into_iter().find_map(|name| {
+                product_of(&name, &env.vars).filter(|_| env.vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product })
+            })
         })
-    });
-    let rewritten = match (&value, parts.shown) {
-        (Ok(v), Some(at)) => {
+        .or_else(|| (value.is_ok() && budget.temperature_sum.get()).then_some(CalcWarning::TemperatureSum));
+    // The unit chosen for the result, if one was (it stays with the formula).
+    let written = parts.shown.map(|at| cut(formula, (at.node, at.end), None));
+    let chosen = written.as_ref().and_then(chosen_unit);
+    if let (Ok(v), Some(chosen)) = (&value, &chosen) {
+        match chosen {
+            Ok(u) if u.dim() == v.unit.dim() => {}
+            Ok(u) => value = Err(CalcError::ResultUnit { chosen: u.text(), unit: v.unit.text() }),
+            Err(e) => value = Err(e.clone()),
+        }
+    }
+    let rewritten = match (&value, parts.shown, written) {
+        (Ok(v), Some(at), Some(written)) => {
             let mut nodes: Arg = formula.iter().take(at.node).cloned().collect();
             if let Some(MNode::Run(r)) = formula.get(at.node) {
                 let mut kept = r.clone();
                 kept.text = r.text.get(..at.end).unwrap_or(&r.text).to_string();
                 nodes.push(MNode::Run(kept));
             }
-            let result = format_value(*v, options);
-            let written = cut(formula, (at.node, at.end), None);
+            let shown_unit = chosen.and_then(Result::ok);
+            let result = format_result(v, shown_unit.as_ref(), options);
             if reads_as(&written) == reads_as(&result) {
                 None
             } else {
@@ -599,6 +715,8 @@ enum Tok {
     List(Vec<Vec<Tok>>),
     /// `d/dx`: the derivative of what follows, over the variable named.
     Deriv(String),
+    /// A unit from the formula picker (`kN/m`): one of it.
+    Unit(Unit),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -631,6 +749,15 @@ fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, Ca
     let mut out = Vec::new();
     for node in arg {
         match node {
+            MNode::Run(r) if is_unit_run(r) => {
+                let text: String = r.text.chars().filter(|c| !c.is_whitespace() && *c != CHOSEN_UNIT).collect();
+                // Angles keep their own reading (`°` and `rad` after an angle).
+                match text.as_str() {
+                    "°" => out.push(Tok::Op('°')),
+                    "rad" => out.push(Tok::Name("rad".into())),
+                    _ => out.push(Tok::Unit(Unit::parse(&text).map_err(unit_error)?)),
+                }
+            }
             MNode::Run(r) => run_tokens(&r.text, options, &mut out)?,
             MNode::Frac { num, den, .. } => {
                 let (num, den) = (tokens(num, options, depth + 1)?, tokens(den, options, depth + 1)?);
@@ -924,16 +1051,15 @@ struct Parser<'a> {
     pos: usize,
     env: &'a Env,
     /// Values bound here, last first: a function's parameters, an integral's variable.
-    locals: &'a [(String, f64)],
+    locals: &'a [(String, Value)],
     opts: &'a CalcOptions,
-    /// Work done so far on this formula ([`MAX_WORK`]).
-    work: &'a Cell<u64>,
+    budget: &'a Budget,
     depth: usize,
 }
 
 impl<'a> Parser<'a> {
-    fn new(toks: &'a [Tok], env: &'a Env, locals: &'a [(String, f64)], opts: &'a CalcOptions, work: &'a Cell<u64>, depth: usize) -> Self {
-        Parser { toks, pos: 0, env, locals, opts, work, depth }
+    fn new(toks: &'a [Tok], env: &'a Env, locals: &'a [(String, Value)], opts: &'a CalcOptions, budget: &'a Budget, depth: usize) -> Self {
+        Parser { toks, pos: 0, env, locals, opts, budget, depth }
     }
 
     fn whole(mut self) -> Result<Value, CalcError> {
@@ -952,32 +1078,32 @@ impl<'a> Parser<'a> {
 
     /// Counts one unit of work; past [`MAX_WORK`] the calculation stops.
     fn step(&self) -> Result<(), CalcError> {
-        let n = self.work.get().saturating_add(1);
-        self.work.set(n);
+        let n = self.budget.work.get().saturating_add(1);
+        self.budget.work.set(n);
         if n > MAX_WORK { Err(CalcError::TooMuchWork) } else { Ok(()) }
     }
 
     /// `toks` calculated on their own, with `locals` bound.
-    fn eval(&self, toks: &[Tok], locals: &[(String, f64)]) -> Result<f64, CalcError> {
-        Parser::new(toks, self.env, locals, self.opts, self.work, self.depth + 1).whole().map(|v| v.number)
+    fn eval(&self, toks: &[Tok], locals: &[(String, Value)]) -> Result<Value, CalcError> {
+        Parser::new(toks, self.env, locals, self.opts, self.budget, self.depth + 1).whole()
     }
 
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.pos)
     }
 
-    fn sum(&mut self) -> Result<f64, CalcError> {
+    fn sum(&mut self) -> Result<Value, CalcError> {
         let mut v = self.product()?;
         while let Some(Tok::Op(op @ ('+' | '-'))) = self.peek() {
             let op = *op;
             self.pos += 1;
             let r = self.product()?;
-            v = if op == '+' { v + r } else { v - r };
+            v = add(op, &v, &r, self.budget)?;
         }
         Ok(v)
     }
 
-    fn product(&mut self) -> Result<f64, CalcError> {
+    fn product(&mut self) -> Result<Value, CalcError> {
         let mut v = self.unary()?;
         loop {
             match self.peek() {
@@ -985,26 +1111,32 @@ impl<'a> Parser<'a> {
                     let op = *op;
                     self.pos += 1;
                     let r = self.unary()?;
-                    v = binary(op, v, r)?;
+                    v = binary(op, &v, &r)?;
                 }
                 // An angle's unit, after all of it: `30°`, `π/6 rad`.
                 Some(Tok::Op('°')) => {
                     self.pos += 1;
                     if !self.opts.degrees {
-                        v = v.to_radians();
+                        v.number = v.number.to_radians();
                     }
                 }
                 Some(Tok::Name(n)) if n == "rad" && self.lookup("rad").is_err() => {
                     self.pos += 1;
                     if self.opts.degrees {
-                        v = v.to_degrees();
+                        v.number = v.number.to_degrees();
                     }
+                }
+                // A unit after a value: the value in that unit (`6 m`, `30 °C`).
+                Some(Tok::Unit(u)) if self.implicit_product() => {
+                    let u = u.clone();
+                    self.pos += 1;
+                    v = attach(&v, &u)?;
                 }
                 // A number before a name, a parenthesis or a structure multiplies it (`2x`,
                 // `3(a + b)`, `2√x`), and so does a closing parenthesis before one (`(a)(b)`).
                 Some(Tok::Name(_) | Tok::Open | Tok::Group(_) | Tok::Num(_) | Tok::Deriv(_)) if self.implicit_product() => {
                     let r = self.unary()?;
-                    v *= r;
+                    v = binary('*', &v, &r)?;
                 }
                 _ => return Ok(v),
             }
@@ -1017,17 +1149,20 @@ impl<'a> Parser<'a> {
         match (prev, self.peek()) {
             // `2 3` is a mistake, not 6.
             (_, Some(Tok::Num(_))) => false,
+            // A unit follows any value: `6 m`, `L m`, `(a + b) m`.
+            (Some(Tok::Num(_) | Tok::Name(_) | Tok::Close | Tok::Group(_) | Tok::Op('!' | '°')), Some(Tok::Unit(_))) => true,
             (Some(Tok::Num(_) | Tok::Close | Tok::Group(_) | Tok::Op('!' | '°')), Some(_)) => true,
             // `x y` is not a product: names have no implicit multiplication after them.
             _ => false,
         }
     }
 
-    fn unary(&mut self) -> Result<f64, CalcError> {
+    fn unary(&mut self) -> Result<Value, CalcError> {
         match self.peek() {
             Some(Tok::Op('-')) => {
                 self.pos += 1;
-                Ok(-self.unary()?)
+                let v = self.unary()?;
+                Ok(negate(&v))
             }
             Some(Tok::Op('+')) => {
                 self.pos += 1;
@@ -1037,25 +1172,25 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn power(&mut self) -> Result<f64, CalcError> {
+    fn power(&mut self) -> Result<Value, CalcError> {
         let base = self.postfix()?;
         if let Some(Tok::Op('^')) = self.peek() {
             self.pos += 1;
             // Right-associative, and binds tighter than a leading minus on its exponent.
             let exp = self.unary()?;
-            return binary('^', base, exp);
+            return binary('^', &base, &exp);
         }
         Ok(base)
     }
 
     /// A value and the `!` after it.
-    fn postfix(&mut self) -> Result<f64, CalcError> {
+    fn postfix(&mut self) -> Result<Value, CalcError> {
         let mut v = self.atom()?;
         loop {
             match self.peek() {
                 Some(Tok::Op('!')) => {
                     self.pos += 1;
-                    v = factorial(v, self)?;
+                    v = Value::plain(factorial(plain_number(&v, "!")?, self)?);
                 }
                 _ => return Ok(v),
             }
@@ -1063,26 +1198,27 @@ impl<'a> Parser<'a> {
     }
 
     /// A variable's value: bound here, defined above, or a constant.
-    fn lookup(&self, name: &str) -> Result<f64, CalcError> {
+    fn lookup(&self, name: &str) -> Result<Value, CalcError> {
         if let Some((_, v)) = self.locals.iter().rev().find(|(n, _)| n == name) {
-            return Ok(*v);
+            return Ok(v.clone());
         }
         if let Some(v) = self.env.vars.get(name) {
-            return Ok(v.number);
+            return Ok(v.clone());
         }
         match name {
-            "π" => Ok(std::f64::consts::PI),
-            "e" => Ok(std::f64::consts::E),
+            "π" => Ok(Value::plain(std::f64::consts::PI)),
+            "e" => Ok(Value::plain(std::f64::consts::E)),
             _ => Err(CalcError::Undefined(name.to_string())),
         }
     }
 
-    fn atom(&mut self) -> Result<f64, CalcError> {
+    fn atom(&mut self) -> Result<Value, CalcError> {
         self.step()?;
         let tok = self.peek().cloned().ok_or(CalcError::Syntax)?;
         self.pos += 1;
         match tok {
-            Tok::Num(n) => Ok(n),
+            Tok::Num(n) => Ok(Value::plain(n)),
+            Tok::Unit(u) => attach(&Value::plain(1.0), &u),
             Tok::Name(name) => match self.peek() {
                 // `f(…)`: a function called.
                 Some(Tok::Open) => {
@@ -1142,44 +1278,48 @@ impl<'a> Parser<'a> {
     }
 
     /// `d/dx` and what follows it: its derivative at the value `x` has, numerically.
-    fn derivative(&mut self, var: &str) -> Result<f64, CalcError> {
-        let x = self.lookup(var)?;
+    fn derivative(&mut self, var: &str) -> Result<Value, CalcError> {
+        let x = self.lookup(var)?.relative();
         let start = self.pos;
         // Read once, for where it ends.
         self.unary()?;
         let body = self.toks.get(start..self.pos).unwrap_or(&[]).to_vec();
-        let h = 1e-3 * x.abs().max(1.0);
+        let h = 1e-3 * x.number.abs().max(1.0);
         let mut locals = self.locals.to_vec();
-        let mut at = |t: f64| {
-            locals.push((var.to_string(), t));
+        let mut unit: Option<Unit> = None;
+        let mut at = |t: f64| -> Result<f64, CalcError> {
+            locals.push((var.to_string(), Value { number: t, ..x.clone() }));
             let v = self.eval(&body, &locals);
             locals.pop();
-            v
+            let v = v?.relative();
+            same_kind(&mut unit, &v)?;
+            Ok(v.number)
         };
-        let (a, b, c, d) = (at(x + 2.0 * h)?, at(x + h)?, at(x - h)?, at(x - 2.0 * h)?);
-        Ok((-a + 8.0 * b - 8.0 * c + d) / (12.0 * h))
+        let (a, b, c, d) = (at(x.number + 2.0 * h)?, at(x.number + h)?, at(x.number - h)?, at(x.number - 2.0 * h)?);
+        let unit = unit.unwrap_or_default().times(&x.unit, -1).map_err(unit_error)?;
+        Ok(Value { number: (-a + 8.0 * b - 8.0 * c + d) / (12.0 * h), unit, absolute: false })
     }
 
-    fn expr(&mut self, e: &Expr) -> Result<f64, CalcError> {
+    fn expr(&mut self, e: &Expr) -> Result<Value, CalcError> {
         self.depth += 1;
         if self.depth > MAX_NESTING {
             return Err(CalcError::TooDeep);
         }
         let v = match e {
-            Expr::Num(n) => Ok(*n),
+            Expr::Num(n) => Ok(Value::plain(*n)),
             Expr::Var(name) => self.lookup(name),
             Expr::Bin(op, l, r) => {
                 let l = self.expr(l)?;
                 let r = self.expr(r)?;
-                binary(*op, l, r)
+                binary(*op, &l, &r)
             }
             Expr::Root(index, radicand) => {
                 let n = self.expr(index)?;
                 let x = self.expr(radicand)?;
-                root(n, x)
+                root(plain_number(&n, "√")?, &x)
             }
             Expr::Toks(toks) => self.eval(toks, self.locals),
-            Expr::Abs(toks) => self.eval(toks, self.locals).map(f64::abs),
+            Expr::Abs(toks) => self.eval(toks, self.locals).map(|v| v.with_shown(v.shown().abs())),
             Expr::Call(name, args) => self.call(name, args),
             Expr::Nary { op, var, from, to, body } => self.nary(*op, var, (from, to), body),
         };
@@ -1188,19 +1328,19 @@ impl<'a> Parser<'a> {
     }
 
     /// A function called with `args`: one defined above, or one of [`FUNCTIONS`].
-    fn call(&mut self, name: &str, args: &[Vec<Tok>]) -> Result<f64, CalcError> {
+    fn call(&mut self, name: &str, args: &[Vec<Tok>]) -> Result<Value, CalcError> {
         self.step()?;
         let name = if self.env.funcs.contains_key(name) { name } else { canonical(name) };
         if self.depth > MAX_NESTING {
             return Err(CalcError::TooDeep);
         }
-        let values = args.iter().map(|a| self.eval(a, self.locals)).collect::<Result<Vec<f64>, _>>();
+        let values = args.iter().map(|a| self.eval(a, self.locals)).collect::<Result<Vec<Value>, _>>();
         if let Some(f) = self.env.funcs.get(name) {
             if f.params.len() != args.len() {
                 return Err(CalcError::Arguments(name.to_string(), values_taken(f.params.len(), Some(f.params.len()))));
             }
             // The body sees its parameters and what is defined above, not the caller's locals.
-            let locals: Vec<(String, f64)> = f.params.iter().cloned().zip(values?).collect();
+            let locals: Vec<(String, Value)> = f.params.iter().cloned().zip(values?).collect();
             return self.eval(&f.body, &locals);
         }
         let Some(&(_, least, most, ..)) = FUNCTIONS.iter().find(|f| f.0 == name) else {
@@ -1210,12 +1350,54 @@ impl<'a> Parser<'a> {
             return Err(CalcError::Arguments(name.to_string(), values_taken(least, most)));
         }
         let v = values?;
-        let x = v.first().copied().unwrap_or(0.0);
-        let y = v.get(1).copied();
+        let first = v.first().cloned().unwrap_or_default();
+        // Functions that keep their argument's unit.
+        match name {
+            "sqrt" => return root(2.0, &first),
+            "abs" => return Ok(first.with_shown(first.shown().abs())),
+            "floor" => return Ok(first.with_shown(first.shown().floor())),
+            "ceil" => return Ok(first.with_shown(first.shown().ceil())),
+            "trunc" => return Ok(first.with_shown(first.shown().trunc())),
+            "round" => {
+                let n = v.get(1).map(|d| plain_number(d, name)).transpose()?.unwrap_or(0.0).round().clamp(-15.0, 15.0);
+                let p = 10f64.powf(n);
+                return Ok(first.with_shown((first.shown() * p).round() / p));
+            }
+            "mod" => {
+                let Some(m) = v.get(1) else { return Ok(first) };
+                kinds_match(&first, m)?;
+                if m.number == 0.0 {
+                    return Err(CalcError::DivisionByZero);
+                }
+                return Ok(Value { number: first.number.rem_euclid(m.number), ..first.clone() });
+            }
+            "min" | "max" => {
+                let mut best = first.clone();
+                for x in v.iter().skip(1) {
+                    kinds_match(&first, x)?;
+                    if (name == "min" && x.number < best.number) || (name == "max" && x.number > best.number) {
+                        best = Value { number: x.number, ..first.clone() };
+                    }
+                }
+                return Ok(best);
+            }
+            "sign" => return Ok(Value::plain(if first.number == 0.0 { 0.0 } else { first.relative().number.signum() })),
+            "arctan" if v.len() == 2 => {
+                let xx = v.get(1).cloned().unwrap_or_default();
+                kinds_match(&first, &xx)?;
+                let a = first.number.atan2(xx.number);
+                return Ok(Value::plain(if self.opts.degrees { a.to_degrees() } else { a }));
+            }
+            _ => {}
+        }
+        // The rest take plain numbers.
+        let p = v.iter().map(|x| plain_number(x, name)).collect::<Result<Vec<f64>, _>>()?;
+        let x = p.first().copied().unwrap_or(0.0);
+        let y = p.get(1).copied();
         let rad = |a: f64| if self.opts.degrees { a.to_radians() } else { a };
         let angle = |a: f64| if self.opts.degrees { a.to_degrees() } else { a };
         let whole = |a: f64| if a.fract() == 0.0 && a >= 0.0 { Ok(a) } else { Err(CalcError::NotANumber) };
-        Ok(match name {
+        let n = match name {
             "exp" => x.exp(),
             "ln" => x.ln(),
             "log" => match y {
@@ -1223,51 +1405,23 @@ impl<'a> Parser<'a> {
                 Some(b) => x.ln() / b.ln(),
                 None => x.log10(),
             },
-            "sqrt" => x.sqrt(),
             "sin" => rad(x).sin(),
             "cos" => rad(x).cos(),
             "tan" => rad(x).tan(),
-            "cot" => binary('/', 1.0, rad(x).tan())?,
-            "sec" => binary('/', 1.0, rad(x).cos())?,
-            "csc" => binary('/', 1.0, rad(x).sin())?,
+            "cot" => divide(1.0, rad(x).tan())?,
+            "sec" => divide(1.0, rad(x).cos())?,
+            "csc" => divide(1.0, rad(x).sin())?,
             "arcsin" => angle(x.asin()),
             "arccos" => angle(x.acos()),
-            "arctan" => angle(match y {
-                // `arctan(y; x)`: the angle of the point (x, y), in its quadrant.
-                Some(xx) => x.atan2(xx),
-                None => x.atan(),
-            }),
+            "arctan" => angle(x.atan()),
             "arccot" => angle(if x == 0.0 { std::f64::consts::FRAC_PI_2 } else { (1.0 / x).atan() }),
             "sinh" => x.sinh(),
             "cosh" => x.cosh(),
             "tanh" => x.tanh(),
-            "coth" => binary('/', 1.0, x.tanh())?,
+            "coth" => divide(1.0, x.tanh())?,
             "arsinh" => x.asinh(),
             "arcosh" => x.acosh(),
             "artanh" => x.atanh(),
-            "abs" => x.abs(),
-            "round" => {
-                let n = y.unwrap_or(0.0).round().clamp(-15.0, 15.0);
-                let p = 10f64.powf(n);
-                (x * p).round() / p
-            }
-            "floor" => x.floor(),
-            "ceil" => x.ceil(),
-            "trunc" => x.trunc(),
-            "sign" => {
-                if x == 0.0 {
-                    0.0
-                } else {
-                    x.signum()
-                }
-            }
-            "mod" => match y {
-                Some(0.0) => return Err(CalcError::DivisionByZero),
-                Some(m) => x.rem_euclid(m),
-                None => x,
-            },
-            "min" => v.iter().copied().fold(f64::INFINITY, f64::min),
-            "max" => v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
             "C" | "P" => {
                 let (n, k) = (whole(x)?, whole(y.unwrap_or(0.0))?);
                 if k > n {
@@ -1285,46 +1439,154 @@ impl<'a> Parser<'a> {
                 r
             }
             _ => return Err(CalcError::NotAFunction(name.to_string())),
-        })
+        };
+        Ok(Value::plain(n))
     }
 
     /// `∫ₐᵇ … dx` numerically (adaptive Simpson), `∑ᵢ₌ₐᵇ` and `∏ᵢ₌ₐᵇ` term by term.
-    fn nary(&mut self, op: char, var: &str, (from, to): (&[Tok], &[Tok]), body: &[Tok]) -> Result<f64, CalcError> {
-        let (a, b) = (self.eval(from, self.locals)?, self.eval(to, self.locals)?);
+    fn nary(&mut self, op: char, var: &str, (from, to): (&[Tok], &[Tok]), body: &[Tok]) -> Result<Value, CalcError> {
+        let (a, b) = (self.eval(from, self.locals)?.relative(), self.eval(to, self.locals)?.relative());
         let mut locals = self.locals.to_vec();
-        let mut f = |t: f64| {
-            locals.push((var.to_string(), t));
-            let v = self.eval(body, &locals);
-            locals.pop();
-            v
-        };
-        match op {
-            '∫' => {
-                if a == b {
-                    return Ok(0.0);
-                }
-                let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
+        let mut body_unit: Option<Unit> = None;
+        if op == '∫' {
+            kinds_match(&a, &b)?;
+            let over = if a.unit.is_none() { b.unit.clone() } else { a.unit.clone() };
+            let mut f = |t: f64| -> Result<f64, CalcError> {
+                locals.push((var.to_string(), Value { number: t, unit: over.clone(), absolute: false }));
+                let v = self.eval(body, &locals);
+                locals.pop();
+                let v = v?.relative();
+                same_kind(&mut body_unit, &v)?;
+                Ok(v.number)
+            };
+            let number = if a.number == b.number {
+                0.0
+            } else {
+                let (lo, hi, sign) = if a.number < b.number { (a.number, b.number, 1.0) } else { (b.number, a.number, -1.0) };
                 let (fa, fm, fb) = (f(lo)?, f((lo + hi) / 2.0)?, f(hi)?);
                 let whole = (hi - lo) / 6.0 * (fa + 4.0 * fm + fb);
-                Ok(sign * simpson(&mut f, (lo, hi), (fa, fm, fb), whole, 1e-9 * whole.abs().max(1.0), 24)?)
-            }
-            _ => {
-                if a.fract() != 0.0 || b.fract() != 0.0 {
-                    return Err(CalcError::BadRange);
-                }
-                if b - a + 1.0 > MAX_TERMS as f64 {
-                    return Err(CalcError::TooMuchWork);
-                }
-                let mut acc = if op == '∑' { 0.0 } else { 1.0 };
-                let mut i = a;
-                while i <= b {
-                    let t = f(i)?;
-                    acc = if op == '∑' { acc + t } else { acc * t };
-                    i += 1.0;
-                }
-                Ok(acc)
-            }
+                sign * simpson(&mut f, (lo, hi), (fa, fm, fb), whole, 1e-9 * whole.abs().max(1.0), 24)?
+            };
+            let unit = body_unit.unwrap_or_default().times(&over, 1).map_err(unit_error)?;
+            return Ok(Value { number, unit, absolute: false });
         }
+        if !a.is_plain_number() || !b.is_plain_number() || a.number.fract() != 0.0 || b.number.fract() != 0.0 {
+            return Err(CalcError::BadRange);
+        }
+        if b.number - a.number + 1.0 > MAX_TERMS as f64 {
+            return Err(CalcError::TooMuchWork);
+        }
+        let mut acc: Option<Value> = None;
+        let mut i = a.number;
+        while i <= b.number {
+            locals.push((var.to_string(), Value::plain(i)));
+            let t = self.eval(body, &locals);
+            locals.pop();
+            let t = t?;
+            acc = Some(match acc {
+                None => t,
+                Some(acc) if op == '∑' => add('+', &acc, &t, self.budget)?,
+                Some(acc) => binary('*', &acc, &t)?,
+            });
+            i += 1.0;
+        }
+        Ok(acc.unwrap_or_else(|| Value::plain(if op == '∑' { 0.0 } else { 1.0 })))
+    }
+}
+
+/// Keeps the unit of the first value a sum, integral or derivative calculated, and checks the
+/// next ones are of its kind.
+fn same_kind(unit: &mut Option<Unit>, v: &Value) -> Result<(), CalcError> {
+    match unit {
+        Some(u) if u.dim() != v.unit.dim() => Err(CalcError::UnitMismatch(u.text(), v.unit.text())),
+        Some(_) => Ok(()),
+        None => {
+            *unit = Some(v.unit.clone());
+            Ok(())
+        }
+    }
+}
+
+/// `v` as a plain number, for `function`: a value with a unit (other than `%`) is an error.
+fn plain_number(v: &Value, function: &str) -> Result<f64, CalcError> {
+    if v.is_plain_number() { Ok(v.number) } else { Err(CalcError::NeedsNoUnit(function.to_string())) }
+}
+
+/// Whether two values can be added or compared: both plain numbers, or units of one kind.
+fn kinds_match(a: &Value, b: &Value) -> Result<(), CalcError> {
+    match (a.unit.is_none(), b.unit.is_none()) {
+        (true, true) => Ok(()),
+        (false, true) if a.is_plain_number() => Ok(()),
+        (true, false) if b.is_plain_number() => Ok(()),
+        (false, true) => Err(CalcError::Unitless(a.unit.text())),
+        (true, false) => Err(CalcError::Unitless(b.unit.text())),
+        (false, false) if a.unit.dim() == b.unit.dim() => Ok(()),
+        (false, false) => Err(CalcError::UnitMismatch(a.unit.text(), b.unit.text())),
+    }
+}
+
+/// `a + b` or `a − b`: units of one kind, written in the first term's unit (`6 m + 50 cm` is
+/// `6,5 m`). A temperature minus a temperature is a difference; two temperatures added are
+/// noted.
+fn add(op: char, a: &Value, b: &Value, budget: &Budget) -> Result<Value, CalcError> {
+    kinds_match(a, b)?;
+    let unit = if a.unit.is_none() { b.unit.clone() } else { a.unit.clone() };
+    let absolute = match (a.absolute, b.absolute) {
+        (true, true) if op == '+' => {
+            budget.temperature_sum.set(true);
+            true
+        }
+        (true, true) => false,
+        (true, false) => true,
+        (false, true) => op == '+',
+        (false, false) => false,
+    };
+    let number = if op == '+' { a.number + b.number } else { a.number - b.number };
+    Ok(Value { number, unit, absolute })
+}
+
+/// `l op r` for `·`, `/` and `^`: units multiply, divide and rise with the values.
+fn binary(op: char, l: &Value, r: &Value) -> Result<Value, CalcError> {
+    let (l, r) = (l.relative(), r.relative());
+    // A percentage times anything but a percentage is a plain number (`50 % · 8` is 4).
+    let scales = |u: Unit| if l.unit.is_scale() && r.unit.is_scale() { u } else { u.without_scales() };
+    match op {
+        '*' => Ok(Value { number: l.number * r.number, unit: scales(l.unit.times(&r.unit, 1).map_err(unit_error)?), absolute: false }),
+        '/' => Ok(Value { number: divide(l.number, r.number)?, unit: scales(l.unit.times(&r.unit, -1).map_err(unit_error)?), absolute: false }),
+        '^' => {
+            let n = plain_number(&r, "^")?;
+            Ok(Value { number: l.number.powf(n), unit: l.unit.pow(n).map_err(unit_error)?, absolute: false })
+        }
+        '+' | '-' => add(op, &l, &r, &Budget::default()),
+        _ => Err(CalcError::Syntax),
+    }
+}
+
+fn divide(l: f64, r: f64) -> Result<f64, CalcError> {
+    if r == 0.0 { Err(CalcError::DivisionByZero) } else { Ok(l / r) }
+}
+
+fn negate(v: &Value) -> Value {
+    let r = v.relative();
+    Value { number: -r.number, ..r }
+}
+
+/// `v` in unit `u` (`6` and `m` is `6 m`; `30` and `°C` is the temperature 30 °C).
+fn attach(v: &Value, u: &Unit) -> Result<Value, CalcError> {
+    match u.temperature() {
+        Some(t) if v.unit.is_none() => Ok(Value { number: v.number * t.factor + t.offset, unit: u.clone(), absolute: true }),
+        None if v.unit.is_none() && u.is_scale() => Ok(Value { number: v.number * u.factor(), unit: u.clone(), absolute: false }),
+        _ => binary('*', v, &Value { number: u.factor(), unit: u.clone(), absolute: false }),
+    }
+}
+
+/// How many values a function takes, in words.
+fn values_taken(least: usize, most: Option<usize>) -> String {
+    let n = |k: usize| if k == 1 { "1 value".to_string() } else { format!("{k} values") };
+    match most {
+        Some(m) if m == least => n(least),
+        Some(m) => format!("{least} to {}", n(m)),
+        None => format!("at least {}", n(least)),
     }
 }
 
@@ -1349,16 +1611,6 @@ fn simpson(
     Ok(simpson(f, (lo, m), (fa, flm, fm), left, eps / 2.0, depth - 1)? + simpson(f, (m, hi), (fm, frm, fb), right, eps / 2.0, depth - 1)?)
 }
 
-/// How many values a function takes, in words.
-fn values_taken(least: usize, most: Option<usize>) -> String {
-    let n = |k: usize| if k == 1 { "1 value".to_string() } else { format!("{k} values") };
-    match most {
-        Some(m) if m == least => n(least),
-        Some(m) => format!("{least} to {}", n(m)),
-        None => format!("at least {}", n(least)),
-    }
-}
-
 /// `n!` for a whole number up to 170 (beyond, it is too large for a number).
 fn factorial(n: f64, p: &Parser<'_>) -> Result<f64, CalcError> {
     if n.fract() != 0.0 || !(0.0..=170.0).contains(&n) {
@@ -1372,36 +1624,43 @@ fn factorial(n: f64, p: &Parser<'_>) -> Result<f64, CalcError> {
     Ok(r)
 }
 
-fn binary(op: char, l: f64, r: f64) -> Result<f64, CalcError> {
-    match op {
-        '+' => Ok(l + r),
-        '-' => Ok(l - r),
-        '*' => Ok(l * r),
-        '/' if r == 0.0 => Err(CalcError::DivisionByZero),
-        '/' => Ok(l / r),
-        '^' => Ok(l.powf(r)),
-        _ => Err(CalcError::Syntax),
-    }
-}
-
-/// The `n`th root of `x`; an odd root of a negative number is negative (∛−8 = −2).
-fn root(n: f64, x: f64) -> Result<f64, CalcError> {
+/// The `n`th root of `x`; an odd root of a negative number is negative (∛−8 = −2). Units take
+/// the root too (`√(16 m²)` is `4 m`).
+fn root(n: f64, x: &Value) -> Result<Value, CalcError> {
     if n == 0.0 {
         return Err(CalcError::DivisionByZero);
     }
-    if x < 0.0 && n.fract() == 0.0 && (n as i64) % 2 != 0 {
-        return Ok(-(-x).powf(1.0 / n));
-    }
-    Ok(x.powf(1.0 / n))
+    let x = x.relative();
+    let unit = x.unit.pow(1.0 / n).map_err(unit_error)?;
+    let number = if x.number < 0.0 && n.fract() == 0.0 && (n as i64) % 2 != 0 { -(-x.number).powf(1.0 / n) } else { x.number.powf(1.0 / n) };
+    Ok(Value { number, unit, absolute: false })
 }
 
-fn finite(v: f64) -> Result<Value, CalcError> {
-    if v.is_finite() { Ok(Value { number: v }) } else { Err(CalcError::NotANumber) }
+fn finite(v: Value) -> Result<Value, CalcError> {
+    if v.number.is_finite() { Ok(v) } else { Err(CalcError::NotANumber) }
+}
+
+/// The unit chosen for a result: the marked unit run in what follows its `=`.
+fn chosen_unit(written: &Arg) -> Option<Result<Unit, CalcError>> {
+    written.iter().find_map(|n| match n {
+        MNode::Run(r) if is_unit_run(r) && r.text.contains(CHOSEN_UNIT) => Some(Unit::parse(&r.text).map_err(unit_error)),
+        _ => None,
+    })
+}
+
+/// The result written after a formula's `=`: its number, and its unit (`chosen`, else its own).
+pub fn format_result(v: &Value, chosen: Option<&Unit>, options: &CalcOptions) -> Arg {
+    let unit = chosen.unwrap_or(&v.unit);
+    let mut nodes = format_value(&Value::plain(v.shown_in(unit)), options);
+    if !unit.is_none() {
+        nodes.push(unit_run(&unit.text(), chosen.is_some()));
+    }
+    nodes
 }
 
 /// The result as math nodes: `11`, `2,5`, `−0,333`, or `1,5·10⁸` for very large and very small
 /// numbers.
-pub fn format_value(v: Value, options: &CalcOptions) -> Arg {
+pub fn format_value(v: &Value, options: &CalcOptions) -> Arg {
     let x = if v.number == 0.0 { 0.0 } else { v.number };
     let digits = usize::from(options.digits.min(15));
     let abs = x.abs();
@@ -1456,7 +1715,7 @@ mod tests {
     fn definitions_are_seen_by_the_formulas_below() {
         let out = texts(&["x := 5", "y := 2·x + 1", "y =", "x^2 + 1 ="], &CalcOptions::default());
         assert_eq!(out[0].defines.as_deref(), Some("x"));
-        assert_eq!(out[1].value, Ok(Value { number: 11.0 }));
+        assert_eq!(out[1].value, Ok(Value::plain(11.0)));
         assert_eq!(shown(&out[2]), "y =11");
         assert_eq!(shown(&out[3]), "x^2 + 1 =26");
     }
@@ -1475,7 +1734,7 @@ mod tests {
         // An unchanged result leaves the formula alone.
         let out = texts(&["a := 2", "a·3 =6"], &CalcOptions::default());
         assert_eq!(out[1].rewritten, None);
-        assert_eq!(out[1].value, Ok(Value { number: 6.0 }));
+        assert_eq!(out[1].value, Ok(Value::plain(6.0)));
     }
 
     #[test]
@@ -1501,13 +1760,13 @@ mod tests {
     fn precedence_parentheses_and_implicit_products() {
         let d = CalcOptions::default();
         let value = |s: &str| texts(&["a := 3", "b := 4", s], &d)[2].value.clone();
-        assert_eq!(value("2 + 3·4 ="), Ok(Value { number: 14.0 }));
-        assert_eq!(value("(2 + 3)·4 ="), Ok(Value { number: 20.0 }));
-        assert_eq!(value("2a + b ="), Ok(Value { number: 10.0 }));
-        assert_eq!(value("2(a + b) ="), Ok(Value { number: 14.0 }));
-        assert_eq!(value("−a^2 ="), Ok(Value { number: -9.0 }));
-        assert_eq!(value("2^3^2 ="), Ok(Value { number: 512.0 }));
-        assert_eq!(value("12/b/3 ="), Ok(Value { number: 1.0 }));
+        assert_eq!(value("2 + 3·4 ="), Ok(Value::plain(14.0)));
+        assert_eq!(value("(2 + 3)·4 ="), Ok(Value::plain(20.0)));
+        assert_eq!(value("2a + b ="), Ok(Value::plain(10.0)));
+        assert_eq!(value("2(a + b) ="), Ok(Value::plain(14.0)));
+        assert_eq!(value("−a^2 ="), Ok(Value::plain(-9.0)));
+        assert_eq!(value("2^3^2 ="), Ok(Value::plain(512.0)));
+        assert_eq!(value("12/b/3 ="), Ok(Value::plain(1.0)));
         // Two names side by side are one name, as in a worksheet.
         assert_eq!(value("ab ="), Err(CalcError::UndefinedProduct { name: "ab".into(), product: "a·b".into() }));
         assert_eq!(value("ac ="), Err(CalcError::Undefined("ac".into())));
@@ -1541,7 +1800,7 @@ mod tests {
         let sum = vec![MNode::Script { kind: ScriptKind::Sub, base: vec![run("F")], sub: vec![run("1")], sup: vec![] }, run(" + F_2 =")];
         let out = calculate(&[f1, f2, sum], &CalcOptions::default());
         assert_eq!(out[0].defines.as_deref(), Some("F_1"));
-        assert_eq!(out[2].value, Ok(Value { number: 10.0 }));
+        assert_eq!(out[2].value, Ok(Value::plain(10.0)));
     }
 
     #[test]
@@ -1551,7 +1810,7 @@ mod tests {
         let c = vec![run("m =")];
         let out = calculate(&[a, b, c], &CalcOptions::default());
         assert_eq!(out[0].defines.as_deref(), Some("k"));
-        assert_eq!(out[2].value, Ok(Value { number: 8.0 }));
+        assert_eq!(out[2].value, Ok(Value::plain(8.0)));
     }
 
     #[test]
@@ -1586,7 +1845,7 @@ mod tests {
     fn results_are_rounded_and_large_ones_use_powers_of_ten() {
         let d = CalcOptions::default();
         let f = |x: f64| {
-            format_value(Value { number: x }, &d)
+            format_value(&Value::plain(x), &d)
                 .iter()
                 .map(|n| match n {
                     MNode::Run(r) => r.text.clone(),
@@ -1632,12 +1891,12 @@ mod tests {
     fn ambiguous_names_and_new_values_are_warnings() {
         let d = CalcOptions::default();
         let out = texts(&["a := 2", "b := 3", "ab := 10", "ab =", "a := 2", "a := 4", "a·b ="], &d);
-        assert_eq!(out[3].value, Ok(Value { number: 10.0 }), "the name is read");
+        assert_eq!(out[3].value, Ok(Value::plain(10.0)), "the name is read");
         assert_eq!(out[3].warning, Some(CalcWarning::Ambiguous { name: "ab".into(), product: "a·b".into() }));
         assert_eq!(out[4].warning, None, "the same value again");
         assert_eq!(out[5].warning, Some(CalcWarning::Redefined { name: "a".into(), before: 2.0 }));
         assert_eq!(out[6].warning, None);
-        assert_eq!(out[6].value, Ok(Value { number: 12.0 }));
+        assert_eq!(out[6].value, Ok(Value::plain(12.0)));
     }
 
     /// Values of single formulas after `defs`, rounded to 6 decimals; errors as they are.
@@ -1738,7 +1997,7 @@ mod tests {
         let d = CalcOptions::default();
         let out = texts(&["f(x):=x^2+1", "f(3)=", "M(q;L):=q·L^2/8", "M(2.5;6)=", "a:=2", "g(x):=a·x", "g(5)=", "f(f(1))="], &d);
         assert_eq!(out[0].function.as_deref(), Some("f"));
-        assert_eq!(out[0].value, Ok(Value { number: 0.0 }));
+        assert_eq!(out[0].value, Ok(Value::plain(0.0)));
         let v = |i: usize| out[i].value.clone().map(|v| v.number);
         assert_eq!([v(1), v(3), v(6), v(7)], [Ok(10.0), Ok(11.25), Ok(10.0), Ok(5.0)]);
         let errs = values(&["f(x):=x+1"], &["f(1;2)=", "h(2)=", "f(x):=x=", "f(x;x):=x"], &d);
@@ -1775,9 +2034,9 @@ mod tests {
         let d = CalcOptions::default();
         let out = texts(&["e:=5", "e·2=", "sin(x):=x", "sin(30)="], &d);
         assert_eq!(out[0].warning, Some(CalcWarning::Shadows("e".into())));
-        assert_eq!(out[1].value, Ok(Value { number: 10.0 }));
+        assert_eq!(out[1].value, Ok(Value::plain(10.0)));
         assert_eq!(out[2].warning, Some(CalcWarning::Shadows("sin".into())));
-        assert_eq!(out[3].value, Ok(Value { number: 30.0 }));
+        assert_eq!(out[3].value, Ok(Value::plain(30.0)));
     }
 
     fn nary(chr: char, sub: Arg, sup: Arg, e: Arg) -> MNode {
@@ -1863,5 +2122,108 @@ mod tests {
         let out = texts(&["s:=1", "i:=2", "n:=3", "sin(30)="], &d);
         assert_eq!(out[3].warning, None);
         assert!(out[3].value.as_ref().is_ok_and(|v| (v.number - 0.5).abs() < 1e-12));
+    }
+
+    /// A formula with units: `[kN/m]` is a unit run, as the picker inserts it; `[!cm]` a unit
+    /// chosen for the result.
+    fn with_units(f: &str) -> Arg {
+        let mut out = Vec::new();
+        let mut rest = f;
+        while let Some(i) = rest.find('[') {
+            if i > 0 {
+                out.push(run(rest.get(..i).unwrap()));
+            }
+            let j = rest.find(']').unwrap();
+            let u = rest.get(i + 1..j).unwrap();
+            out.push(match u.strip_prefix('!') {
+                Some(u) => unit_run(u, true),
+                None => unit_run(u, false),
+            });
+            rest = rest.get(j + 1..).unwrap();
+        }
+        if !rest.is_empty() {
+            out.push(run(rest));
+        }
+        out
+    }
+
+    fn units(formulas: &[&str]) -> Vec<Outcome> {
+        calculate(&formulas.iter().map(|f| with_units(f)).collect::<Vec<_>>(), &CalcOptions::default())
+    }
+
+    /// The value shown, rounded, and its unit.
+    fn shown_with_unit(o: &Outcome) -> Result<(f64, String), CalcError> {
+        o.value.clone().map(|v| ((v.shown() * 1e6).round() / 1e6, v.unit.text()))
+    }
+
+    #[test]
+    fn units_follow_the_formula() {
+        let out =
+            units(&["L:=6[m]", "q:=2.5[kN/m]", "M:=q·L^2/8", "M=", "6[m]+50[cm]=", "12[kN·m]/(4[m])=", "6[m]/(2[m])=", "2·6[m]=", "sqrt(16[m²])="]);
+        let got: Vec<_> = out.iter().skip(3).map(shown_with_unit).collect();
+        let want = |n: f64, u: &str| Ok((n, u.to_string()));
+        assert_eq!(got, [want(11.25, "kN·m"), want(6.5, "m"), want(3.0, "kN"), want(3.0, ""), want(12.0, "m"), want(4.0, "m")]);
+        // The result is written with its unit, upright, after a thin space.
+        assert_eq!(shown(&out[3]), "M=11.25\u{2009}kN·m");
+        let unit = out[3].rewritten.as_ref().and_then(|n| n.last().cloned());
+        assert!(matches!(unit, Some(MNode::Run(r)) if is_unit_run(&r)));
+        // Written already: nothing to rewrite.
+        let again = calculate(&[with_units("L:=6[m]"), out[3].rewritten.clone().unwrap()], &CalcOptions::default());
+        assert_eq!(again[1].rewritten, None);
+    }
+
+    #[test]
+    fn units_that_dont_fit_are_errors() {
+        let out = units(&["6[m]+2[kN]=", "6[m]+2=", "ln(6[m])=", "sqrt(6[m])=", "sin(2[m])=", "6[parsec]="]);
+        let errs: Vec<_> = out.iter().map(|o| o.value.clone().err()).collect();
+        assert_eq!(
+            errs,
+            [
+                Some(CalcError::UnitMismatch("m".into(), "kN".into())),
+                Some(CalcError::Unitless("m".into())),
+                Some(CalcError::NeedsNoUnit("ln".into())),
+                Some(CalcError::UnitPower),
+                Some(CalcError::NeedsNoUnit("sin".into())),
+                Some(CalcError::UnknownUnit("parsec".into())),
+            ]
+        );
+        // Percent is a plain number: 50 % of 8 is 4.
+        let pct = units(&["ρ:=50[%]", "ρ=", "ρ·8="]);
+        assert_eq!(shown_with_unit(&pct[1]), Ok((50.0, "%".into())));
+        assert_eq!(shown_with_unit(&pct[2]), Ok((4.0, "".into())));
+    }
+
+    #[test]
+    fn a_letter_typed_is_a_variable_not_a_unit() {
+        let out = units(&["m:=2", "3m=", "3[m]="]);
+        assert_eq!(shown_with_unit(&out[1]), Ok((6.0, "".into())));
+        assert_eq!(shown_with_unit(&out[2]), Ok((3.0, "m".into())));
+    }
+
+    #[test]
+    fn a_chosen_result_unit_stays() {
+        let out = units(&["L:=6.5[m]", "L=[!cm]", "L=[!kN]", "F:=2[tf]", "F=[!kN]"]);
+        assert_eq!(shown(&out[1]), "L=650\u{2009}\u{2060}cm");
+        assert_eq!(out[2].value, Err(CalcError::ResultUnit { chosen: "kN".into(), unit: "m".into() }));
+        assert_eq!(shown(&out[4]), "F=19.613\u{2009}\u{2060}kN");
+    }
+
+    #[test]
+    fn temperatures_and_their_differences() {
+        let out = units(&["T₁:=30[°C]", "T₂:=20[°C]", "d:=T₁-T₂", "d=", "T₂+d=", "T₁=[!K]", "T₁+T₂=", "α:=0.000012[1/K]", "α·d·10[m]=[!mm]"]);
+        let t = |o: &Outcome| o.value.clone().map(|v| (v.shown() * 1e6).round() / 1e6);
+        assert_eq!(t(&out[3]), Ok(10.0));
+        assert_eq!(t(&out[4]), Ok(30.0));
+        assert_eq!(shown(&out[5]), "T₁=303.15\u{2009}\u{2060}K");
+        assert_eq!(out[6].warning, Some(CalcWarning::TemperatureSum));
+        assert_eq!(out[4].warning, None);
+        assert_eq!(shown(&out[8]), "α·d·10\u{2009}m=1.2\u{2009}\u{2060}mm");
+    }
+
+    #[test]
+    fn sums_keep_their_terms_unit() {
+        let f = vec![nary('∑', vec![run("i=1")], vec![run("3")], vec![run("2"), unit_run("kN", false)]), run("=")];
+        let out = calculate(&[f], &CalcOptions::default());
+        assert_eq!(shown_with_unit(&out[0]), Ok((6.0, "kN".into())));
     }
 }

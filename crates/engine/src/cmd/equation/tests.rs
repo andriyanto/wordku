@@ -1131,3 +1131,45 @@ fn goto_edits_a_formula_line_and_calculates_the_one_left() {
     assert!(s.run("formula.goto", &json!({"line": 9})).is_err());
     assert!(s.run("formula.goto", &json!({})).is_err());
 }
+
+#[test]
+fn units_from_the_picker_calculate_and_show_with_the_result() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    for (text, unit) in [("L:=6", Some("m")), ("q:=2.5", Some("kN/m")), ("M:=q·L^2/8", None), ("M=", None)] {
+        s.run("equation.type", &json!({"text": text})).unwrap();
+        if let Some(u) = unit {
+            s.run("formula.insertUnit", &json!({"unit": u})).unwrap();
+        }
+        s.run("equation.enter", &json!({})).unwrap();
+    }
+    s.run("equation.enter", &json!({})).unwrap();
+    let o = s.formula_overview();
+    assert_eq!(o.blocks[0][3].text, "M = 11.25 kN·m");
+    let l = o.variables.iter().find(|v| v.name == "q").unwrap();
+    assert_eq!((l.definitions[0].value, l.definitions[0].unit.as_str()), (Some(2.5), "kN/m"));
+    assert!(s.run("formula.insertUnit", &json!({"unit": "parsec"})).is_err());
+}
+
+#[test]
+fn the_result_unit_can_be_chosen_and_set_back() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "L:=6.5"})).unwrap();
+    s.run("formula.insertUnit", &json!({"unit": "m"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "L="})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("formula.goto", &json!({"line": 1})).unwrap();
+    let (shown, chosen, choices) = s.formula_result_units().unwrap();
+    assert_eq!((shown.as_str(), chosen), ("m", false));
+    assert_eq!(choices, ["mm", "cm", "m", "km"]);
+    s.run("formula.resultUnit", &json!({"unit": "cm"})).unwrap();
+    assert!(s.formula_caret_in_result());
+    assert_eq!(s.formula_overview().blocks[0][1].text, "L = 650 cm");
+    assert!(s.formula_result_units().unwrap().1);
+    s.run("formula.resultUnit", &json!({"unit": "auto"})).unwrap();
+    assert_eq!(s.formula_overview().blocks[0][1].text, "L = 6.5 m");
+    assert!(s.run("formula.resultUnit", &json!({"unit": "kg"})).is_ok(), "a unit of another kind is the result's error");
+    assert!(s.formula_overview().blocks[0][1].issue.is_some() || s.formula_issues[1].issue.is_some());
+}

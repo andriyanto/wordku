@@ -121,6 +121,11 @@ fn blocks(app: &mut WordApp, ui: &mut Ui, o: &FormulaOverview, goto: &mut Option
     }
 }
 
+/// A number and its unit (`2.5 kN/m`); the number alone without one.
+fn with_unit(number: String, unit: &str) -> String {
+    if unit.is_empty() { number } else { format!("{number} {unit}") }
+}
+
 /// What to say under a variable: where it is defined, how often it is read, and what may be wrong.
 fn notes(app: &mut WordApp, v: &FormulaVariable) -> Vec<(String, bool)> {
     let mut out = Vec::new();
@@ -128,7 +133,7 @@ fn notes(app: &mut WordApp, v: &FormulaVariable) -> Vec<(String, bool)> {
     for d in &v.definitions {
         let mut text = fmt(tl!("Defined in block {n}"), &[("n", &(d.block + 1).to_string())]);
         if several {
-            let value = d.value.map_or_else(|| tl!("error").to_string(), |x| app.session.formula_number(x));
+            let value = d.value.map_or_else(|| tl!("error").to_string(), |x| with_unit(app.session.formula_number(x), &d.unit));
             text = format!("{text}: {value}");
         }
         out.push((text, false));
@@ -141,7 +146,7 @@ fn notes(app: &mut WordApp, v: &FormulaVariable) -> Vec<(String, bool)> {
     if v.used_before_defined {
         out.push((tl!("Used above its definition").to_string(), true));
     }
-    let values: Vec<Option<f64>> = v.definitions.iter().map(|d| d.value).collect();
+    let values: Vec<(Option<f64>, &str)> = v.definitions.iter().map(|d| (d.value, d.unit.as_str())).collect();
     if values.windows(2).any(|w| w[0] != w[1]) {
         out.push((tl!("Defined again with another value").to_string(), true));
     }
@@ -160,7 +165,11 @@ fn variables(app: &mut WordApp, ui: &mut Ui, o: &FormulaOverview, goto: &mut Opt
     let mut any = false;
     for v in o.variables.iter().filter(|v| needle.is_empty() || v.name.to_lowercase().contains(&needle)) {
         any = true;
-        let value = v.definitions.last().and_then(|d| d.value).map_or_else(|| tl!("error").to_string(), |x| app.session.formula_number(x));
+        let value = v
+            .definitions
+            .last()
+            .and_then(|d| d.value.map(|x| with_unit(app.session.formula_number(x), &d.unit)))
+            .unwrap_or_else(|| tl!("error").to_string());
         let notes = notes(app, v);
         let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 3));
         let shown = frame.show(ui, |ui| {
