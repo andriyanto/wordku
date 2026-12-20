@@ -53,6 +53,7 @@ impl eframe::App for App {
     /// fits or rescues the window and maximizes it after opening, then gates a close or quit request
     /// on unsaved changes and active printing.
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        log_start_frame(ctx);
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.5, &mut self.0, ctx);
         self.0.logic(ctx);
@@ -71,6 +72,7 @@ impl eframe::App for App {
         // there, so all of the scroll bar can be dragged (#1215). Checked on the frame that first
         // knows the monitor: the off-screen check below takes the pending geometry then.
         if let Some((pos, size)) = self.1.and_then(|g| g.fit_on_monitor(&window)) {
+            log::info!("window: shrunk to fit its monitor, {size:?} at {pos:?}");
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
             let b = self.0.window_builder().clone().with_inner_size(size);
@@ -91,9 +93,11 @@ impl eframe::App for App {
         // window that opened at its normal size so it never flashed on screen half-opened.
         let maximize = self.1.and_then(|g| g.maximize_after_open()).filter(|_| window.monitor_size.is_some());
         if let Some(pos) = take_rescue(&mut self.1, &window) {
+            log::info!("window: moved onto a monitor, at {pos:?}");
             ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
         }
         if let Some(command) = maximize {
+            log::info!("window: maximized after opening");
             ctx.send_viewport_cmd(command);
         }
         // The window's close button: with other windows open only this window closes (the app
@@ -129,6 +133,10 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
         self.3.show(frame, file_dialogs::first_window_asks(self.0.active_viewport()));
+        log_start_frame_drawn(ui.ctx(), frame);
+    }
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        window_background(visuals)
     }
     fn on_exit(&mut self) {
         print::finish_pending_jobs();
@@ -462,6 +470,35 @@ fn open_non_unicode(app: &mut WordApp, path: &std::path::Path) {
 /// Parses the command line, installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents or the Start screen, starts the control server when
 /// asked, and runs the eframe event loop.
+/// Logs the first frame's start, so a slow start shows up in the log (with the lines
+/// [`log_start_frame_drawn`] writes).
+fn log_start_frame(ctx: &egui::Context) {
+    if ctx.cumulative_frame_nr() == 0 {
+        log::info!("first frame: the window is shown once it is painted");
+    }
+}
+
+/// The colour eframe clears the window to before the interface is drawn over it: the
+/// interface's own background. eframe's default is a near-black grey, and on Windows the window
+/// showed it for a moment as it opened and as it was maximized (about 0.3 s, through OpenGL and
+/// DirectX 12 alike), before a frame covering all of it reached the screen.
+fn window_background(visuals: &egui::Visuals) -> [f32; 4] {
+    visuals.panel_fill.to_opaque().to_normalized_gamma_f32()
+}
+
+/// Logs the first frames once drawn, before eframe paints them: with [`log_start_frame`]'s
+/// line for the next frame, the gap between them is the painting and showing. The size, scale
+/// and visibility tell whether the window changed meanwhile.
+fn log_start_frame_drawn(ctx: &egui::Context, frame: &eframe::Frame) {
+    let nr = ctx.cumulative_frame_nr();
+    if nr > 3 {
+        return;
+    }
+    let visible = frame.winit_window().and_then(|w| w.is_visible());
+    let size = frame.winit_window().map(|w| w.inner_size()).map(|s| (s.width, s.height));
+    log::info!("frame {nr} drawn: {:?} px, scale {}, visible {visible:?}", size, ctx.pixels_per_point());
+}
+
 fn main() -> eframe::Result {
     #[cfg(windows)]
     if let Some(code) = print::isolated::helper_mode() {
@@ -766,6 +803,34 @@ mod tests {
             assert!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("kept"), "{p:?}");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod startup_tests {
+    use super::{App, Services, Session, WordApp, file_dialogs};
+    use wordcraft_ui_egui::window_geometry::RawWindowState;
+
+    /// The window is cleared to the interface's background, not eframe's near-black default,
+    /// which showed as a black window for a moment while it opened (Windows).
+    #[test]
+    fn the_window_is_cleared_to_the_interface_background() {
+        let ctx = egui::Context::default();
+        let app = App(
+            WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default()),
+            None,
+            None,
+            file_dialogs::hook(&ctx).1,
+            RawWindowState::default(),
+        );
+        for visuals in [egui::Visuals::light(), egui::Visuals::dark()] {
+            let [r, g, b, a] = eframe::App::clear_color(&app, &visuals);
+            let fill = visuals.panel_fill.to_normalized_gamma_f32();
+            assert_eq!([r, g, b], [fill[0], fill[1], fill[2]]);
+            assert_eq!(a, 1.0, "opaque");
+        }
+        let [r, g, b, _] = eframe::App::clear_color(&app, &egui::Visuals::light());
+        assert!(r.min(g).min(b) > 0.5, "a light interface opens light, not black: {r} {g} {b}");
     }
 }
 
