@@ -478,6 +478,18 @@ stops the rest. A document on one paper, pages scaled to one paper and several p
 or a booklet stay one job, as before. Each run starts on a new sheet, so on two sides the last
 page of one run and the first of the next don't share a sheet. Untested on a printer.
 
+## 25. No black window at start (20 December 2026)
+
+On Windows the window showed black for a moment as it opened, and again as it was maximized
+(about 0.3 s in a screen recording on a Snapdragon X laptop, through OpenGL and DirectX 12 alike,
+with the system's animation effects on or off). The black was eframe's default clear colour, a
+near-black grey (the recording shows 6 of 255 where eframe's default is 8), on frames that
+reached the screen before one covering the whole window: WordKu's first frames were drawn within
+0.25 s. The window is now cleared to the interface's own background (`clear_color` in
+`apps/wordcraft/src/main.rs`, the theme's panel colour), so it opens in that colour. The log
+records the first frames, their window size and visibility, and whether the window was
+maximized, shrunk or moved at start.
+
 ## 26. Formulas, part 1: the calculation (20 December 2026)
 
 A first step towards formulas (plan: [`formula-roadmap.md`](formula-roadmap.md)): equations WordKu calculates in the manner of a worksheet, to be

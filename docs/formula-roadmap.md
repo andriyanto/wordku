@@ -9,13 +9,15 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Hal | Keputusan |
 |---|---|
 | Tempat menghitung | Hanya di dalam kotak Formula. Equation biasa tidak pernah dihitung. |
-| Bentuk | Formula berupa blok tersendiri di halaman, satu baris sendiri seperti equation tampilan (display), bukan di tengah kalimat. |
+| Bentuk | Formula berupa blok tersendiri di halaman seperti equation tampilan (display), bukan di tengah kalimat. Satu blok bisa berisi beberapa baris; tiap baris satu rumus. |
 | Lokasi | Hanya di isi utama dokumen, termasuk di dalam tabel. Tidak di header, footer, kotak teks, maupun catatan kaki. |
 | Keterhubungan | Semua blok Formula dalam satu berkas saling terhubung: variabel yang didefinisikan di satu blok bisa dipakai blok mana pun di bawahnya. |
 | Menu | Tombol **Formula** di tab Insert, di samping Equation. Labelnya "Formula". |
 | Cara menulis | `x := 5` untuk definisi, `y =` untuk menampilkan nilai, `A := 3·r² =` untuk keduanya. |
 | Urutan | Dari atas ke bawah dokumen. Tiap rumus hanya melihat variabel di atasnya. |
-| Hitung ulang | Otomatis saat dokumen berubah, dalam langkah undo yang sama. |
+| Pemicu hitung | **Enter** setelah selesai menulis rumus, atau **klik di luar blok**. Enter tidak keluar dari blok, melainkan membuat baris baru di dalam blok yang sama. Selama masih mengetik, tidak ada yang dihitung ulang. |
+| Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
+| Penanda | Rumus yang belum lengkap atau salah ditandai merah. Rumus yang ambigu ditandai jingga sebagai peringatan. Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
 | Angka hasil | Paling banyak 3 angka di belakang koma, tanpa nol di ujung. Angka sangat besar atau kecil ditulis sebagai `1,5·10²⁰`. |
 | Nama variabel | Huruf diikuti huruf/angka adalah satu nama (`ab` bukan a·b). Subskrip termasuk nama (`F₁`). |
@@ -37,6 +39,8 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Perintah:** `insert.formula` menyisipkan blok Formula kosong sebagai paragraf tersendiri di posisi kursor, seperti equation tampilan, lalu langsung masuk mode edit. Formula tidak bisa disisipkan atau dipindah ke tengah kalimat. Di header, footer, kotak teks dan catatan kaki tombolnya nonaktif. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
 - **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
 - **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
+- **Baris dalam blok:** Enter membuat baris baru di dalam blok Formula. Di DOCX ini menjadi beberapa persamaan dalam satu paragraf persamaan (`m:oMathPara`), dan tiap baris dihitung sebagai satu rumus.
+- **Keluar dari blok:** klik di luar blok, panah ke bawah dari baris terakhir, atau Enter pada baris kosong terakhir. Baris kosong itu dibuang, sama seperti keluar dari daftar bernomor di Word. Cara ini perlu dikonfirmasi.
 - **Katalog:** masuk `catalog.rs` dan dokumen parity.
 - **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
 - **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
@@ -52,16 +56,18 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 ### Tahap 4. Hitung ulang otomatis ⏳
 
 - **Urutan dokumen:** isi utama, termasuk tabel, dibaca dari atas ke bawah. Header, footer, kotak teks dan catatan kaki tidak memuat Formula. Formula yang masuk ke sana, misalnya lewat tempel, diperlakukan sebagai equation biasa.
-- **Kapan:** setelah setiap perintah yang mengubah dokumen, hanya bila dokumen berisi Formula. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
+- **Kapan:** saat Enter ditekan di dalam blok Formula, saat kursor keluar dari blok, saat dokumen dibuka, dan saat wilayah diganti. Menghapus, menempel atau memindah blok Formula di luar mode edit juga memicu. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
 - **Undo:** pembaruan hasil masuk ke langkah undo yang sama dengan perubahan yang memicunya.
 - **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti.
 - **Batas:** jumlah Formula yang dihitung per dokumen dibatasi supaya dokumen yang sengaja dibuat aneh tidak membuat WordKu macet.
-- **Uji:** mengubah `x := 5` menjadi `6` memperbarui semua hasil di bawahnya; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
+- **Uji:** mengubah `x := 5` menjadi `6` lalu Enter memperbarui semua hasil di bawahnya; selama masih mengetik tidak ada hasil yang berubah; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
 - **Selesai bila:** mengetik di Formula langsung memperbarui hasil di seluruh dokumen.
 
 ### Tahap 5. Tampilan kesalahan ⏳
 
-- Formula yang salah ditandai, misalnya garis bawah merah putus-putus. Penanda ini tidak ikut tercetak dan tidak masuk PDF.
+- **Merah (kesalahan):** rumus belum lengkap atau susunannya salah, variabel belum didefinisikan, pembagian dengan nol, hasil bukan angka. Contoh tampilan: garis bawah merah putus-putus di baris itu.
+- **Jingga (peringatan, ambigu):** rumus bisa dibaca dengan lebih dari satu arti. Contohnya `ab` ketika `ab`, `a` dan `b` semuanya terdefinisi (nama `ab`, atau `a·b`?), atau variabel yang didefinisikan ulang dengan nilai berbeda. Kalau `ab` tidak terdefinisi tapi `a` dan `b` ada, kesalahannya disertai saran "maksudnya a·b?".
+- Penanda muncul setelah rumus dipicu (Enter atau keluar blok), tidak saat mengetik. Penanda ini tidak ikut tercetak dan tidak masuk PDF.
 - Arahkan kursor atau klik untuk melihat keterangannya, misalnya "x is not defined above this formula". Keterangan diterjemahkan lewat i18n, termasuk ke bahasa Indonesia.
 - Perintah `formula.info` memberi nilai dan kesalahan Formula di posisi kursor, untuk MCP dan agen.
 - **Uji:** tampilan diperiksa dengan `ui_shot`; keterangan sesuai jenis kesalahan.
