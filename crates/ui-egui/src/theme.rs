@@ -1345,8 +1345,10 @@ mod tests {
         // Equation gallery templates are UnicodeMath input (`lim┬(n→∞)`, `≜`) that the math
         // renderer draws with document fonts, not interface text.
         // The ➢ bullet is a value for `para.bullets`; its menu tile draws the shape instead.
+        // The function picker's `⬚` is an empty slot in the UnicodeMath it inserts.
         let exempt = |c: char, file: &str| match file {
             "equation_tab.rs" => matches!(c, '≜' | '┬'),
+            "formula_picker.rs" => c == '⬚',
             _ if file == "ribbon.rs" || file.starts_with("ribbon/") => c == '➢',
             _ => false,
         };

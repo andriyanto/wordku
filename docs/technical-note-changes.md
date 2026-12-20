@@ -561,3 +561,22 @@ one being edited, struck through the middle of the equation, red for an error an
 warning, and shows the message in a tooltip (`paint_formula_marks`); on screen only. Undo and
 Redo work the marks out again without writing results. `formula.info` gives the formula at the
 caret and its issue. The messages are English for now.
+
+## 31. Formulas, part 6: functions, calculus and the function picker (20 December 2026)
+
+`math_calc` now calculates built-in functions (a `FUNCTIONS` table with each one's category and
+arity: exponentials and logarithms, roots, trigonometric, inverse and hyperbolic functions,
+rounding, `min`/`max`, combinations, permutations and `n!`), the constants `π` and `e`, angles in
+degrees by default (`CalcOptions::degrees`; `rad` and `°` mark a term), functions the document
+defines (`f(x) := …`, several parameters separated by `;`, or `,` with a decimal point), definite
+integrals (adaptive Simpson), sums and products over an integer range, and the derivative at a
+variable's value (a five-point difference). Names the editor splits (`a` + `sin`) are joined back,
+and a differential typed together with the integrand (`xdx`) is found. Work per formula is bounded
+(`MAX_WORK`, `MAX_TERMS`, `MAX_NESTING`), so nested calculus or a function calling itself ends in
+an error rather than a hang. A function's definition has no value of its own.
+
+While the caret is in a formula block, a function picker stands to the right of the line being
+edited (`ui-egui/src/formula_picker.rs`): categories on the left, their entries on the right
+(`formula::PICKER`, linear templates with empty slots, inserted with `equation.insertStructure`),
+an example on hover, and the document's own functions (`Session::formula_functions`). ✕ hides it
+until the caret leaves the block.
