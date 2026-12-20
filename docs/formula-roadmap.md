@@ -38,7 +38,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - Kesalahan dilaporkan sebagai nilai, tidak pernah panic. Hasil lama tetap dibiarkan bila terjadi kesalahan.
 - Uji: 13 uji unit, termasuk 5.000 rumus acak.
 
-### Tahap 2. Objek Formula dan tombolnya ✅ (PR berikutnya)
+### Tahap 2. Objek Formula dan tombolnya ✅ (PR #82)
 
 - **Model dokumen:** equation yang ditandai sebagai Formula (`Math::formula`), tampil (display) dan sendirian di paragrafnya. Paragraf-paragraf Formula yang berurutan dalam satu wadah (isi utama atau sel tabel) adalah satu blok; tiap baris blok adalah satu paragraf.
 - **Perintah:** `insert.formula` menyisipkan blok Formula kosong sebagai paragraf tersendiri di posisi kursor, seperti equation tampilan, lalu langsung masuk mode edit. Formula tidak bisa disisipkan atau dipindah ke tengah kalimat. Di header, footer, kotak teks dan catatan kaki tombolnya nonaktif. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
