@@ -271,11 +271,99 @@ pub struct FormulaIssue {
     pub message: String,
 }
 
-/// A formula line as the last calculation saw it: its linear text then, and its issue.
+/// A formula line as the last calculation saw it: its linear text then, its issue, and the
+/// function it defines (its name and parameters), if it defines one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormulaLine {
     pub linear: String,
     pub issue: Option<FormulaIssue>,
+    pub function: Option<(String, Vec<String>)>,
+}
+
+/// One entry of the function picker (shown beside the formula being edited): its category, what
+/// it shows, the linear-format text it inserts (`⬚` an empty slot, `;` between arguments) and an
+/// example.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PickerItem {
+    pub category: &'static str,
+    pub label: &'static str,
+    pub template: &'static str,
+    pub example: &'static str,
+}
+
+const fn item(category: &'static str, label: &'static str, template: &'static str, example: &'static str) -> PickerItem {
+    PickerItem { category, label, template, example }
+}
+
+/// The picker's categories, in order. "Your Functions" lists the functions the document defines.
+pub const PICKER_CATEGORIES: &[&str] = &[
+    "Roots & Powers",
+    "Exponents & Logarithms",
+    "Trigonometry",
+    "Hyperbolic",
+    "Rounding & Values",
+    "Minimum & Maximum",
+    "Combinatorics",
+    "Constants & Angles",
+    "Calculus & Series",
+    "Your Functions",
+];
+
+/// What the function picker offers, by category (`math_calc` calculates all of it).
+pub const PICKER: &[PickerItem] = &[
+    item("Roots & Powers", "√x", "√⬚", "√16 = 4"),
+    item("Roots & Powers", "ⁿ√x", "√(⬚&⬚)", "∛27 = 3"),
+    item("Roots & Powers", "xⁿ", "⬚^⬚", "2³ = 8"),
+    item("Roots & Powers", "a/b", "⬚/⬚", "3/4 = 0.75"),
+    item("Exponents & Logarithms", "exp", "exp(⬚)", "exp(0) = 1"),
+    item("Exponents & Logarithms", "ln", "ln(⬚)", "ln(e) = 1"),
+    item("Exponents & Logarithms", "log", "log(⬚)", "log(1000) = 3"),
+    item("Exponents & Logarithms", "log base b", "log(⬚;⬚)", "log(8; 2) = 3"),
+    item("Trigonometry", "sin", "sin(⬚)", "sin(30) = 0.5"),
+    item("Trigonometry", "cos", "cos(⬚)", "cos(60) = 0.5"),
+    item("Trigonometry", "tan", "tan(⬚)", "tan(45) = 1"),
+    item("Trigonometry", "cot", "cot(⬚)", "cot(45) = 1"),
+    item("Trigonometry", "sec", "sec(⬚)", "sec(60) = 2"),
+    item("Trigonometry", "csc", "csc(⬚)", "csc(30) = 2"),
+    item("Trigonometry", "arcsin", "arcsin(⬚)", "arcsin(0.5) = 30"),
+    item("Trigonometry", "arccos", "arccos(⬚)", "arccos(0.5) = 60"),
+    item("Trigonometry", "arctan", "arctan(⬚)", "arctan(1) = 45"),
+    item("Trigonometry", "arccot", "arccot(⬚)", "arccot(1) = 45"),
+    item("Trigonometry", "arctan(y; x)", "arctan(⬚;⬚)", "arctan(1; −1) = 135"),
+    item("Hyperbolic", "sinh", "sinh(⬚)", "sinh(0) = 0"),
+    item("Hyperbolic", "cosh", "cosh(⬚)", "cosh(0) = 1"),
+    item("Hyperbolic", "tanh", "tanh(⬚)", "tanh(0) = 0"),
+    item("Hyperbolic", "coth", "coth(⬚)", "coth(1) = 1.313"),
+    item("Hyperbolic", "arsinh", "arsinh(⬚)", "arsinh(0) = 0"),
+    item("Hyperbolic", "arcosh", "arcosh(⬚)", "arcosh(1) = 0"),
+    item("Hyperbolic", "artanh", "artanh(⬚)", "artanh(0) = 0"),
+    item("Rounding & Values", "|x|", "|⬚|", "|2 − 5| = 3"),
+    item("Rounding & Values", "round", "round(⬚;⬚)", "round(2.718; 2) = 2.72"),
+    item("Rounding & Values", "floor", "floor(⬚)", "floor(2.7) = 2"),
+    item("Rounding & Values", "ceil", "ceil(⬚)", "ceil(2.1) = 3"),
+    item("Rounding & Values", "trunc", "trunc(⬚)", "trunc(−2.7) = −2"),
+    item("Rounding & Values", "sign", "sign(⬚)", "sign(−5) = −1"),
+    item("Rounding & Values", "mod", "mod(⬚;⬚)", "mod(7; 3) = 1"),
+    item("Minimum & Maximum", "min", "min(⬚;⬚)", "min(4; 2; 8) = 2"),
+    item("Minimum & Maximum", "max", "max(⬚;⬚)", "max(4; 2; 8) = 8"),
+    item("Combinatorics", "n!", "⬚!", "5! = 120"),
+    item("Combinatorics", "C(n; k)", "C(⬚;⬚)", "C(5; 2) = 10"),
+    item("Combinatorics", "P(n; k)", "P(⬚;⬚)", "P(5; 2) = 20"),
+    item("Constants & Angles", "π", "π", "π = 3.142"),
+    item("Constants & Angles", "e", "e", "e = 2.718"),
+    item("Constants & Angles", "° (degrees)", "°", "sin(30°) = 0.5"),
+    item("Constants & Angles", "rad (radians)", " rad", "sin(π/6 rad) = 0.5"),
+    item("Calculus & Series", "∫ integral", "∫_⬚^⬚▒〖⬚ dx〗", "∫₀² x² dx = 2.667"),
+    item("Calculus & Series", "∑ sum", "∑_(i=⬚)^⬚▒⬚", "∑ i² for i = 1…10 = 385"),
+    item("Calculus & Series", "∏ product", "∏_(k=⬚)^⬚▒⬚", "∏ k for k = 1…5 = 120"),
+    item("Calculus & Series", "d/dx derivative", "d/dx ⬚", "x := 2, d/dx (x³) = 12"),
+    item("Your Functions", "f(x) := …", "f(x)≔⬚", "f(x) := x² + 1, then f(3) = 10"),
+];
+
+/// A picker template as the region writes it: `;` between arguments with a decimal comma, `,`
+/// with a decimal point.
+pub fn picker_template(s: &Session, template: &str) -> String {
+    if decimal(s) == '.' { template.replace(';', ",") } else { template.to_string() }
 }
 
 fn issue_of(o: &wordcraft_doc::math_calc::Outcome) -> Option<FormulaIssue> {
@@ -315,7 +403,7 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
         return false;
     }
     let formulas: Vec<Arg> = lines.iter().map(|at| nodes_at(s, at).unwrap_or_default()).collect();
-    let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: 3 };
+    let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: 3, degrees: true };
     let outcomes = wordcraft_doc::math_calc::calculate(&formulas, &options);
     let mut changed = false;
     let mut issues = Vec::with_capacity(lines.len());
@@ -327,7 +415,8 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
         {
             changed = true;
         }
-        issues.push(FormulaLine { linear: linear_at(s, at), issue });
+        let function = outcome.function.clone().map(|f| (f, outcome.params.clone()));
+        issues.push(FormulaLine { linear: linear_at(s, at), issue, function });
     }
     s.formula_issues = issues;
     if changed && let Some(m) = s.math.clone() {
@@ -360,6 +449,18 @@ pub(crate) fn formula_texts(doc: &wordcraft_doc::Document) -> Vec<String> {
 }
 
 impl Session {
+    /// The functions the document's formulas define (as the last calculation found them), by
+    /// name, with their parameters: the function picker's "Your Functions".
+    pub fn formula_functions(&self) -> Vec<(String, Vec<String>)> {
+        let mut out: Vec<(String, Vec<String>)> = Vec::new();
+        for (name, params) in self.formula_issues.iter().filter_map(|l| l.function.clone()) {
+            out.retain(|(n, _)| *n != name);
+            out.push((name, params));
+        }
+        out.sort();
+        out
+    }
+
     /// The formula lines to mark, with what is wrong with them: each line whose last calculation
     /// found an error or a warning and which is still as it was then. Not the line being edited:
     /// it is marked once it is finished.

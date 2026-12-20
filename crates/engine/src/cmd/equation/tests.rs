@@ -1022,3 +1022,60 @@ fn undo_shows_the_marks_of_the_formulas_it_puts_back() {
     s.run("edit.undo", &json!({})).unwrap();
     assert!(marks(&s).is_empty(), "{:?}", marks(&s));
 }
+
+#[test]
+fn functions_typed_in_a_formula_calculate() {
+    let mut s = session();
+    block(&mut s, &["sin(30)=", "f(x):=x^2+1", "f(3)=", "log(100)=", "5!="]);
+    let texts = formula::formula_texts(&s.doc);
+    assert!(texts[0].ends_with("=0.5"), "{texts:?}");
+    assert!(texts[2].ends_with("=10"), "{texts:?}");
+    assert!(texts[3].ends_with("=2"), "{texts:?}");
+    assert!(texts[4].ends_with("=120"), "{texts:?}");
+    assert!(marks(&s).is_empty(), "{:?}", marks(&s));
+}
+
+/// Every template of the function picker, filled in, calculates.
+#[test]
+fn every_picker_template_calculates() {
+    for comma in [false, true] {
+        let mut s = session();
+        if comma {
+            s.prefs.region = Some("id-ID".into());
+        }
+        let mut lines = vec!["x:=2".to_string()];
+        for item in formula::PICKER.iter().filter(|i| i.category != "Your Functions") {
+            let t = formula::picker_template(&s, item.template);
+            // Typed into a slot a number stays whole; written out here, a comma needs brackets.
+            let half = if comma { "(0,5)" } else { "0.5" };
+            let filled = match t.matches('⬚').count() {
+                1 => t.replace('⬚', half),
+                2 => t.replacen('⬚', "4", 1).replacen('⬚', "2", 1),
+                _ => t.replacen('⬚', "1", 1).replacen('⬚', "3", 1).replace('⬚', "x"),
+            };
+            let line = match item.template {
+                // In its domain: x ≥ 1.
+                "arcosh(⬚)" => "arcosh(2)=".to_string(),
+                // A whole number.
+                "⬚!" => "5!=".to_string(),
+                "°" => "sin(30°)=".to_string(),
+                " rad" => "sin(π/6 rad)=".to_string(),
+                _ => format!("{filled}="),
+            };
+            lines.push(line);
+        }
+        let formulas: Vec<Arg> = lines.iter().map(|l| parse_linear(l)).collect();
+        let options = wordcraft_doc::math_calc::CalcOptions { decimal: formula::decimal(&s), ..Default::default() };
+        for (line, o) in lines.iter().zip(wordcraft_doc::math_calc::calculate(&formulas, &options)) {
+            assert!(o.value.is_ok(), "{line}: {:?}", o.value);
+        }
+    }
+}
+
+#[test]
+fn the_documents_functions_are_listed_for_the_picker() {
+    let mut s = session();
+    block(&mut s, &["f(x):=x+1", "M(q;L):=q·L^2/8", "f(x):=2x"]);
+    let got = s.formula_functions();
+    assert_eq!(got, [("M".to_string(), vec!["q".to_string(), "L".to_string()]), ("f".to_string(), vec!["x".to_string()])]);
+}
