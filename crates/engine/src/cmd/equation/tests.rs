@@ -1298,3 +1298,32 @@ fn functions_from_the_picker_calculate_as_typed() {
         }
     }
 }
+
+/// A function of two arguments from the picker shows the region's argument separator, also after
+/// the line is built up again from its linear text.
+#[test]
+fn picker_arguments_show_the_regions_separator() {
+    for (region, sep) in [("id-ID", ';'), ("en-US", ',')] {
+        let mut s = session();
+        s.prefs.region = Some(region.into());
+        s.run("insert.formula", &json!({})).unwrap();
+        s.run("equation.insertStructure", &json!({"linear": "max(⬚│⬚)"})).unwrap();
+        s.run("equation.type", &json!({"text": "4"})).unwrap();
+        s.run("equation.move", &json!({"dir": "next"})).unwrap();
+        s.run("equation.type", &json!({"text": "8"})).unwrap();
+        s.run("equation.move", &json!({"dir": "end"})).unwrap();
+        s.run("equation.type", &json!({"text": "= "})).unwrap();
+        let at = s.math.as_ref().unwrap().at.clone();
+        let Some(InlineObject::Equation { math, .. }) = s.doc.para_at(&at).unwrap().object_at(at.off) else { panic!() };
+        let seps: Vec<Option<char>> = math
+            .nodes
+            .iter()
+            .flat_map(|n| match n {
+                MNode::Func { e, .. } => e.iter().filter_map(|m| if let MNode::Delim { sep, .. } = m { Some(*sep) } else { None }).collect(),
+                MNode::Delim { sep, .. } => vec![*sep],
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(seps, [Some(sep)], "{region}: {:?}", math.nodes);
+    }
+}
