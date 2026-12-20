@@ -235,19 +235,11 @@ pub fn specs() -> Vec<CommandSpec> {
             sel_result(s)
         })
         .params(r#"{"csv"?: string, "values"?: [[cell, …], …] (rows of equal length, at most 1000 rows × 63 columns; wins over csv), "header"?: bool (first row repeats on each page), "style"?: table style name (default GridTable1Light)}"#),
-        CommandSpec::new("layout.linkToPrevious", "Link to Previous", "Header & Footer › Navigation", |s, v| {
-            let header = p::bool(v, "footer").map(|f| !f).unwrap_or(true);
-            let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
-            let sect = s.doc.section_mut(block);
-            if header {
-                sect.headers = Default::default();
-            } else {
-                sect.footers = Default::default();
-            }
-            Ok(json!({"linked": true}))
-        })
-        .key(crate::cmd::non_mac("Alt+Shift+R"))
-        .params(r#"{"footer"?: bool}"#),
+        CommandSpec::new("layout.linkToPrevious", "Link to Previous", "Header & Footer › Navigation", crate::cmd::insert::link_to_previous)
+            // A section after the first, so there is one to link to.
+            .when(|s| crate::cmd::insert::hf_linked(s, crate::cmd::insert::editing_footer(s)).is_none().then_some("the first section has no section before it to link to"))
+            .key(crate::cmd::non_mac("Alt+Shift+R"))
+            .params(r#"{"footer"?: bool (default: the one being edited, else the header), "value"?: bool (true: show the previous section's; false: its own, starting as a copy; without it toggles)}"#),
         CommandSpec::new("hf.next", "Next Section", "Header & Footer › Navigation", |s, _| hf_nav(s, 1)).pure(),
         CommandSpec::new("hf.previous", "Previous Section", "Header & Footer › Navigation", |s, _| hf_nav(s, -1)).pure(),
         CommandSpec::new("hf.position", "Header/Footer Position", "Header & Footer › Position", |s, v| {

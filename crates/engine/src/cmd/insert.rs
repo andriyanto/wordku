@@ -9,6 +9,8 @@ use super::{delete_selection, sel_result, split_para, type_text};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 mod header_footer;
+pub(crate) use header_footer::link_to_previous;
+pub use header_footer::{editing_footer, hf_linked};
 mod items;
 mod links;
 mod objects;
