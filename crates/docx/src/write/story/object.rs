@@ -52,12 +52,34 @@ impl Writer<'_> {
                     Some(TextColor::Rgb(c)) => Some(c),
                     _ => None,
                 };
+                // A formula (Insert › Formula) is marked by a hidden bookmark around it, which
+                // Word keeps; it aligns with its paragraph, written as its `m:jc`.
+                let formula = math.formula && *display;
+                let aligned;
+                let math = if formula {
+                    let mut m = math.clone();
+                    m.jc = crate::write::math::formula_jc(self.para_align);
+                    aligned = m;
+                    &aligned
+                } else {
+                    math
+                };
+                let mark = formula.then(|| {
+                    self.formulas = self.formulas.saturating_add(1);
+                    let name = format!("{}{}", crate::write::math::FORMULA_BOOKMARK, self.formulas);
+                    let id = self.bookmark_id(&name);
+                    w.empty("w:bookmarkStart", &[("w:id", &id), ("w:name", &name)]);
+                    id
+                });
                 self.rev_open(w, props);
                 match crate::write::math::resolve_numbers(math, *display, &mut self.eq_number) {
                     Some(m) => crate::write::math::write_equation(w, linear, *display, &m, color),
                     None => crate::write::math::write_equation(w, linear, *display, math, color),
                 }
                 self.rev_close(w, props);
+                if let Some(id) = mark {
+                    w.empty("w:bookmarkEnd", &[("w:id", &id)]);
+                }
             }
             InlineObject::Field { instr, result, locked, dirty, form, .. } => {
                 self.field(w, FieldData { instr, result, locked: *locked, dirty: *dirty, form }, props)

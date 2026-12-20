@@ -54,6 +54,15 @@ impl Fragment {
         }
         found
     }
+    /// Whether the fragment holds a formula (Insert › Formula; in tables too), which only a copy
+    /// as a document keeps.
+    pub fn has_formula(&self) -> bool {
+        let mut found = false;
+        for b in &self.blocks {
+            each_para(b, 0, &mut |p| found |= p.objects.iter().any(|o| matches!(o, InlineObject::Equation { math, .. } if math.formula)));
+        }
+        found
+    }
     /// Whether the fragment holds an equation (in tables too), which a copy also puts on the
     /// system clipboard as MathML (#816).
     pub fn has_equation(&self) -> bool {

@@ -5,7 +5,7 @@ mod embed;
 mod glossary;
 mod settings_merge;
 pub(crate) use settings_merge::has_unowned as settings_has_unowned;
-mod math;
+pub(crate) mod math;
 mod props;
 mod sdt;
 mod story;
@@ -86,6 +86,11 @@ pub(crate) struct Writer<'d> {
     doc: &'d Document,
     /// Numbered display equations written so far (automatic numbers are written as text).
     pub(crate) eq_number: u32,
+    /// The alignment of the paragraph being written: a formula's `m:jc` (a formula aligns with
+    /// its paragraph, which Word doesn't do for an equation).
+    pub(crate) para_align: wordcraft_doc::props::Align,
+    /// Formulas written so far, for their bookmarks' names ([`math::FORMULA_BOOKMARK`]).
+    pub(crate) formulas: u32,
     /// Media key → file name under `word/media/`.
     media_files: BTreeMap<String, String>,
     bookmarks: HashMap<String, u32>,
@@ -184,7 +189,7 @@ impl Writer<'_> {
         if own != 0 && self.shape_ids.insert(own) { own.to_string() } else { self.next_docpr() }
     }
 
-    fn bookmark_id(&mut self, name: &str) -> String {
+    pub(crate) fn bookmark_id(&mut self, name: &str) -> String {
         let n = self.bookmarks.len() as u32;
         self.bookmarks.entry(name.to_string()).or_insert(n).to_string()
     }

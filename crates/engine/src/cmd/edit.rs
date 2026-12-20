@@ -222,8 +222,8 @@ pub(crate) fn copy_result(s: &mut Session) -> Value {
     if let Some((linear, display)) = s.clipboard.as_ref().and_then(|f| f.sole_equation()) {
         r["mathml"] = json!(wordcraft_formats::mathml::linear_to_mathml(linear, display));
     }
-    // A copy with pictures or shapes, whole, for another WordKu: HTML carries pictures but not
-    // shapes or text boxes. A Word XML document (Flat OPC), which Paste reads back through the
+    // A copy with pictures, shapes or formulas, whole, for another WordKu: HTML carries pictures
+    // but not shapes, text boxes or what makes an equation a formula. A Word XML document (Flat OPC), which Paste reads back through the
     // DOCX reader like a file (`paste::copied_document`).
     s.clipboard_wordku = s.clipboard.as_ref().and_then(copied_document).unwrap_or_default();
     if !s.clipboard_wordku.is_empty() {
@@ -232,10 +232,10 @@ pub(crate) fn copy_result(s: &mut Session) -> Value {
     r
 }
 
-/// A copy holding pictures or shapes as a Word XML document, if it is one and isn't larger than
-/// a paste takes.
+/// A copy holding pictures, shapes or formulas as a Word XML document, if it is one and isn't
+/// larger than a paste takes.
 fn copied_document(f: &Fragment) -> Option<String> {
-    if !f.has_drawing() {
+    if !f.has_drawing() && !f.has_formula() {
         return None;
     }
     let bytes = wordcraft_docx::write_flat(&f.to_document_with_boxes()).map_err(|e| log::warn!("copy as a document: {e}")).ok()?;

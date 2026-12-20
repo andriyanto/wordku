@@ -63,6 +63,22 @@ pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math, color
     }
 }
 
+/// The start of the names of the hidden bookmarks that mark formulas (Insert › Formula) in a DOCX
+/// file: `_WordKuFormula1`, `_WordKuFormula2`… around each formula's `m:oMathPara`. A bookmark
+/// leaves the equation where Word and other readers expect it, and Word keeps hidden bookmarks
+/// (names starting with `_`); a reader that drops it loses only the mark.
+pub const FORMULA_BOOKMARK: &str = "_WordKuFormula";
+
+/// A formula's `m:jc` from its paragraph's alignment: left unless centred or right-aligned.
+pub fn formula_jc(align: wordcraft_doc::props::Align) -> MathJc {
+    use wordcraft_doc::props::Align;
+    match align {
+        Align::Center => MathJc::Center,
+        Align::Right => MathJc::Right,
+        _ => MathJc::Left,
+    }
+}
+
 /// Count the equation's numbered rows; when some use an automatic number (`#` alone), a copy
 /// with the numbers written out as `(n)`.
 pub fn resolve_numbers(math: &Math, display: bool, counter: &mut u32) -> Option<Math> {

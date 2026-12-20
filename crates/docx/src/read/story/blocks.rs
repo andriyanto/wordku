@@ -70,7 +70,11 @@ impl Reader<'_> {
                     }
                 }
                 "w:bookmarkStart" | "w:bookmarkEnd" | "w:commentRangeStart" | "w:commentRangeEnd" | "w:permStart" | "w:permEnd" => {
-                    if let Some(o) = self.marker(e) {
+                    // A formula's bookmark between paragraphs marks nothing: it is dropped, not
+                    // kept as a bookmark of the document.
+                    if !self.formula_mark(e)
+                        && let Some(o) = self.marker(e)
+                    {
                         sc.pending.push(o);
                     }
                 }
@@ -155,6 +159,26 @@ impl Reader<'_> {
         }
     }
 
+    /// Reads a formula's bookmark (`_WordKuFormula…`, written around a formula's equation): its
+    /// start opens the formula, its end closes it. False for any other marker.
+    pub(super) fn formula_mark(&mut self, e: &El) -> bool {
+        let id = e.attr("w:id").map(str::trim).unwrap_or("");
+        match e.name.as_str() {
+            "w:bookmarkStart" if e.attr("w:name").is_some_and(|n| n.trim().starts_with(crate::write::math::FORMULA_BOOKMARK)) => {
+                if self.formula_ids.len() < 100_000 {
+                    self.formula_ids.insert(id.to_string());
+                }
+                self.in_formula = true;
+                true
+            }
+            "w:bookmarkEnd" if self.formula_ids.remove(id) => {
+                self.in_formula = false;
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn marker(&mut self, e: &El) -> Option<InlineObject> {
         let id = e.attr("w:id").map(str::trim).unwrap_or("").to_string();
         match e.name.as_str() {
@@ -215,6 +239,8 @@ impl Reader<'_> {
         if !self.take_content() {
             return Paragraph::new();
         }
+        // A formula's marks are in its own paragraph: one left open ends with its paragraph.
+        self.in_formula = false;
         let mut pb = PB::default();
         let mut para = Paragraph::new();
         let mut mark_moves: [Option<&El>; 2] = [None, None];

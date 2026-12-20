@@ -27,7 +27,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
 | Angka hasil | Paling banyak 3 angka di belakang koma, tanpa nol di ujung. Angka sangat besar atau kecil ditulis sebagai `1,5·10²⁰`. |
 | Nama variabel | Huruf diikuti huruf/angka adalah satu nama (`ab` bukan a·b). Subskrip termasuk nama (`F₁`). |
-| Di Microsoft Word | Tampil sebagai persamaan biasa dengan hasil terakhir. Hanya WordKu yang menghitung ulang. |
+| Di Microsoft Word | Tampil sebagai persamaan biasa dengan hasil terakhir. Hanya WordKu yang menghitung ulang. Penandanya bookmark tersembunyi `_WordKuFormula…`. |
 | Satuan | Belum di rilis pertama. Nilai disimpan sebagai struct supaya satuan bisa ditambahkan. |
 
 ## Rilis pertama
@@ -53,13 +53,16 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
 - **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
 
-### Tahap 3. Simpan dan buka ⏳
+### Tahap 3. Simpan dan buka ✅ (PR berikutnya)
 
-- **DOCX:** Formula disimpan sebagai persamaan Word biasa, dibungkus content control (`w:sdt`) bertanda `wordku-formula`. Word menyimpan content control apa adanya, jadi penanda tidak hilang meskipun file disunting di Word.
-- **Format lain:** ODT, RTF, HTML dan PDF menulis persamaan beserta hasilnya. Penandanya hanya ada di DOCX.
-- **Salin-tempel:** Formula tetap Formula saat ditempel di dokumen yang sama, ke dokumen lain, atau ke WordKu lain. Jalur ini sudah ada sejak PR #75.
-- **Uji:** simpan lalu buka kembali tetap Formula; file yang disimpan ulang Word tetap dikenali; tanpa penanda tetap equation biasa.
-- **Selesai bila:** Formula bertahan setelah simpan, buka, dan bolak-balik lewat Word.
+- **DOCX:** Formula disimpan sebagai persamaan Word biasa (`m:oMathPara`) yang diapit bookmark tersembunyi `_WordKuFormula1`, `_WordKuFormula2`, dan seterusnya. Perataannya ditulis sebagai `m:jc`, jadi Word menampilkannya sama.
+  - **Kenapa bukan content control:** rencana awalnya content control (`w:sdt`). Bookmark dipilih karena persamaannya tetap berada di tempat yang dibaca semua aplikasi. Word menyimpan bookmark tersembunyi (yang namanya diawali `_`), dan aplikasi yang membuang bookmark hanya kehilangan tandanya, bukan persamaannya.
+  - **Saat dibaca:** bookmark penanda dibuang dari dokumen dan tidak muncul di daftar bookmark. Penanda yang berdiri di luar paragraf atau di sekitar equation inline diabaikan.
+- **Format lain:** ODT, RTF, HTML dan PDF menulis persamaan beserta isinya; penandanya hanya ada di DOCX.
+- **Salin-tempel:** di WordKu yang sama, Formula tetap Formula. Ke WordKu lain, salinan yang berisi Formula ikut dibawa sebagai dokumen utuh, lewat jalur yang sama dengan gambar dan bentuk (PR #75).
+- **Formula yang ditempel ke header, footer, kotak teks atau catatan kaki** berlaku sebagai equation biasa di sana.
+- **Uji:** simpan lalu buka kembali tetap Formula dan bloknya utuh; file yang disimpan ulang Word (bookmark bernomor lain) tetap dikenali; bookmark lain tetap bookmark; tanpa penanda tetap equation biasa; salin ke WordKu lain tetap Formula.
+- **Belum diuji dengan Microsoft Word sungguhan,** karena di lingkungan ini tidak ada Word. LibreOffice di sini juga tidak punya modul Math, jadi tidak bisa membuka persamaan apa pun.
 
 ### Tahap 4. Hitung ulang otomatis ⏳
 
