@@ -289,6 +289,8 @@ pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
     });
     group(ui, "Symbols", None, app, |ui, app| {
         crate::equation_tab::insert_button(ui, app);
+        // A WordKu formula: an equation that calculates (`math_calc`), beside Equation.
+        big(ui, app, "formula", "Formula", "insert.formula", json!({}), false);
         menu_button(ui, app, crate::widgets::MenuButtonOptions::new("symbol", Some("Symbol"), "Symbol", true, "insert.symbol"), |ui, app| {
             // Recently used symbols first (their font on hover), then common ones.
             let mut items: Vec<(String, String)> = app.ui.recent_symbols.iter().map(|r| (r.ch.clone(), r.font.clone())).collect();

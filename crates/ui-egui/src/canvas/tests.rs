@@ -5295,3 +5295,28 @@ fn a_linked_text_box_shows_and_follows_its_link_from_inside() {
     let (start, _) = wordcraft_engine::cmd::insert::bookmark_range(&s.doc, "Spot").unwrap();
     assert!(s.sel.is_collapsed() && s.sel.focus == start, "the caret went to the bookmark: {:?}", s.sel);
 }
+
+/// The formula block being edited is shaded over all its lines, darker on a light page and
+/// lighter on a dark one; out of the block nothing is shaded.
+#[test]
+fn the_formula_block_being_edited_is_shaded() {
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    a.run("insert.formula", json!({})).unwrap();
+    a.run("equation.type", json!({"text": "L:=6"})).unwrap();
+    a.run("equation.enter", json!({})).unwrap();
+    a.run("equation.type", json!({"text": "q:=2,5"})).unwrap();
+    let layout = a.session.layout();
+    let pages: Vec<Rect> = (0..layout.pages.len()).map(|i| Rect::from_min_size(pos2(0.0, i as f32 * 900.0), vec2(612.0, 792.0))).collect();
+    let rects = super::formula_block_rects(&a, &layout, &pages, 1.0);
+    assert_eq!(rects.len(), 1, "one block on one page");
+    let one = |at: &Pos| layout.equation_box(at, 0).map(|b| b.top..b.bottom).unwrap();
+    let lines = a.session.formula_block();
+    assert_eq!(lines.len(), 2);
+    assert!(rects[0].min.y < one(&lines[0]).start && rects[0].max.y > one(&lines[1]).end, "covers both lines: {rects:?}");
+    let (light, dark) = (super::formula_block_tint(false), super::formula_block_tint(true));
+    assert!(light.r() == 0 && light.a() > 0, "a light page is darkened");
+    assert!(dark.r() > 0 && dark.a() > 0, "a dark page is lightened");
+    a.run("equation.exit", json!({})).unwrap();
+    let layout = a.session.layout();
+    assert!(super::formula_block_rects(&a, &layout, &pages, 1.0).is_empty(), "out of the block");
+}

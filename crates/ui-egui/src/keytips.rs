@@ -257,6 +257,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Date & Time", "insert.dateTime"),
             c("Object", "insert.object"),
             c("Equation", "insert.equation"),
+            c("Formula", "insert.formula"),
             m("Symbol", "insert.symbol"),
         ],
         "Draw" => vec![

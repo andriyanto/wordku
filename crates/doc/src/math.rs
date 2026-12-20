@@ -37,6 +37,10 @@ pub struct Math {
     /// Shown as its linear-format text (Equation › Convert › Linear) instead of built up.
     #[serde(default, skip_serializing_if = "is_default")]
     pub linear: bool,
+    /// A formula (Insert › Formula): a display equation, alone in its paragraph in the body,
+    /// that WordKu calculates (`math_calc`). Consecutive formula paragraphs form one block.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub formula: bool,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
