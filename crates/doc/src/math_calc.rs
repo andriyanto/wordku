@@ -979,7 +979,7 @@ pub fn hoist_result_sign(formula: &Arg) -> Option<Arg> {
     }
     match out.last_mut() {
         // Not `!=` after a factorial, which reads as "not equal".
-        Some(MNode::Run(r)) if r.text.trim_end().ends_with('!') => r.text = format!("{} =", r.text.trim_end()),
+        Some(MNode::Run(r)) if r.text.trim_end().ends_with('!') => out.push(MNode::Run(MRun::new("="))),
         Some(MNode::Run(r)) if !is_unit_run(r) && !r.nor && !r.text.trim().is_empty() => r.text.push('='),
         _ => out.push(MNode::Run(MRun::new("="))),
     }

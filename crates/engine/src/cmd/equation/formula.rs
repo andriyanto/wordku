@@ -93,6 +93,7 @@ fn new_formula(s: &mut Session, at: &Pos, props: &wordcraft_doc::props::CharProp
 pub(super) fn enter(s: &mut Session) -> CmdResult {
     let m = current(s)?;
     let latex = s.math_latex;
+    let arg_sep = argument_separator(s);
     let next_is_formula = sibling(&m.at.path, 1).is_some_and(|p| formula_in(s, &p).is_some());
     let empty = matches!(s.doc.para_at(&m.at).and_then(|p| p.object_at(m.at.off)), Some(InlineObject::Equation { math, linear, .. }) if math.nodes.is_empty() && linear.is_empty());
     if empty && !next_is_formula {
@@ -121,6 +122,7 @@ pub(super) fn enter(s: &mut Session) -> CmdResult {
         }
         if let Some(p) = me::build_up(&mut math.nodes, &pos, latex) {
             pos = p;
+            math.nodes = argument_separators(std::mem::take(&mut math.nodes), arg_sep);
         }
     })?;
     apply_effect(s, effect, effect.content_changed);
@@ -372,6 +374,24 @@ pub const PICKER: &[PickerItem] = &[
 
 /// A picker template as the region writes it: `;` between arguments with a decimal comma, `,`
 /// with a decimal point.
+/// The character between a function's arguments: `;` where the decimal separator is a comma.
+pub(crate) fn argument_separator(s: &Session) -> char {
+    if decimal(s) == ',' { ';' } else { ',' }
+}
+
+/// `nodes` with each bracket of several arguments separated by `sep` instead of `|`.
+pub(crate) fn argument_separators(nodes: Vec<MNode>, sep: char) -> Vec<MNode> {
+    nodes
+        .into_iter()
+        .map(|n| match wordcraft_doc::math_linear::map_args(n, &|a| argument_separators(a, sep)) {
+            MNode::Delim { beg, end, sep: Some('|'), grow, shp_match, elems } if elems.len() > 1 => {
+                MNode::Delim { beg, end, sep: Some(sep), grow, shp_match, elems }
+            }
+            other => other,
+        })
+        .collect()
+}
+
 pub fn picker_template(s: &Session, template: &str) -> String {
     if decimal(s) == '.' { template.replace(';', ",") } else { template.to_string() }
 }

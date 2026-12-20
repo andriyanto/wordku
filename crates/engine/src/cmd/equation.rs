@@ -321,6 +321,7 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let latex = s.math_latex;
     let style = TypeStyle { nor: s.math_normal_text };
     let is_formula = formula::is_formula(s, &m.at);
+    let arg_sep = formula::argument_separator(s);
     let mut pos = m.pos.clone();
     let mut transformed = false;
     let (_, effect) = with_eq(s, &m.at, |math, _| {
@@ -358,6 +359,10 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
                 if !waits && let Some(p) = me::build_up(&mut math.nodes, &pos, latex) {
                     pos = if built_before { p } else { me::into_empty_operand(&math.nodes, &p) };
                     changed = true;
+                    // Built up again from its linear text, a formula keeps its argument separators.
+                    if is_formula {
+                        math.nodes = formula::argument_separators(std::mem::take(&mut math.nodes), arg_sep);
+                    }
                 }
                 if changed {
                     transformed = true;
@@ -400,6 +405,8 @@ fn insert_structure(s: &mut Session, v: &Value) -> CmdResult {
         // Outside an equation: a new equation holding the structure.
         return insert_nodes_as_equation(s, nodes, &json!({}));
     };
+    // In a formula, arguments show the separator typed in this region (`log(8; 2)`), not `|`.
+    let nodes = if formula::is_formula(s, &m.at) { formula::argument_separators(nodes, formula::argument_separator(s)) } else { nodes };
     let mut pos = m.pos.clone();
     let (_, effect) = with_eq(s, &m.at, |math, _| {
         if math.linear {

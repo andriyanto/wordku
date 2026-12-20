@@ -676,3 +676,8 @@ are now `log(⬚│⬚)` and so on, one slot per argument. `⬚!` became `〖⬚
 `d/dx (⬚)` for the same reason, and a fraction followed by a bracket or a letter is written with a
 space after it in linear form (`d/dx (x^3)`), so it reads back with the same denominator.
 
+The `│` between such arguments is drawn as the separator the region types (`log(8; 2)` with a
+decimal comma, `log(8, 2)` with a decimal point), not `|`: a formula's brackets get that separator
+when a structure is inserted and again whenever the line is built up from its linear text, which
+writes every separator as `│` (`formula::argument_separators`).
+
