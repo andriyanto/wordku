@@ -167,7 +167,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("para.bullets", "Bullets", "Home › Paragraph", |s, v| list(s, v, ListKind::Bullet)).params(r#"{"kind"?: "bullet" | single char, "off"?: bool}"#).key("Mod+Shift+L"),
         CommandSpec::new("para.numbering", "Numbering", "Home › Paragraph", |s, v| list(s, v, ListKind::Numbered))
             .params(r#"{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerRoman|outline", "off"?: bool}"#),
-        CommandSpec::new("para.multilevel", "Multilevel List", "Home › Paragraph", |s, v| list(s, v, ListKind::Legal)).params(r#"{"kind"?: "legal|outline"}"#),
+        CommandSpec::new("para.multilevel", "Multilevel List", "Home › Paragraph", multilevel).params(
+            r#"{"kind"?: "legal|outline"} (on headings: the list is linked to Heading 1–9, so each heading is numbered at its own level and headings added later are numbered too)"#,
+        ),
         CommandSpec::new("para.listLevel", "Change List Level", "Home › Paragraph › Bullets", |s, v| {
             let lvl = p::u64(v, "level").unwrap_or(0).min(8) as u8;
             fmt(s, &|p| {
@@ -314,4 +316,25 @@ fn shades_text(s: &Session) -> bool {
     }
     let last = s.doc.next_para(a.story, &a.path).is_none_or(|q| q.parent() != a.path.parent());
     !(last && a.off == 0 && b.off >= p.len())
+}
+
+/// Multilevel List (1. 1.1. 1.1.1., or I. A. 1. a.). On headings only — every paragraph of the
+/// selection in a Heading 1–9 style — the list is linked to the heading styles, as the gallery's
+/// heading presets are: each heading is numbered at its own level (Heading 2 is 1.1, not 2.), and
+/// a heading added later is numbered too. Anything else is numbered as a list of its own.
+fn multilevel(s: &mut Session, v: &Value) -> CmdResult {
+    let (a, b) = s.sel.ordered();
+    let paths = s.doc.paths_between(&a, &b);
+    let headings = !paths.is_empty()
+        && paths.iter().all(|path| {
+            s.doc
+                .para(a.story, path)
+                .and_then(|p| p.props.style.as_deref())
+                .is_some_and(|st| st.strip_prefix("Heading").and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (1..=9).contains(&n)))
+        });
+    if headings && a.story == wordcraft_doc::StoryRef::Body {
+        let preset = if p::str(v, "kind") == Some("outline") { "outlineHeadings" } else { "headings" };
+        return crate::cmd::lists::preset(s, &json!({ "preset": preset }));
+    }
+    list(s, v, ListKind::Legal)
 }
