@@ -515,7 +515,9 @@ boxes and notes), and edits it with the equation editor. A formula is a display 
 formula starts the block's next line (a formula paragraph below it); Enter on an empty last
 line leaves the block and that line becomes an empty paragraph, as Enter does on an empty list
 item; Up and Down move between the lines, and Down from the last line leaves the block (to the
-next paragraph, or a new one). Typing `:=` in a formula gives `≔`. While the caret is in a block
+next paragraph, or a new one). Typing `:=` in a formula gives `≔`. A formula aligns with its paragraph, at the left unless the
+paragraph or its style says otherwise (`layout/src/para/paragraph.rs`); Equation › Justification
+on a formula sets the paragraph's alignment. An equation keeps its own `m:jc`. While the caret is in a block
 the whole block is shaded, a little darker on a light page and a little lighter on a dark one
 (View › Switch Modes); out of it the block has the page's colour. Formulas aren't calculated yet,
 and are saved as ordinary equations until part 3. Plan: [`formula-roadmap.md`](formula-roadmap.md).

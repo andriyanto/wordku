@@ -18,7 +18,8 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Pemicu hitung | **Enter** setelah selesai menulis rumus, atau **klik di luar blok**. Enter tidak keluar dari blok, melainkan membuat baris baru di dalam blok yang sama. Selama masih mengetik, tidak ada yang dihitung ulang. |
 | Keluar dari blok | Enter pada baris kosong terakhir (Enter dua kali; baris kosong dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok. |
 | Space | Sama seperti di Equation: merapikan rumus yang diketik (`a/b` lalu Space menjadi pecahan, `\alpha` menjadi α). Spasi tidak ikut dihitung, dan Space bukan pemicu hitung. Spasi di antara dua nama (`a b`) bukan perkalian; baris itu ditandai merah dengan saran `a·b`. |
-| Latar blok | Saat kursor di dalam blok: sedikit lebih gelap pada halaman terang, sedikit lebih terang pada halaman gelap. Di luar blok: warna halaman. |
+| Perataan | Rata kiri secara bawaan. Formula mengikuti perataan paragrafnya, jadi bisa diatur dengan tombol perataan di Home, lewat style paragraf, atau lewat Equation › Justification. |
+| Latar blok | Selebar rumus terpanjang di blok. Saat kursor di dalam blok: sedikit lebih gelap pada halaman terang, sedikit lebih terang pada halaman gelap. Di luar blok: warna halaman. |
 | Tab | Sama seperti di Equation: pindah ke kotak berikutnya di dalam struktur (pembilang ke penyebut, bilangan ke pangkat), Shift+Tab mundur. Tidak menyisipkan tab dan bukan pemicu hitung. |
 | Panel Formula | Panel samping dengan dua tab: **Blocks** (daftar semua blok Formula di berkas) dan **Variables** (daftar variabel yang terpakai beserta keterangannya). Muncul otomatis saat kursor masuk blok Formula dan tertutup saat keluar; bisa juga dibuka tetap lewat menu View. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
@@ -45,6 +46,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
 - **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
 - **Baris dalam blok:** Enter membuat baris baru di dalam blok Formula, berupa paragraf Formula berikutnya. Tiap baris dihitung sebagai satu rumus.
+- **Perataan:** Formula rata kiri secara bawaan dan mengikuti perataan paragrafnya (tombol Home, style paragraf). Equation › Justification pada Formula mengatur perataan paragrafnya. Equation biasa tetap memakai perataannya sendiri (`m:jc`). Saat disimpan (tahap 3), perataan ini juga ditulis sebagai `m:jc` supaya Word menampilkannya sama.
 - **Latar blok:** selama kursor di dalam blok, seluruh blok diberi latar sedikit lebih gelap pada halaman terang dan sedikit lebih terang pada halaman gelap (View › Switch Modes). Di luar blok, latarnya kembali ke warna halaman. Latar ini tidak ikut tercetak.
 - **Keluar dari blok:** Enter pada baris kosong terakhir (Enter dua kali, seperti keluar dari daftar bernomor di Word; baris kosong itu dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok.
 - **Katalog:** tidak masuk `catalog.rs`, karena katalog itu daftar fitur Word untuk mengukur kesetaraan, dan Formula bukan fitur Word.

@@ -719,6 +719,9 @@ fn justify(s: &mut Session, v: &Value) -> CmdResult {
         "center" => MathJc::Center,
         _ => MathJc::CenterGroup,
     };
+    if let Some(r) = formula::justify(s, &at, jc) {
+        return r;
+    }
     let (_, effect) = with_eq(s, &at, |math, display| {
         math.jc = jc;
         *display = true;

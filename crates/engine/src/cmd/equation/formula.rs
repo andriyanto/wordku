@@ -55,6 +55,13 @@ pub(super) fn insert(s: &mut Session, _: &Value) -> CmdResult {
     if s.doc.para_at(&at).is_some_and(|p| !p.text.is_empty()) {
         split_para(s, &at)?;
     }
+    // A formula aligns with its paragraph (left unless the style says otherwise), not with the
+    // alignment of the text it was split from.
+    let para = s.doc.para_mut(at.story, &at.path)?;
+    if para.props.align.is_some() {
+        para.props.align = None;
+        para.touch();
+    }
     new_formula(s, &at, &props)
 }
 
@@ -212,4 +219,28 @@ impl Session {
         }
         lines
     }
+}
+
+/// Equation › Justification on a formula: a formula aligns with its paragraph, so this sets the
+/// paragraph's alignment. `None`: not a formula.
+pub(super) fn justify(s: &mut Session, at: &Pos, jc: wordcraft_doc::math::MathJc) -> Option<CmdResult> {
+    use wordcraft_doc::math::MathJc;
+    use wordcraft_doc::props::Align;
+    if !is_formula(s, at) {
+        return None;
+    }
+    let align = match jc {
+        MathJc::Right => Align::Right,
+        MathJc::Center | MathJc::CenterGroup => Align::Center,
+        MathJc::Left => Align::Left,
+    };
+    let para = match s.doc.para_mut(at.story, &at.path) {
+        Ok(p) => p,
+        Err(e) => return Some(Err(e.into())),
+    };
+    if para.props.align != Some(align) {
+        para.props.align = Some(align);
+        para.touch();
+    }
+    Some(result(s))
 }

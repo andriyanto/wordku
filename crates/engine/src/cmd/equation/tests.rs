@@ -773,3 +773,36 @@ fn the_block_being_edited_is_its_formula_lines() {
     s.run("insert.equation", &json!({})).unwrap();
     assert!(s.formula_block().is_empty());
 }
+
+/// Where the formula at the caret's paragraph starts on its line, in points from the page edge.
+fn formula_x(s: &mut Session, path: usize) -> f32 {
+    let at = Pos::body(path, 0);
+    let layout = s.layout();
+    layout.equation_box(&at, 0).map(|b| b.x).unwrap()
+}
+
+#[test]
+fn a_formula_aligns_with_its_paragraph_and_starts_at_the_left() {
+    let mut s = session();
+    s.run("text.insert", &json!({"text": "Judul"})).unwrap();
+    s.run("para.alignCenter", &json!({})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    // Split from a centred paragraph, the formula still starts at the left.
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "L:=6"})).unwrap();
+    let at = s.math.clone().unwrap().at;
+    assert_eq!(s.doc.para_at(&at).unwrap().props.align, None, "the style's alignment, not the text's");
+    let left = formula_x(&mut s, 1);
+    // The paragraph's alignment moves it; so does Equation › Justification.
+    s.run("para.alignCenter", &json!({})).unwrap();
+    let centre = formula_x(&mut s, 1);
+    assert!(centre > left + 50.0, "centred: {left} → {centre}");
+    s.run("equation.justify", &json!({"jc": "right"})).unwrap();
+    assert!(formula_x(&mut s, 1) > centre + 50.0, "right");
+    assert_eq!(s.doc.para_at(&at).unwrap().props.align, Some(wordcraft_doc::props::Align::Right));
+    // An equation keeps its own justification: centred by default whatever the paragraph says.
+    let mut e = session();
+    e.run("insert.equation", &json!({"linear": "L=6", "edit": false})).unwrap();
+    let x = formula_x(&mut e, 0);
+    assert!(x > left + 50.0, "an equation is centred: {x}");
+}

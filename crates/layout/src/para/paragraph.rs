@@ -479,7 +479,20 @@ impl<'a> Shaped<'a> {
         let (a, d) = self.b.styles.get(slot.style as usize).map(|s| (s.ascent, s.descent)).unwrap_or((0.0, 0.0));
         self.b.clusters.push(slot.cluster(ClKind::Object(k), ml.width, (ml.ascent.max(a).max(0.01), ml.descent.max(d))));
         if display {
-            self.displays.push((self.b.clusters.len() - 1, math.jc));
+            // A formula (Insert › Formula) aligns with its paragraph, so the paragraph's alignment
+            // and its style set it; it starts at the left. An equation keeps its own `m:jc`.
+            let jc = if math.formula {
+                use wordcraft_doc::math::MathJc;
+                use wordcraft_doc::props::Align;
+                match cx.rp.align {
+                    Align::Center => MathJc::Center,
+                    Align::Right => MathJc::Right,
+                    _ => MathJc::Left,
+                }
+            } else {
+                math.jc
+            };
+            self.displays.push((self.b.clusters.len() - 1, jc));
         }
         self.maths.push((k, Arc::new(ml)));
     }
