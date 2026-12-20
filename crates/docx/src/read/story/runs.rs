@@ -51,6 +51,10 @@ impl Reader<'_> {
                 self.end_field(sc, pb);
             }
             "w:bookmarkStart" | "w:bookmarkEnd" | "w:commentRangeStart" | "w:commentRangeEnd" | "w:permStart" | "w:permEnd" => {
+                // A formula's bookmark is its mark, not a bookmark of the document.
+                if self.formula_mark(k) {
+                    return;
+                }
                 if let Some(o) = self.marker(k) {
                     let props = self.run_props_none(ctx);
                     // Markers go straight into the paragraph (never into a field's cached result).
@@ -406,6 +410,7 @@ impl Reader<'_> {
     /// Read an `m:oMath` element and emit its [`InlineObject::Equation`].
     fn emit_omath(&mut self, sc: &mut StoryCtx, pb: &mut PB, m: &El, jc: MathJc, display: bool, props: &CharProps) {
         let mut math = crate::read::math::read_omath(m, jc);
+        math.formula = display && self.in_formula;
         let mut props = props.clone();
         if let Some(color) = crate::read::math::lift_color(&mut math) {
             props.color = Some(TextColor::Rgb(color));

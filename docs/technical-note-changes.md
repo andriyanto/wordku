@@ -521,3 +521,16 @@ on a formula sets the paragraph's alignment. An equation keeps its own `m:jc`. W
 the whole block is shaded, a little darker on a light page and a little lighter on a dark one
 (View › Switch Modes); out of it the block has the page's colour. Formulas aren't calculated yet,
 and are saved as ordinary equations until part 3. Plan: [`formula-roadmap.md`](formula-roadmap.md).
+
+## 28. Formulas, part 3: saving and opening (20 December 2026)
+
+A formula is written to DOCX as an ordinary display equation (`m:oMathPara`) between the start
+and end of a hidden bookmark, `_WordKuFormula1`, `_WordKuFormula2`… (`write/story/object.rs`),
+with its paragraph's alignment as its `m:jc`. Reading, a display equation between such a
+bookmark's start and end in its paragraph is a formula, and the bookmark is dropped
+(`read/story/blocks.rs`, `formula_mark`); one between paragraphs is dropped too. A bookmark rather
+than the content control first planned: the equation stays where every reader expects it, Word
+keeps hidden bookmarks, and a reader that drops bookmarks loses the mark, not the equation. A copy
+holding a formula goes to another WordKu as a document, as pictures and shapes do (§22). A formula
+pasted outside the body is an equation there. Not checked against Microsoft Word, which isn't
+available here (nor LibreOffice Math).

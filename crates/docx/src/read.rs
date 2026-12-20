@@ -107,6 +107,10 @@ pub(crate) struct Reader<'p> {
     pub comment_map: HashMap<String, u32>,
     pub comments_ended: HashSet<u32>,
     pub bookmarks: HashMap<String, String>,
+    /// Between a formula's bookmarks (`_WordKuFormula…`): display equations read are formulas.
+    pub in_formula: bool,
+    /// The file's ids of the formula bookmarks open, so their ends are known (bounded).
+    pub formula_ids: HashSet<String>,
     /// Restrict Editing exception ranges (`w:permStart`): the file's id → ours.
     pub perms: HashMap<String, u32>,
     /// The next permission range id to give out (chunks' ranges take theirs from it too).
@@ -221,6 +225,8 @@ fn read_opened_in(pkg: &Package, chunks: ChunkState) -> Result<(Document, usize,
         comment_map: HashMap::new(),
         comments_ended: HashSet::new(),
         bookmarks: HashMap::new(),
+        in_formula: false,
+        formula_ids: HashSet::new(),
         perms: HashMap::new(),
         next_perm: 0,
         graphic_parts: HashMap::new(),

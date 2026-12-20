@@ -23,6 +23,8 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
     };
     let mut wr = Writer {
         eq_number: 0,
+        para_align: wordcraft_doc::props::Align::Left,
+        formulas: 0,
         doc,
         media_files: BTreeMap::new(),
         bookmarks: HashMap::new(),

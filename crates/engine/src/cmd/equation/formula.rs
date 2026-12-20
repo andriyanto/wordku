@@ -18,9 +18,11 @@ pub(super) fn insertable(s: &Session) -> Option<&'static str> {
     if s.sel.focus.story == StoryRef::Body { None } else { Some("formulas go in the body of the document") }
 }
 
-/// Whether the equation at `at` is a formula.
+/// Whether the equation at `at` is a formula. A formula pasted into a header, a footer, a text
+/// box or a note is an equation there.
 pub(crate) fn is_formula(s: &Session, at: &Pos) -> bool {
-    matches!(s.doc.para_at(at).and_then(|p| p.object_at(at.off)), Some(InlineObject::Equation { math, .. }) if math.formula)
+    at.story == StoryRef::Body
+        && matches!(s.doc.para_at(at).and_then(|p| p.object_at(at.off)), Some(InlineObject::Equation { math, .. }) if math.formula)
 }
 
 /// The formula of the paragraph at `path` in the body: where it is, when the paragraph holds a

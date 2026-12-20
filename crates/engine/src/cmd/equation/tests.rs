@@ -806,3 +806,39 @@ fn a_formula_aligns_with_its_paragraph_and_starts_at_the_left() {
     let x = formula_x(&mut e, 0);
     assert!(x > left + 50.0, "an equation is centred: {x}");
 }
+
+/// Saved as DOCX and opened again, a formula block is still one: Enter in it starts a new line.
+#[test]
+fn a_formula_block_survives_save_and_open() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "L:=6"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "q:=2"})).unwrap();
+    s.run("equation.exit", &json!({})).unwrap();
+    let bytes = wordcraft_docx::write(&s.doc).unwrap();
+    let mut back = Session::new(wordcraft_docx::read(&bytes).unwrap());
+    assert_eq!(formula_lines(&back), ["L≔6", "q≔2"]);
+    back.sel = Selection::caret(Pos::body(1, 0));
+    back.run("equation.edit", &json!({})).unwrap();
+    assert_eq!(back.formula_block().len(), 2, "the block is whole again");
+    back.run("equation.enter", &json!({})).unwrap();
+    assert!(back.math.as_ref().is_some_and(|m| formula::is_formula(&back, &m.at)), "Enter starts the block's next line");
+    assert_eq!(formula_lines(&back), ["L≔6", "q≔2", ""]);
+}
+
+/// Copied into another WordKu, a formula block is still a formula block.
+#[test]
+fn a_formula_copied_into_another_wordku_is_still_one() {
+    let mut a = session();
+    a.run("insert.formula", &json!({})).unwrap();
+    a.run("equation.type", &json!({"text": "L:=6"})).unwrap();
+    a.run("equation.exit", &json!({})).unwrap();
+    a.run("select.all", &json!({})).unwrap();
+    let copy = a.run("edit.copy", &json!({})).unwrap();
+    let wordku = copy["wordku"].as_str().expect("a formula is copied whole").to_string();
+    let mut b = session();
+    b.run("edit.paste", &json!({"text": "L≔6", "wordku": wordku})).unwrap();
+    let at = b.doc.para_paths(wordcraft_doc::StoryRef::Body).iter().find_map(|p| formula::formula_in(&b, p));
+    assert!(at.is_some(), "{:?}", formula_lines(&b));
+}
