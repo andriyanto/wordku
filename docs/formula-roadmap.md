@@ -19,6 +19,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Keluar dari blok | Enter pada baris kosong terakhir (Enter dua kali; baris kosong dibuang), panah ke bawah dari baris terakhir, atau klik di luar blok. |
 | Space | Sama seperti di Equation: merapikan rumus yang diketik (`a/b` lalu Space menjadi pecahan, `\alpha` menjadi α). Spasi tidak ikut dihitung, dan Space bukan pemicu hitung. Spasi di antara dua nama (`a b`) bukan perkalian; baris itu ditandai merah dengan saran `a·b`. |
 | Tab | Sama seperti di Equation: pindah ke kotak berikutnya di dalam struktur (pembilang ke penyebut, bilangan ke pangkat), Shift+Tab mundur. Tidak menyisipkan tab dan bukan pemicu hitung. |
+| Panel Formula | Panel samping berisi daftar semua blok Formula di berkas. Muncul otomatis saat kursor masuk blok Formula dan tertutup saat keluar; bisa juga dibuka tetap lewat menu View. |
 | Hitung ulang | Saat dipicu, seluruh Formula di dokumen dihitung ulang dalam langkah undo yang sama. Membuka dokumen dan mengganti wilayah juga memicu. |
 | Penanda | Rumus yang belum lengkap atau salah ditandai merah. Rumus yang ambigu ditandai jingga sebagai peringatan. Penanda muncul setelah dipicu, tidak saat mengetik, dan tidak ikut tercetak. |
 | Desimal | Mengikuti wilayah (region) yang dipilih di WordKu, atau wilayah sistem kalau belum dipilih. |
@@ -75,13 +76,21 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - Perintah `formula.info` memberi nilai dan kesalahan Formula di posisi kursor, untuk MCP dan agen.
 - **Uji:** tampilan diperiksa dengan `ui_shot`; keterangan sesuai jenis kesalahan.
 
-### Tahap 6. Pengaturan hasil ⏳
+### Tahap 6. Panel Formula ⏳
+
+- **Isi:** semua blok Formula dalam berkas, berurutan. Tiap blok menampilkan halamannya, baris-barisnya dalam bentuk ringkas (`L := 6`, `M = 11,25`) dan penanda merah atau jingga per baris. Blok tempat kursor berada disorot.
+- **Klik** sebuah blok di panel untuk melompat ke blok itu di dokumen.
+- **Muncul otomatis** saat kursor masuk blok Formula, dan **tertutup** saat kursor keluar. Caranya sama seperti Text Pane SmartArt yang sudah ada. Panel juga bisa dibuka tetap lewat View › Formula Pane, dan selama dibuka dengan cara itu ia tidak tertutup otomatis.
+- Isi panel diperbarui setiap kali hitung ulang dipicu, bukan setiap ketikan.
+- **Uji:** tampilan panel diperiksa dengan `ui_shot`; masuk dan keluar blok membuka dan menutup panel; klik melompat ke blok yang benar; dokumen tanpa Formula tidak pernah memunculkan panel.
+
+### Tahap 7. Pengaturan hasil ⏳
 
 - Jumlah angka di belakang koma: bawaan dokumen (3), dan bisa diubah per Formula lewat tab Equation atau tab Formula.
 - Cara tampil angka besar: biasa atau pangkat sepuluh.
 - Disimpan di dokumen (DOCX), di dalam content control Formula.
 
-### Tahap 7. Dokumentasi dan rilis ⏳
+### Tahap 8. Dokumentasi dan rilis ⏳
 
 - Panduan singkat penggunaan Formula, dalam bahasa Inggris dan Indonesia.
 - Memperbarui `docs/gaps.md`, dokumen parity, dan nota teknis.
