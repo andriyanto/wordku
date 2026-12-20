@@ -143,11 +143,12 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
 - **Disimpan di DOCX:** pengaturan dokumen sebagai properti dokumen `WordKuFormula` (File › Properties › Custom di Word); pengaturan per rumus di nama bookmark-nya (`_WordKuFormula4_D2_NE`). Content control tidak dipakai (lihat tahap 3).
 - **Uji:** setiap notasi termasuk pembulatan yang naik pangkat, pemisah ribuan kedua region, pengaturan per rumus, pengaturan dokumen dan per rumus lewat perintah (termasuk Undo), simpan-buka DOCX.
 
-### Tahap 8. Dokumentasi dan rilis ⏳
+### Tahap 8. Dokumentasi dan rilis 🔄
 
-- Panduan singkat penggunaan Formula, dalam bahasa Inggris dan Indonesia.
-- Memperbarui `docs/gaps.md`, dokumen parity, dan nota teknis.
-- Diuji di Windows ARM64 (Adreno) lewat build CI, lalu rilis dengan versi baru. Rilis dikerjakan pemilik repo.
+- ✅ Panduan pengguna bahasa Indonesia: *Panduan Fitur Formula* (berkas Word, 30 halaman, dengan tangkapan layar), dibagikan di luar repositori. Panduan bahasa Inggris belum.
+- ✅ Nota teknis §26 sampai §34 mencatat setiap tahap.
+- ✅ Versi 1.3.0 (fitur baru: Formula).
+- ⏳ Diuji di Windows ARM64 (Adreno) lewat build CI, lalu rilis. Rilis dikerjakan pemilik repo.
 
 ## Setelah rilis pertama
 
