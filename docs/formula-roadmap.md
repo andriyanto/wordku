@@ -130,8 +130,9 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
   - tidak diubah ke SI dasar dan tidak diganti nama lain (`kN/m²` tetap, bukan `kPa`).
 - **Mengganti satuan hasil:** klik satuan pada hasil; popup Units hanya menampilkan satuan berdimensi sama, ditambah **Automatic** di atas. Pilihan tersimpan di rumus (dan DOCX); hasil dihitung ulang dalam satuan itu. Automatic mengembalikannya ke satuan otomatis.
 - **Suhu:** °C dan K dengan selisih 273,15. `T₁ − T₂` adalah selisih suhu; suhu yang dikalikan dengan satuan lain dihitung sebagai selisih (pemuaian `α·ΔT·L`); menjumlahkan dua suhu mutlak (`30 °C + 20 °C`) diberi penanda jingga.
-- **Panel Formula:** nilai variabel ditampilkan dengan satuan definisinya.
-- **Uji:** setiap kategori dan konversinya; aturan satuan hasil; satuan tidak cocok; satuan pilihan pengguna tersimpan dan dibuka kembali dari DOCX; suhu; `m` yang diketik tetap variabel.
+- **Tanpa satuan:** satuan tidak wajib. Angka tanpa satuan adalah angka biasa; rumus yang seluruhnya tanpa satuan dihitung seperti sebelumnya, dan dokumen lama tidak berubah. Mengalikan atau membagi dengan angka biasa boleh (`2 · 6 m = 12 m`, `6 m / 2 = 3 m`). Menjumlahkan atau mengurangkan angka bersatuan dengan angka tanpa satuan (`6 m + 2`) adalah kesalahan (coret merah, "2 tidak punya satuan"). `exp`, `ln` dan `log` hanya menerima angka tanpa satuan; `sin`, `cos` dan seterusnya angka tanpa satuan atau sudut; `√` membagi pangkat satuannya (`√(16 m²) = 4 m`).
+- **Panel Formula:** nilai variabel ditampilkan dengan satuan definisinya; variabel tanpa satuan hanya nilainya, tanpa penanda.
+- **Uji:** setiap kategori dan konversinya; aturan satuan hasil; satuan tidak cocok; satuan pilihan pengguna tersimpan dan dibuka kembali dari DOCX; suhu; `m` yang diketik tetap variabel; rumus tanpa satuan tetap sama; `6 m + 2` adalah kesalahan.
 
 ### Tahap 7. Pengaturan hasil ⏳
 
