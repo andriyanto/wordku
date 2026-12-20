@@ -1079,3 +1079,55 @@ fn the_documents_functions_are_listed_for_the_picker() {
     let got = s.formula_functions();
     assert_eq!(got, [("M".to_string(), vec!["q".to_string(), "L".to_string()]), ("f".to_string(), vec!["x".to_string()])]);
 }
+
+#[test]
+fn the_overview_lists_blocks_and_variables() {
+    let mut s = session();
+    block(&mut s, &["L:=6", "q:=2", "M:=q·L^2/8", "M="]);
+    s.run("text.insert", &json!({"text": "Then"})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    block(&mut s, &["x:=k+1", "L:=5", "y:=L·2="]);
+    let o = s.formula_overview();
+    let texts: Vec<Vec<&str>> = o.blocks.iter().map(|b| b.iter().map(|l| l.text.as_str()).collect()).collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert_eq!(texts[0][0], "L := 6");
+    assert_eq!(texts[0][3], "M = 9");
+    assert_eq!(o.blocks[1].iter().map(|l| l.line).collect::<Vec<_>>(), [4, 5, 6]);
+    // `k` is undefined: its line is marked.
+    assert!(o.blocks[1][0].issue.as_ref().is_some_and(|i| !i.warning));
+    let names: Vec<&str> = o.variables.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["L", "M", "q", "x", "y"]);
+    let l = &o.variables[0];
+    assert_eq!(l.definitions.iter().map(|d| (d.block, d.line, d.value)).collect::<Vec<_>>(), [(0, 0, Some(6.0)), (1, 5, Some(5.0))]);
+    assert_eq!(l.uses, 2);
+    let m = &o.variables[1];
+    assert_eq!((m.uses, m.used_before_defined), (1, false));
+    assert_eq!(o.variables[3].definitions[0].value, None, "x's definition has an error");
+    assert_eq!(o.variables[4].uses, 0);
+}
+
+#[test]
+fn a_variable_read_above_its_definition_is_flagged() {
+    let mut s = session();
+    block(&mut s, &["a:=b+1", "b:=2"]);
+    let o = s.formula_overview();
+    let b = o.variables.iter().find(|v| v.name == "b").unwrap();
+    assert!(b.used_before_defined);
+}
+
+#[test]
+fn goto_edits_a_formula_line_and_calculates_the_one_left() {
+    let mut s = session();
+    block(&mut s, &["a:=2", "b:=3"]);
+    s.run("text.insert", &json!({"text": "Text"})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    block(&mut s, &["a·b="]);
+    s.run("formula.goto", &json!({"line": 0})).unwrap();
+    let m = s.math.clone().unwrap();
+    assert_eq!(m.at, s.formula_overview().blocks[0][0].at);
+    s.run("equation.type", &json!({"text": "0"})).unwrap();
+    s.run("formula.goto", &json!({"line": 2})).unwrap();
+    assert_eq!(s.formula_overview().blocks[1][0].text, "a·b = 60");
+    assert!(s.run("formula.goto", &json!({"line": 9})).is_err());
+    assert!(s.run("formula.goto", &json!({})).is_err());
+}

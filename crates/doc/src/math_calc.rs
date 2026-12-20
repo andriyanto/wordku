@@ -185,6 +185,9 @@ pub struct Outcome {
     pub rewritten: Option<Arg>,
     /// Something that may not be what was meant, though the formula calculates.
     pub warning: Option<CalcWarning>,
+    /// The variables the formula reads, each once, in order (not a function's parameters, nor
+    /// the functions it calls).
+    pub uses: Vec<String>,
 }
 
 /// A formula that calculates, but may not mean what it says.
@@ -290,7 +293,8 @@ enum Head {
 }
 
 fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u64>) -> (Outcome, Option<Function>) {
-    let fail = |e| (Outcome { defines: None, function: None, params: Vec::new(), value: Err(e), rewritten: None, warning: None }, None);
+    let fail =
+        |e| (Outcome { defines: None, function: None, params: Vec::new(), value: Err(e), rewritten: None, warning: None, uses: Vec::new() }, None);
     let parts = match split(formula) {
         Ok(p) => p,
         Err(e) => return fail(e),
@@ -303,9 +307,31 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         None => None,
     };
     let toks = tokens(&parts.expr, options, 0);
+    let uses = |skip: &[String]| {
+        let mut all = Vec::new();
+        if let Ok(t) = &toks {
+            names(t, &mut all, 0);
+        }
+        let mut out: Vec<String> = Vec::new();
+        for n in all {
+            if !skip.contains(&n) && !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out
+    };
     if let Some(Head::Function(name, params)) = head {
         // A function is calculated when it is used; here it is only read.
-        let outcome = |value| Outcome { defines: None, function: Some(name.clone()), params: params.clone(), value, rewritten: None, warning: None };
+        let used = uses(&params);
+        let outcome = |value| Outcome {
+            defines: None,
+            function: Some(name.clone()),
+            params: params.clone(),
+            value,
+            rewritten: None,
+            warning: None,
+            uses: used.clone(),
+        };
         return match toks {
             Ok(_) if parts.shown.is_some() => (outcome(Err(CalcError::FunctionValue)), None),
             Ok(t) if t.is_empty() => (outcome(Err(CalcError::Empty)), None),
@@ -317,6 +343,7 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         Some(Head::Variable(n)) => Some(n),
         _ => None,
     };
+    let uses = uses(&[]);
     let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser::new(t, env, &[], options, work, 0).whole());
     // `ab` undefined where `a` and `b` are: a product was probably meant.
     if let Err(CalcError::Undefined(name)) = &value
@@ -351,7 +378,7 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, work: &Cell<u6
         }
         _ => None,
     };
-    (Outcome { defines, function: None, params: Vec::new(), value, rewritten, warning }, None)
+    (Outcome { defines, function: None, params: Vec::new(), value, rewritten, warning, uses }, None)
 }
 
 /// Where the `=` that shows the result ends: in top-level node `node`, a run, at byte `end`.
@@ -446,10 +473,13 @@ fn expr_names(e: &Expr, out: &mut Vec<String>, depth: usize) {
         }
         Expr::Toks(t) | Expr::Abs(t) => names(t, out, depth + 1),
         Expr::Call(_, args) => args.iter().for_each(|a| names(a, out, depth + 1)),
-        Expr::Nary { from, to, body, .. } => {
-            for t in [from, to, body] {
-                names(t, out, depth + 1);
-            }
+        Expr::Nary { var, from, to, body, .. } => {
+            names(from, out, depth + 1);
+            names(to, out, depth + 1);
+            // The variable the sum or integral runs over is its own, not one defined above.
+            let mut inner = Vec::new();
+            names(body, &mut inner, depth + 1);
+            out.extend(inner.into_iter().filter(|n| n != var));
         }
         Expr::Num(_) => {}
     }
@@ -1717,6 +1747,20 @@ mod tests {
         assert_eq!(errs[2], Err(CalcError::FunctionValue));
         assert_eq!(errs[3], Err(CalcError::BadName));
         assert_eq!(values(&[], &["sin(1;2)=", "min()="], &d)[0], Err(CalcError::Arguments("sin".into(), "1 value".into())));
+    }
+
+    #[test]
+    fn each_formula_says_which_variables_it_reads() {
+        let d = CalcOptions::default();
+        let out = texts(&["a:=2", "b:=a·a+c", "f(x):=a·x+b", "f(b)+π=", "g(2)="], &d);
+        let uses: Vec<Vec<String>> = out.iter().map(|o| o.uses.clone()).collect();
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Each once, a function's parameter and the function called are not variables.
+        assert_eq!(uses, [n(&[]), n(&["a", "c"]), n(&["a", "b"]), n(&["b", "π"]), n(&[])]);
+        // A sum's or an integral's own variable is not one defined above.
+        let f = crate::math::parse_linear("∑_(i=1)^n▒(i·k)+∫_0^1▒〖x dx〗=");
+        let out = calculate(&[vec![run("n:=3")], vec![run("k:=2")], vec![run("i:=7")], f], &d);
+        assert_eq!(out[3].uses, n(&["n", "k"]));
     }
 
     #[test]

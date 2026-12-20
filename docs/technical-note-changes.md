@@ -580,3 +580,17 @@ edited (`ui-egui/src/formula_picker.rs`): categories on the left, their entries 
 (`formula::PICKER`, linear templates with empty slots, inserted with `equation.insertStructure`),
 an example on hover, and the document's own functions (`Session::formula_functions`). ✕ hides it
 until the caret leaves the block.
+
+## 32. Formulas, part 7: the Formula pane (20 December 2026)
+
+`math_calc::Outcome::uses` lists the variables a formula reads (not a function's parameters, the
+functions it calls, or the variable a sum or an integral runs over). Each calculation keeps, per
+line, the variable it defines, its value and what it reads (`FormulaLine`).
+`Session::formula_overview` groups the document's formula lines into blocks and lists the
+variables with their definitions, how many lines read them and whether one reads a variable above
+its first definition; `formula.goto` edits a formula line by its number.
+
+The Formula pane (`ui-egui/src/formula_pane.rs`, docked right) shows them in two tabs, Blocks and
+Variables. It opens while the caret is in a formula block and closes when the caret leaves; ✕
+hides it until the caret leaves that block, and View › Show › Formula Pane (`view.formulaPane`)
+keeps it open.

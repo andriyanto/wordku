@@ -43,6 +43,10 @@ pub(super) fn view(app: &mut WordApp, ui: &mut Ui) {
             if ui.checkbox(&mut w, tl!("Hide White Space")).changed() {
                 let _ = app.run("view.hideWhiteSpace", json!({"value": w}));
             }
+            let mut f = v.formula_pane;
+            if ui.checkbox(&mut f, tl!("Formula Pane")).changed() {
+                let _ = app.run("view.formulaPane", json!({"value": f}));
+            }
         });
     });
     group(ui, "Zoom", None, app, |ui, app| {

@@ -118,6 +118,9 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value"?: "light" | "dark" | "system"; without it, toggles light and dark}"#)
         .pure(),
+        CommandSpec::new("view.formulaPane", "Formula Pane", "View › Show", |s, v| toggle(s, v, |x| &mut x.formula_pane))
+            .params(r#"{"value"?: bool}"#)
+            .pure(),
         CommandSpec::new("view.stylesPane", "Styles Pane", "Home › Styles", |s, v| toggle(s, v, |x| &mut x.styles_pane)).pure(),
         // Where the Styles pane sits: docked right or left, or floating (#1756). No `dock` reads it.
         CommandSpec::new("view.stylesPaneDock", "Styles Pane Position", "Home › Styles", styles_pane_dock)
