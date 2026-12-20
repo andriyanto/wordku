@@ -947,38 +947,90 @@ fn function_node(name: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Re
 }
 
 /// `∫ₐᵇ f(x) dx`, `∑ᵢ₌ₐᵇ`, `∏ᵢ₌ₐᵇ`.
-/// A formula whose only `=` ends the last slot of the sum, product or integral at its end
-/// (`∑ᵢ₌₁¹⁰ (i=)`, typed without leaving the slot), with that `=` moved to the end of the formula
-/// (`∑ᵢ₌₁¹⁰ i =`), where it shows the result. `None` for any other formula.
+/// A formula whose only `=` ends the last slot of the structure at its end, typed without
+/// leaving the slot (`∑ᵢ₌₁¹⁰ (i=)`, `sin(30=)`, `2^(3=)`), with that `=` moved to the end of the
+/// formula (`∑ᵢ₌₁¹⁰ i =`, `sin(30) =`), where it shows the result. A sum, product or integral may
+/// have its differential after it (`∫₀² x² dx`). `None` for any other formula.
 pub fn hoist_result_sign(formula: &Arg) -> Option<Arg> {
     let top_level_sign = formula.iter().any(|n| matches!(n, MNode::Run(r) if !r.nor && (r.text.contains('=') || r.text.contains('≔'))));
     if top_level_sign {
         return None;
     }
-    // The last sum, product or integral, and only a differential after it.
-    let k = formula.iter().rposition(|n| matches!(n, MNode::Nary { .. }))?;
-    let after_ok = formula
-        .iter()
-        .skip(k + 1)
-        .all(|n| matches!(n, MNode::Run(r) if leading_differential(&r.text).is_some_and(|(_, rest)| rest.trim().is_empty())));
-    if !after_ok {
+    let blank = |n: &MNode| matches!(n, MNode::Run(r) if r.text.trim().is_empty());
+    let differential = |n: &MNode| matches!(n, MNode::Run(r) if leading_differential(&r.text).is_some_and(|(_, rest)| rest.trim().is_empty()));
+    // A factorial sign after the structure (`〖5〗!`) stays where it is.
+    let postfix = |n: &MNode| matches!(n, MNode::Run(r) if !r.nor && r.text.trim().chars().all(|c| c == '!'));
+    // The last structure: only blanks after it, or a differential after a sum or integral.
+    let k = formula.iter().rposition(|n| !postfix(n))?;
+    let k = match formula.get(k) {
+        Some(MNode::Run(_)) if differential(formula.get(k)?) => {
+            let n = formula.iter().rposition(|n| matches!(n, MNode::Nary { .. }))?;
+            if !formula.iter().skip(n + 1).all(|m| blank(m) || differential(m)) {
+                return None;
+            }
+            n
+        }
+        Some(MNode::Run(_)) | None => return None,
+        Some(_) => k,
+    };
+    let mut out = formula.clone();
+    if !strip_trailing_sign(last_slot_mut(out.get_mut(k)?)?, 0) {
         return None;
     }
-    let mut out = formula.clone();
-    let Some(MNode::Nary { e, .. }) = out.get_mut(k) else { return None };
-    let Some(MNode::Run(last)) = e.last_mut() else { return None };
-    let trimmed = last.text.trim_end();
-    let kept = trimmed.strip_suffix('=')?.trim_end().to_string();
-    if kept.is_empty() {
-        e.pop();
-    } else {
-        last.text = kept;
-    }
     match out.last_mut() {
-        Some(MNode::Run(r)) if !is_unit_run(r) && !r.nor => r.text.push('='),
+        // Not `!=` after a factorial, which reads as "not equal".
+        Some(MNode::Run(r)) if r.text.trim_end().ends_with('!') => r.text = format!("{} =", r.text.trim_end()),
+        Some(MNode::Run(r)) if !is_unit_run(r) && !r.nor && !r.text.trim().is_empty() => r.text.push('='),
         _ => out.push(MNode::Run(MRun::new("="))),
     }
     Some(out)
+}
+
+/// The slot of a structure that is drawn last, where typing ends up just before leaving it.
+fn last_slot_mut(n: &mut MNode) -> Option<&mut Arg> {
+    match n {
+        MNode::Frac { den, .. } => Some(den),
+        MNode::Script { sub, sup, .. } => Some(if sup.is_empty() { sub } else { sup }),
+        MNode::Delim { elems, .. } => elems.last_mut(),
+        MNode::Matrix { rows, .. } => rows.last_mut()?.last_mut(),
+        MNode::EqArr { rows } => rows.last_mut(),
+        MNode::Rad { e, .. }
+        | MNode::Nary { e, .. }
+        | MNode::Func { e, .. }
+        | MNode::Acc { e, .. }
+        | MNode::Bar { e, .. }
+        | MNode::BorderBox { e, .. }
+        | MNode::Boxed { e, .. }
+        | MNode::GroupChr { e, .. }
+        | MNode::Phant { e, .. } => Some(e),
+        MNode::Lim { e, .. } => Some(e),
+        _ => None,
+    }
+}
+
+/// Removes an `=` that ends `slot`, looking into the last slot of a structure at its end.
+fn strip_trailing_sign(slot: &mut Arg, depth: usize) -> bool {
+    if depth > MAX_NESTING {
+        return false;
+    }
+    match slot.last_mut() {
+        Some(MNode::Run(r)) if !r.nor => {
+            let trimmed = r.text.trim_end();
+            let Some(kept) = trimmed.strip_suffix('=') else { return false };
+            if kept.ends_with([':', '<', '>', '!', '≠']) {
+                return false;
+            }
+            let kept = kept.trim_end().to_string();
+            if kept.is_empty() {
+                slot.pop();
+            } else {
+                r.text = kept;
+            }
+            true
+        }
+        Some(MNode::Run(_)) | None => false,
+        Some(n) => last_slot_mut(n).is_some_and(|s| strip_trailing_sign(s, depth + 1)),
+    }
 }
 
 /// The differential at the start of `text` (`dx=` → `x` and `=`), spaces before it allowed.

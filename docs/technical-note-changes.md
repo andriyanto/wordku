@@ -667,3 +667,12 @@ reads an integral's differential after it (`∫₀² x² dx`) or before its inte
 well as at the end of its body, and an `=` typed in the last slot of a sum, product or integral at
 the end of a formula is moved after it (`math_calc::hoist_result_sign`), where it shows the result.
 
+The same held for the other picker functions. An `=` typed before leaving the last slot stayed in
+it (`sin(30=)`, `2^(3=)`, `√(16=)`), so the formula had no `=` of its own; `hoist_result_sign` now
+moves it out of the last slot of any structure at the end of a formula, a factorial sign after it
+staying in place. The two-argument templates (`log(⬚;⬚)`, `round`, `mod`, `min`, `max`,
+`arctan(y; x)`, `C`, `P`) lost both slots, because empty places beside a `;` are not slots; they
+are now `log(⬚│⬚)` and so on, one slot per argument. `⬚!` became `〖⬚〗!` and `d/dx ⬚` became
+`d/dx (⬚)` for the same reason, and a fraction followed by a bracket or a letter is written with a
+space after it in linear form (`d/dx (x^3)`), so it reads back with the same denominator.
+
