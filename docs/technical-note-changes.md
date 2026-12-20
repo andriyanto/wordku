@@ -477,3 +477,19 @@ to the spooler; Print in reverse order prints the last run first. A job that fai
 stops the rest. A document on one paper, pages scaled to one paper and several pages per sheet
 or a booklet stay one job, as before. Each run starts on a new sheet, so on two sides the last
 page of one run and the first of the next don't share a sheet. Untested on a printer.
+
+## 26. Formulas, part 1: the calculation (20 December 2026)
+
+A first step towards formulas: equations WordKu calculates in the manner of a worksheet, to be
+inserted with Insert › Formula beside Insert › Equation. This part is the calculation alone
+(`doc/src/math_calc.rs`); the button, the formula object, saving and recalculating the
+document come next. A formula defines a variable (`x := 5`, `y := 2·x + 1`, also `≔`) or shows a
+value (`y =`), whose result is written after the `=`, replacing what was there; a definition can
+show its value too (`A := 3·r² =`). Formulas are calculated in order, each seeing the variables
+defined above it. They hold decimal numbers in the region's decimal separator, variables (a
+letter then letters and digits, as one name; `F₁` and `F_1` alike), `+ − · × / ÷`, powers,
+fractions, roots and parentheses; a number before a name, a parenthesis or a structure
+multiplies it (`2x`). Results show up to three decimals without trailing zeros, and very large
+or small ones as powers of ten. Undefined variables, division by zero and results that aren't
+numbers are errors, which keep the result written before. Units are not part of it yet; a value
+is a struct so they can be added.
