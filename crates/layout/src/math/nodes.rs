@@ -164,6 +164,8 @@ impl Ctx {
             b.slot(path, u0 + k + 1, w);
             b
         };
+        let chars: Vec<char> = if self.decimals { r.text.chars().collect() } else { Vec::new() };
+        let digit = |k: Option<usize>| k.and_then(|k| chars.get(k)).is_some_and(char::is_ascii_digit);
         for (k, c) in r.text.chars().enumerate() {
             if c == '&' && !r.lit {
                 flush(&mut cur, cur_k0, cur_face, synth_italic, &mut out);
@@ -197,7 +199,9 @@ impl Ctx {
             } else {
                 FontDb::global().fallback_for(ch, self.face.id()).map(|f| FaceRef::of(&f))
             };
-            let cls = if r.lit { Cls::Ord } else { class_of(ch) };
+            // In a formula a comma or point between digits is part of the number.
+            let decimal = matches!(ch, ',' | '.') && digit(k.checked_sub(1)) && digit(Some(k + 1));
+            let cls = if r.lit || decimal { Cls::Ord } else { class_of(ch) };
             if ch == ' ' || ch == '\u{2061}' || ch == '\u{2062}' || ch == '\u{2063}' || ch == '\u{200B}' {
                 flush(&mut cur, cur_k0, cur_face, synth_italic, &mut out);
                 // Word sets a typed space in an equation about 0.4 em wide.

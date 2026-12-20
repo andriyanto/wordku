@@ -534,3 +534,18 @@ keeps hidden bookmarks, and a reader that drops bookmarks loses the mark, not th
 holding a formula goes to another WordKu as a document, as pictures and shapes do (§22). A formula
 pasted outside the body is an equation there. Not checked against Microsoft Word, which isn't
 available here (nor LibreOffice Math).
+
+## 29. Formulas, part 4: calculating (20 December 2026)
+
+Formulas are calculated (`math_calc`, §26) top to bottom through the body, tables included
+(`formula::recalculate`), in the region's decimal separator, and each result that changed is
+written after its `=`. That happens when a formula line is finished: Enter in a formula, or
+leaving the line for another line, the text or nothing (a click elsewhere, Escape, Up, Down),
+which `Session::run` notices (`calculate_formulas_after`). Enter's results are part of its undo
+step; leaving a line is no edit, so its results get a step of their own ("Calculate Formulas"),
+and none when nothing changed. A command outside the formulas that changes which formulas there
+are (a deletion, a cut, a paste) calculates too; Undo and Redo don't (they put back results with
+their edits). Opening a document and changing the region calculate as well; an opened document
+stays unchanged until saved. At most 10,000 formula lines are calculated. In a formula a comma or
+point between digits is set as part of the number (`2,5`, not `2, 5`; `layout/src/math/nodes.rs`);
+in an equation it stays punctuation.

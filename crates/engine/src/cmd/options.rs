@@ -170,6 +170,8 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(r) = region {
         s.prefs.region = r;
+        // Formulas read and write numbers in the region's decimal separator.
+        crate::cmd::equation::formula::recalculate(s);
     }
     if let Some(f) = folder {
         use_dictionaries_folder(f.as_deref());

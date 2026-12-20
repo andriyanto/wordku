@@ -246,3 +246,65 @@ pub(super) fn justify(s: &mut Session, at: &Pos, jc: wordcraft_doc::math::MathJc
     }
     Some(result(s))
 }
+
+/// Most formula lines calculated in one document; a document with more calculates the first ones.
+pub const MAX_FORMULAS: usize = 10_000;
+
+/// The decimal separator formulas read and write: the region's (the one chosen in WordKu, else
+/// the system's).
+pub(crate) fn decimal(s: &Session) -> char {
+    let r = s.region();
+    let tag = if r.territory.is_empty() { r.language.clone() } else { format!("{}-{}", r.language, r.territory) };
+    wordcraft_doc::locale_number::decimal_separator(Some(&tag))
+}
+
+/// The formula lines of the body (tables included), in document order.
+pub(crate) fn formula_lines(s: &Session) -> Vec<Pos> {
+    s.doc.para_paths(StoryRef::Body).iter().filter_map(|p| formula_in(s, p)).take(MAX_FORMULAS).collect()
+}
+
+/// Calculates every formula of the document, top to bottom (`math_calc`), and writes the results
+/// that changed after their `=`. True when one changed. The formula being edited keeps its caret.
+pub(crate) fn recalculate(s: &mut Session) -> bool {
+    let lines = formula_lines(s);
+    if lines.is_empty() {
+        return false;
+    }
+    let formulas: Vec<Arg> = lines.iter().map(|at| nodes_at(s, at).unwrap_or_default()).collect();
+    let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: 3 };
+    let outcomes = wordcraft_doc::math_calc::calculate(&formulas, &options);
+    let mut changed = false;
+    for (at, outcome) in lines.iter().zip(outcomes) {
+        let Some(nodes) = outcome.rewritten else { continue };
+        if with_eq(s, at, |math, _| math.nodes = nodes).is_ok() {
+            changed = true;
+        }
+    }
+    if changed && let Some(m) = s.math.clone() {
+        let nodes = nodes_at(s, &m.at).unwrap_or_default();
+        if let Some(edit) = s.math.as_mut() {
+            edit.pos = me::clamp(&nodes, &m.pos);
+        }
+    }
+    changed
+}
+
+/// The formula line being edited, if one is.
+pub(crate) fn editing(s: &Session) -> Option<Pos> {
+    s.math.as_ref().map(|m| m.at.clone()).filter(|at| is_formula(s, at))
+}
+
+/// The formulas of a document, as their linear text in order: what a command must change for the
+/// formulas to be calculated again.
+pub(crate) fn formula_texts(doc: &wordcraft_doc::Document) -> Vec<String> {
+    doc.para_paths(StoryRef::Body)
+        .iter()
+        .filter_map(|p| doc.para(StoryRef::Body, p))
+        .filter(|p| p.text == OBJ.to_string())
+        .filter_map(|p| match p.object_at(0) {
+            Some(InlineObject::Equation { linear, math, .. }) if math.formula => Some(linear.clone()),
+            _ => None,
+        })
+        .take(MAX_FORMULAS)
+        .collect()
+}

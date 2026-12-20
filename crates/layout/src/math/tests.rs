@@ -416,3 +416,19 @@ fn a_long_text_run_lays_out_in_linear_time() {
     let lay = |m: &Math| drop(std::hint::black_box(lay_in(m, "", false, 1e6, &MathProps::default())));
     assert_linear_steps("math text run", 400, eq, lay);
 }
+
+/// In a formula a decimal comma or point is part of its number; in an equation it stays the
+/// punctuation mark it is, with its space (`(1, 2)`).
+#[test]
+fn a_formulas_decimal_comma_takes_no_space() {
+    let width = |formula: bool, text: &str| {
+        let math = Math { nodes: parse_linear(text), formula, ..Default::default() };
+        layout_equation(&math, "", &rc(), true, 400.0, &MathProps::default(), &mut 0).width
+    };
+    let (digits, comma, point) = (width(true, "25"), width(true, "2,5"), width(true, "2.5"));
+    assert!(comma - digits < 0.4 * 12.0, "2,5 is about as wide as 25 plus a comma: {digits} {comma}");
+    assert!(width(false, "2,5") > comma + 1.0, "an equation keeps the space after its comma");
+    assert!((point - comma).abs() < 3.0, "{point} {comma}");
+    // Between a letter and a digit, a comma is punctuation in a formula too.
+    assert!(width(true, "a,5") > width(true, "a5") + width(true, "2,5") - width(true, "25") + 1.0);
+}

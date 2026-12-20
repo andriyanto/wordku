@@ -14,6 +14,9 @@ pub(super) struct Ctx {
     pub(super) path: Vec<(usize, usize)>,
     /// Index of the node being laid out in its argument, innermost last.
     pub(super) node_stack: Vec<usize>,
+    /// A formula (Insert › Formula): a comma or point between digits is a decimal separator,
+    /// set without the space a punctuation mark takes (`2,5`, not `2, 5`).
+    pub(super) decimals: bool,
 }
 
 pub(super) const MAX_NODES: usize = 200_000;
