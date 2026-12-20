@@ -29,6 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Alt+=")
             .params(r#"{"linear"?: string, "latex"?: string, "builtin"?: "pythagoras|area|quadratic|binomial|expansion|euler|derivative|taylor|gaussian|fourier|trig1|trig2|normal|bayes", "display"?: bool, "edit"?: bool (default true)}"#),
         CommandSpec::new("insert.formula", "Formula", "Insert › Symbols", formula::insert).when(formula::insertable),
+        CommandSpec::new("formula.info", "Formula Info", "Equation", formula::info).pure(),
         CommandSpec::new("equation.edit", "Edit Equation", "Equation", edit)
             .pure()
             .when(near_equation)
@@ -866,7 +867,7 @@ fn gallery(_: &mut Session, _: &Value) -> CmdResult {
     Ok(json!({"structures": structures, "symbols": symbols, "builtins": builtins}))
 }
 
-pub(crate) mod formula;
+pub mod formula;
 
 #[cfg(test)]
 mod tests;

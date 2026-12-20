@@ -76,6 +76,7 @@ pub struct DocState {
     pub(super) bib_style: String,
     pub(super) merge: crate::cmd::mailings::MergeState,
     pub(super) math: Option<MathEdit>,
+    pub(super) formula_issues: Vec<crate::cmd::equation::formula::FormulaLine>,
     pub(super) password: Option<crate::io::Password>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) recovery_slot: crate::recovery::Slot,
@@ -130,6 +131,7 @@ impl DocState {
             bib_style,
             merge: Default::default(),
             math: None,
+            formula_issues: Vec::new(),
             password: None,
             #[cfg(not(target_arch = "wasm32"))]
             recovery_slot: Default::default(),
@@ -230,6 +232,7 @@ impl Session {
             bib_style: _,
             merge: _,
             math: _,
+            formula_issues: _,
             password: _,
             #[cfg(not(target_arch = "wasm32"))]
                 recovery_slot: _,
@@ -327,6 +330,7 @@ impl Session {
             bib_style,
             merge,
             math,
+            formula_issues,
             password,
             #[cfg(not(target_arch = "wasm32"))]
             recovery_slot,
@@ -374,6 +378,7 @@ impl Session {
         swap(&mut self.bib_style, bib_style);
         swap(&mut self.merge, merge);
         swap(&mut self.math, math);
+        swap(&mut self.formula_issues, formula_issues);
         swap(&mut self.password, password);
         #[cfg(not(target_arch = "wasm32"))]
         swap(&mut self.recovery_slot, recovery_slot);

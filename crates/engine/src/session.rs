@@ -210,6 +210,9 @@ pub struct Session {
     pub editing_lang: Option<String>,
     /// Editing inside an equation: which one and the caret in it.
     pub math: Option<MathEdit>,
+    /// What the last calculation found wrong with each formula line, in document order
+    /// (`cmd::equation::formula`): shown on the lines still as they were then.
+    pub formula_issues: Vec<crate::cmd::equation::formula::FormulaLine>,
     /// Equations are typed in LaTeX rather than the linear format.
     pub math_latex: bool,
     /// Text typed into equations is normal (non-math) text.

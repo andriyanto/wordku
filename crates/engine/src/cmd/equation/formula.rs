@@ -263,23 +263,73 @@ pub(crate) fn formula_lines(s: &Session) -> Vec<Pos> {
     s.doc.para_paths(StoryRef::Body).iter().filter_map(|p| formula_in(s, p)).take(MAX_FORMULAS).collect()
 }
 
+/// What is wrong with a formula line: an error (it has no value; red) or a warning (it may not
+/// mean what it says; orange), and why.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct FormulaIssue {
+    pub warning: bool,
+    pub message: String,
+}
+
+/// A formula line as the last calculation saw it: its linear text then, and its issue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormulaLine {
+    pub linear: String,
+    pub issue: Option<FormulaIssue>,
+}
+
+fn issue_of(o: &wordcraft_doc::math_calc::Outcome) -> Option<FormulaIssue> {
+    match (&o.value, &o.warning) {
+        (Err(e), _) => Some(FormulaIssue { warning: false, message: e.to_string() }),
+        (Ok(_), Some(w)) => Some(FormulaIssue { warning: true, message: w.to_string() }),
+        (Ok(_), None) => None,
+    }
+}
+
+/// The linear text of the equation at `at`.
+fn linear_at(s: &Session, at: &Pos) -> String {
+    match s.doc.para_at(at).and_then(|p| p.object_at(at.off)) {
+        Some(InlineObject::Equation { linear, .. }) => linear.clone(),
+        _ => String::new(),
+    }
+}
+
 /// Calculates every formula of the document, top to bottom (`math_calc`), and writes the results
-/// that changed after their `=`. True when one changed. The formula being edited keeps its caret.
+/// that changed after their `=` (unless `write` is false). True when one changed. The formula
+/// being edited keeps its caret. What each line got wrong is kept for showing
+/// ([`Session::formula_marks`]).
 pub(crate) fn recalculate(s: &mut Session) -> bool {
+    calculate_with(s, true)
+}
+
+/// What the formulas got wrong, worked out again without writing results (after Undo or Redo,
+/// which put results back with their edits).
+pub(crate) fn refresh_issues(s: &mut Session) {
+    calculate_with(s, false);
+}
+
+fn calculate_with(s: &mut Session, write: bool) -> bool {
     let lines = formula_lines(s);
     if lines.is_empty() {
+        s.formula_issues.clear();
         return false;
     }
     let formulas: Vec<Arg> = lines.iter().map(|at| nodes_at(s, at).unwrap_or_default()).collect();
     let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: 3 };
     let outcomes = wordcraft_doc::math_calc::calculate(&formulas, &options);
     let mut changed = false;
+    let mut issues = Vec::with_capacity(lines.len());
     for (at, outcome) in lines.iter().zip(outcomes) {
-        let Some(nodes) = outcome.rewritten else { continue };
-        if with_eq(s, at, |math, _| math.nodes = nodes).is_ok() {
+        let issue = issue_of(&outcome);
+        if write
+            && let Some(nodes) = outcome.rewritten
+            && with_eq(s, at, |math, _| math.nodes = nodes).is_ok()
+        {
             changed = true;
         }
+        issues.push(FormulaLine { linear: linear_at(s, at), issue });
     }
+    s.formula_issues = issues;
     if changed && let Some(m) = s.math.clone() {
         let nodes = nodes_at(s, &m.at).unwrap_or_default();
         if let Some(edit) = s.math.as_mut() {
@@ -307,4 +357,39 @@ pub(crate) fn formula_texts(doc: &wordcraft_doc::Document) -> Vec<String> {
         })
         .take(MAX_FORMULAS)
         .collect()
+}
+
+impl Session {
+    /// The formula lines to mark, with what is wrong with them: each line whose last calculation
+    /// found an error or a warning and which is still as it was then. Not the line being edited:
+    /// it is marked once it is finished.
+    pub fn formula_marks(&self) -> Vec<(Pos, FormulaIssue)> {
+        if self.formula_issues.iter().all(|l| l.issue.is_none()) {
+            return Vec::new();
+        }
+        let editing = editing(self);
+        formula_lines(self)
+            .into_iter()
+            .zip(self.formula_issues.iter())
+            .filter(|(at, line)| Some(at) != editing.as_ref() && line.linear == linear_at(self, at))
+            .filter_map(|(at, line)| line.issue.clone().map(|i| (at, i)))
+            .collect()
+    }
+}
+
+/// `formula.info`: the formula at the caret (or being edited), with what is wrong with it.
+pub(super) fn info(s: &mut Session, _: &Value) -> CmdResult {
+    let at = editing(s).or_else(|| formula_in(s, &s.sel.focus.path).filter(|_| s.sel.focus.story == StoryRef::Body));
+    let Some(at) = at else {
+        return Err(CmdError::Disabled("no formula at the caret".into()));
+    };
+    let lines = formula_lines(s);
+    let index = lines.iter().position(|p| *p == at);
+    let line = index.and_then(|i| s.formula_issues.get(i)).filter(|l| l.linear == linear_at(s, &at));
+    Ok(serde_json::json!({
+        "linear": linear_at(s, &at),
+        "line": index,
+        "issue": line.and_then(|l| l.issue.clone()),
+        "block": s.formula_block().len(),
+    }))
 }

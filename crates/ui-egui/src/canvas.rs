@@ -1698,6 +1698,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         // The formula block being edited is shaded: a little darker on a light page, a little
         // lighter on a dark one. Out of the block it has the page's colour again.
         paint_formula_block(app, &painter, &layout, &rects, geo.scale);
+        paint_formula_marks(app, ui, &painter, (&layout, &rects, geo.scale), resp.hover_pos());
         if let Some(m) = app.session.math.clone()
             && let Some(bx) = layout.equation_box(&m.at, app.session.page_hint)
             && let Some(pr) = rects.get(bx.page)
@@ -1877,6 +1878,59 @@ fn paint_formula_block(app: &WordApp, painter: &egui::Painter, layout: &wordcraf
     for r in formula_block_rects(app, layout, pages, scale) {
         painter.rect_filled(r, 3.0, tint);
     }
+}
+
+/// Marks the formula lines the last calculation found wrong: a line struck through the middle of
+/// each, red for an error and orange for a warning, and what is wrong in a tooltip over it. On
+/// screen only.
+fn paint_formula_marks(
+    app: &WordApp,
+    ui: &Ui,
+    painter: &egui::Painter,
+    (layout, pages, scale): (&wordcraft_layout::DocLayout, &[Rect], f32),
+    hover: Option<Pos2>,
+) {
+    let t = Tokens::get(ui.ctx());
+    for (r, issue) in formula_mark_rects(app, layout, pages, scale) {
+        let color = if issue.warning { t.orange } else { t.red };
+        let y = formula_strike_y(r);
+        painter.line_segment([pos2(r.min.x - 2.0, y), pos2(r.max.x + 2.0, y)], Stroke::new(FORMULA_STRIKE_WIDTH, color));
+        if hover.is_some_and(|h| r.expand(3.0).contains(h)) {
+            egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("formula_mark_tip"), egui::PopupAnchor::Pointer)
+                .show(|ui| ui.label(&issue.message));
+        }
+    }
+}
+
+/// How thick the line through a marked formula is, in screen points: thicker than a fraction
+/// bar, so it shows where it crosses one.
+pub(crate) const FORMULA_STRIKE_WIDTH: f32 = 2.75;
+
+/// Where a marked formula line is struck through: the middle of its equation.
+pub(crate) fn formula_strike_y(r: Rect) -> f32 {
+    r.center().y
+}
+
+/// The screen rectangles of the marked formula lines ([`wordcraft_engine::Session::formula_marks`]).
+pub(crate) fn formula_mark_rects(
+    app: &WordApp,
+    layout: &wordcraft_layout::DocLayout,
+    pages: &[Rect],
+    scale: f32,
+) -> Vec<(Rect, wordcraft_engine::cmd::equation::formula::FormulaIssue)> {
+    app.session
+        .formula_marks()
+        .into_iter()
+        .filter_map(|(at, issue)| {
+            let bx = layout.equation_box(&at, app.session.page_hint)?;
+            let pr = pages.get(bx.page)?;
+            let r = Rect::from_min_max(
+                pos2(pr.min.x + bx.x * scale, pr.min.y + bx.top * scale),
+                pos2(pr.min.x + (bx.x + bx.math.width) * scale, pr.min.y + bx.bottom * scale),
+            );
+            Some((r, issue))
+        })
+        .collect()
 }
 
 /// The shade over the formula block being edited: darker on a light page, lighter on a dark one.
