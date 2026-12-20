@@ -533,6 +533,18 @@ fn lin_arg(a: &[MNode], s: &mut String, depth: usize) {
                 s.push(' ');
             }
         }
+        // A bare denominator ends at a space too: `d/dx (x^3)`, not `d/dx(x^3)` (denominator `dx(x^3)`).
+        if matches!(n, MNode::Frac { .. }) {
+            let ends_bare = s.chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '.');
+            let next_joins = match a.get(i + 1) {
+                Some(MNode::Delim { beg: Some('(' | '[' | '{'), .. }) => true,
+                Some(m) => first_lin_char(m).is_some_and(|c| c.is_alphanumeric() || c == '.' || c == '('),
+                None => false,
+            };
+            if ends_bare && next_joins {
+                s.push(' ');
+            }
+        }
     }
 }
 

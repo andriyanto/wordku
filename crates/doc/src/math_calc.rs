@@ -357,7 +357,13 @@ pub fn calculate_each(formulas: &[Arg], options: &[CalcOptions]) -> Vec<Outcome>
         .map(|(i, f)| {
             let options = options.get(i).unwrap_or(&fallback);
             let budget = Budget::default();
+            // `∑ … i=` typed in the sum's last slot: the `=` belongs after it.
+            let hoisted = hoist_result_sign(f);
+            let f = hoisted.as_ref().unwrap_or(f);
             let (mut outcome, function) = calculate_one(f, &env, options, &budget);
+            if outcome.rewritten.is_none() {
+                outcome.rewritten = hoisted;
+            }
             if let Some(name) = outcome.defines.clone().or_else(|| outcome.function.clone())
                 && outcome.value.is_ok()
                 && outcome.warning.is_none()
@@ -761,7 +767,13 @@ fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, Ca
         return Err(CalcError::TooDeep);
     }
     let mut out = Vec::new();
-    for node in arg {
+    // What is left of the run after an integral once its differential is taken (`dx=` → `=`).
+    let mut rest_of_next: Option<String> = None;
+    for (i, node) in arg.iter().enumerate() {
+        if let Some(rest) = rest_of_next.take() {
+            run_tokens(&rest, options, &mut out)?;
+            continue;
+        }
         match node {
             MNode::Run(r) if is_unit_run(r) => {
                 let text: String = r.text.chars().filter(|c| !c.is_whitespace() && *c != CHOSEN_UNIT).collect();
@@ -840,7 +852,19 @@ fn tokens(arg: &Arg, options: &CalcOptions, depth: usize) -> Result<Vec<Tok>, Ca
                 }
                 out.push(Tok::Group(call));
             }
-            MNode::Nary { chr, sub, sup, e, .. } => out.push(Tok::Group(nary_node(*chr, sub, sup, e, options, depth + 1)?)),
+            MNode::Nary { chr, sub, sup, e, .. } => match nary_node(*chr, sub, sup, e, None, options, depth + 1) {
+                // `∫₀² x² dx` with the differential after the integral rather than in it.
+                Err(CalcError::NoDifferential) => {
+                    let after = match arg.get(i + 1) {
+                        Some(MNode::Run(r)) if !is_unit_run(r) && !r.nor => leading_differential(&r.text),
+                        _ => None,
+                    };
+                    let Some((var, rest)) = after else { return Err(CalcError::NoDifferential) };
+                    out.push(Tok::Group(nary_node(*chr, sub, sup, e, Some(var), options, depth + 1)?));
+                    rest_of_next = Some(rest);
+                }
+                other => out.push(Tok::Group(other?)),
+            },
             MNode::Boxed { e } | MNode::Phant { e, .. } => out.extend(tokens(e, options, depth + 1)?),
             other => return Err(CalcError::Unexpected(structure_name(other).into())),
         }
@@ -923,8 +947,120 @@ fn function_node(name: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Re
 }
 
 /// `∫ₐᵇ f(x) dx`, `∑ᵢ₌ₐᵇ`, `∏ᵢ₌ₐᵇ`.
-fn nary_node(chr: char, sub: &Arg, sup: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Result<Expr, CalcError> {
+/// A formula whose only `=` ends the last slot of the structure at its end, typed without
+/// leaving the slot (`∑ᵢ₌₁¹⁰ (i=)`, `sin(30=)`, `2^(3=)`), with that `=` moved to the end of the
+/// formula (`∑ᵢ₌₁¹⁰ i =`, `sin(30) =`), where it shows the result. A sum, product or integral may
+/// have its differential after it (`∫₀² x² dx`). `None` for any other formula.
+pub fn hoist_result_sign(formula: &Arg) -> Option<Arg> {
+    let top_level_sign = formula.iter().any(|n| matches!(n, MNode::Run(r) if !r.nor && (r.text.contains('=') || r.text.contains('≔'))));
+    if top_level_sign {
+        return None;
+    }
+    let blank = |n: &MNode| matches!(n, MNode::Run(r) if r.text.trim().is_empty());
+    let differential = |n: &MNode| matches!(n, MNode::Run(r) if leading_differential(&r.text).is_some_and(|(_, rest)| rest.trim().is_empty()));
+    // A factorial sign after the structure (`〖5〗!`) stays where it is.
+    let postfix = |n: &MNode| matches!(n, MNode::Run(r) if !r.nor && r.text.trim().chars().all(|c| c == '!'));
+    // The last structure: only blanks after it, or a differential after a sum or integral.
+    let k = formula.iter().rposition(|n| !postfix(n))?;
+    let k = match formula.get(k) {
+        Some(MNode::Run(_)) if differential(formula.get(k)?) => {
+            let n = formula.iter().rposition(|n| matches!(n, MNode::Nary { .. }))?;
+            if !formula.iter().skip(n + 1).all(|m| blank(m) || differential(m)) {
+                return None;
+            }
+            n
+        }
+        Some(MNode::Run(_)) | None => return None,
+        Some(_) => k,
+    };
+    let mut out = formula.clone();
+    if !strip_trailing_sign(last_slot_mut(out.get_mut(k)?)?, 0) {
+        return None;
+    }
+    match out.last_mut() {
+        // Not `!=` after a factorial, which reads as "not equal".
+        Some(MNode::Run(r)) if r.text.trim_end().ends_with('!') => r.text = format!("{} =", r.text.trim_end()),
+        Some(MNode::Run(r)) if !is_unit_run(r) && !r.nor && !r.text.trim().is_empty() => r.text.push('='),
+        _ => out.push(MNode::Run(MRun::new("="))),
+    }
+    Some(out)
+}
+
+/// The slot of a structure that is drawn last, where typing ends up just before leaving it.
+fn last_slot_mut(n: &mut MNode) -> Option<&mut Arg> {
+    match n {
+        MNode::Frac { den, .. } => Some(den),
+        MNode::Script { sub, sup, .. } => Some(if sup.is_empty() { sub } else { sup }),
+        MNode::Delim { elems, .. } => elems.last_mut(),
+        MNode::Matrix { rows, .. } => rows.last_mut()?.last_mut(),
+        MNode::EqArr { rows } => rows.last_mut(),
+        MNode::Rad { e, .. }
+        | MNode::Nary { e, .. }
+        | MNode::Func { e, .. }
+        | MNode::Acc { e, .. }
+        | MNode::Bar { e, .. }
+        | MNode::BorderBox { e, .. }
+        | MNode::Boxed { e, .. }
+        | MNode::GroupChr { e, .. }
+        | MNode::Phant { e, .. } => Some(e),
+        MNode::Lim { e, .. } => Some(e),
+        _ => None,
+    }
+}
+
+/// Removes an `=` that ends `slot`, looking into the last slot of a structure at its end.
+fn strip_trailing_sign(slot: &mut Arg, depth: usize) -> bool {
+    if depth > MAX_NESTING {
+        return false;
+    }
+    match slot.last_mut() {
+        Some(MNode::Run(r)) if !r.nor => {
+            let trimmed = r.text.trim_end();
+            let Some(kept) = trimmed.strip_suffix('=') else { return false };
+            if kept.ends_with([':', '<', '>', '!', '≠']) {
+                return false;
+            }
+            let kept = kept.trim_end().to_string();
+            if kept.is_empty() {
+                slot.pop();
+            } else {
+                r.text = kept;
+            }
+            true
+        }
+        Some(MNode::Run(_)) | None => false,
+        Some(n) => last_slot_mut(n).is_some_and(|s| strip_trailing_sign(s, depth + 1)),
+    }
+}
+
+/// The differential at the start of `text` (`dx=` → `x` and `=`), spaces before it allowed.
+fn leading_differential(text: &str) -> Option<(String, String)> {
+    let t = text.trim_start();
+    let mut chars = t.char_indices();
+    let (_, d) = chars.next()?;
+    if d != 'd' && d != 'ⅆ' {
+        return None;
+    }
+    let start = d.len_utf8();
+    let end = t.char_indices().skip(1).find(|(_, c)| !c.is_alphanumeric()).map_or(t.len(), |(k, _)| k);
+    let var = t.get(start..end).filter(|v| v.chars().next().is_some_and(char::is_alphabetic))?;
+    Some((var.to_string(), t.get(end..).unwrap_or("").to_string()))
+}
+
+/// A sum, product or integral. `outer` is an integral's variable when its differential follows
+/// it (`∫₀² x² dx`, the `dx` after the integral) instead of ending its body.
+fn nary_node(chr: char, sub: &Arg, sup: &Arg, e: &Arg, outer: Option<String>, options: &CalcOptions, depth: usize) -> Result<Expr, CalcError> {
     match chr {
+        '∫' if outer.is_some() => {
+            if sub.is_empty() || sup.is_empty() {
+                return Err(CalcError::Indefinite);
+            }
+            let body = tokens(e, options, depth)?;
+            if body.is_empty() {
+                return Err(CalcError::Empty);
+            }
+            Ok(Expr::Nary { op: '∫', var: outer.unwrap_or_default(), from: tokens(sub, options, depth)?, to: tokens(sup, options, depth)?, body })
+        }
         '∫' => {
             let mut body = tokens(e, options, depth)?;
             let var = match body.as_slice() {
@@ -937,7 +1073,19 @@ fn nary_node(chr: char, sub: &Arg, sup: &Arg, e: &Arg, options: &CalcOptions, de
                 }),
                 _ => None,
             };
-            let Some((var, len, rest)) = var else { return Err(CalcError::NoDifferential) };
+            let Some((var, len, rest)) = var else {
+                // `∫ dx x²`: the differential first.
+                let (var, len) = match body.as_slice() {
+                    [Tok::Name(d), Tok::Name(v), _, ..] if d == "d" || d == "ⅆ" => (v.clone(), 2),
+                    [Tok::Name(dv), _, ..] => differential(dv).map(|v| (v, 1)).ok_or(CalcError::NoDifferential)?,
+                    _ => return Err(CalcError::NoDifferential),
+                };
+                body.drain(..len);
+                if sub.is_empty() || sup.is_empty() {
+                    return Err(CalcError::Indefinite);
+                }
+                return Ok(Expr::Nary { op: '∫', var, from: tokens(sub, options, depth)?, to: tokens(sup, options, depth)?, body });
+            };
             body.truncate(body.len().saturating_sub(len));
             body.extend(rest.map(Tok::Name));
             // `x² · dx`: an operator before the differential goes with it.
@@ -2333,5 +2481,42 @@ mod tests {
         let out = calculate_each(&f, &[d, one, d]);
         assert_eq!(shown(&out[1]), "a=0.3");
         assert_eq!(shown(&out[2]), "a=0.333");
+    }
+
+    #[test]
+    fn an_integrals_differential_can_follow_it_or_lead_it() {
+        let d = CalcOptions::default();
+        let integral = |e: Arg| nary('∫', vec![run("0")], vec![run("2")], e);
+        let x2 = || MNode::Script { kind: ScriptKind::Sup, base: vec![run("x")], sub: Vec::new(), sup: vec![run("2")] };
+        // `∫₀² x² dx =` with `dx` after the integral, and `∫₀² dx x² =` with it first.
+        let after = vec![integral(vec![x2()]), run(" dx=")];
+        let first = vec![integral(vec![run("dx"), x2()]), run("=")];
+        for f in [after, first] {
+            let out = calculate(&[f], &d);
+            assert_eq!(out[0].value.as_ref().map(|v| (v.number * 1000.0).round()), Ok(2667.0), "{:?}", out[0]);
+        }
+        // Without one anywhere, it still says so.
+        let out = calculate(&[vec![integral(vec![x2()]), run("=")]], &d);
+        assert_eq!(out[0].value, Err(CalcError::NoDifferential));
+        assert_eq!(leading_differential(" dt+1"), Some(("t".into(), "+1".into())));
+        assert_eq!(leading_differential("x"), None);
+    }
+
+    #[test]
+    fn an_equals_sign_typed_in_the_last_slot_shows_the_result() {
+        let d = CalcOptions::default();
+        let sum = vec![nary('∑', vec![run("i=1")], vec![run("10")], vec![run("i=")])];
+        let out = calculate(&[sum], &d);
+        assert_eq!(out[0].value.as_ref().map(|v| v.number), Ok(55.0));
+        let rewritten = out[0].rewritten.clone().unwrap();
+        assert!(matches!(rewritten.first(), Some(MNode::Nary { e, .. }) if matches!(e.as_slice(), [MNode::Run(r)] if r.text == "i")));
+        assert_eq!(crate::math::to_linear(&rewritten), "∑_(i=1)^10▒i=55");
+        // An integral with its differential after it: the `=` goes after the differential.
+        let f = vec![nary('∫', vec![run("0")], vec![run("2")], vec![run("x=")]), run(" dx")];
+        let out = calculate(&[f], &d);
+        assert_eq!(out[0].value.as_ref().map(|v| v.number), Ok(2.0));
+        // A formula with its own `=`, or nothing after the last slot, is left alone.
+        assert_eq!(hoist_result_sign(&[run("a="), nary('∑', vec![run("i=1")], vec![run("2")], vec![run("i=")])].to_vec()), None);
+        assert_eq!(hoist_result_sign(&[nary('∑', vec![run("i=1")], vec![run("2")], vec![run("i")])].to_vec()), None);
     }
 }

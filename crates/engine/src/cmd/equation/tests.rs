@@ -1070,7 +1070,7 @@ fn every_picker_template_calculates() {
                 // In its domain: x ≥ 1.
                 "arcosh(⬚)" => "arcosh(2)=".to_string(),
                 // A whole number.
-                "⬚!" => "5!=".to_string(),
+                "〖⬚〗!" => "〖5〗!=".to_string(),
                 "°" => "sin(30°)=".to_string(),
                 " rad" => "sin(π/6 rad)=".to_string(),
                 _ => format!("{filled}="),
@@ -1222,4 +1222,79 @@ fn the_overview_shows_an_integral_without_linear_format_marks() {
     s.run("equation.enter", &json!({})).unwrap();
     let text = s.formula_overview().blocks[0][0].text.clone();
     assert!(!text.contains(['▒', '〖', '〗']), "{text}");
+}
+
+/// The picker's integral, sum and product, filled slot by slot with Tab and `=` typed straight
+/// after the last slot (as a user does), calculate.
+#[test]
+fn calculus_from_the_picker_calculates_as_typed() {
+    for (template, fills, want) in
+        [("∫_⬚^⬚▒⬚ dx", vec!["0", "2", "x^2"], "2.667"), ("∑_(i=1)^⬚▒⬚", vec!["10", "i"], "55"), ("∏_(k=1)^⬚▒⬚", vec!["5", "k"], "120")]
+    {
+        let mut s = session();
+        s.run("insert.formula", &json!({})).unwrap();
+        s.run("equation.insertStructure", &json!({"linear": formula::picker_template(&s, template)})).unwrap();
+        for (k, f) in fills.iter().enumerate() {
+            if k > 0 {
+                s.run("equation.move", &json!({"dir": "next"})).unwrap();
+            }
+            s.run("equation.type", &json!({"text": f})).unwrap();
+        }
+        // `=` typed without leaving the last slot.
+        s.run("equation.type", &json!({"text": "="})).unwrap();
+        s.run("equation.enter", &json!({})).unwrap();
+        let line = &s.formula_issues[0];
+        assert_eq!(line.issue, None, "{template}: {line:?}");
+        assert!(line.linear.ends_with(&format!("={want}")), "{template}: {}", line.linear);
+    }
+}
+
+/// Every kind of picker template, filled with Tab and finished with `=` either in the last slot
+/// or after leaving it, calculates.
+#[test]
+fn functions_from_the_picker_calculate_as_typed() {
+    let cases: [(&str, &[&str], &str); 16] = [
+        ("√⬚", &["16"], "4"),
+        ("√(⬚&⬚)", &["3", "27"], "3"),
+        ("⬚^⬚", &["2", "3"], "8"),
+        ("⬚/⬚", &["3", "4"], "0.75"),
+        ("exp(⬚)", &["0"], "1"),
+        ("log(⬚)", &["1000"], "3"),
+        ("log(⬚│⬚)", &["8", "2"], "3"),
+        ("sin(⬚)", &["30"], "0.5"),
+        ("arctan(⬚│⬚)", &["1", "1"], "45"),
+        ("cosh(⬚)", &["0"], "1"),
+        ("|⬚|", &["-3"], "3"),
+        ("round(⬚│⬚)", &["2.718", "2"], "2.72"),
+        ("max(⬚│⬚)", &["4", "8"], "8"),
+        ("〖⬚〗!", &["5"], "120"),
+        ("C(⬚│⬚)", &["5", "2"], "10"),
+        ("d/dx (⬚)", &["x^3"], "12"),
+    ];
+    for (template, fills, want) in cases {
+        assert!(formula::PICKER.iter().any(|i| i.template == template), "{template} is not in the picker");
+        for leave in [false, true] {
+            let mut s = session();
+            s.run("insert.formula", &json!({})).unwrap();
+            if template.starts_with("d/dx") {
+                s.run("equation.type", &json!({"text": "x:=2"})).unwrap();
+                s.run("equation.enter", &json!({})).unwrap();
+            }
+            s.run("equation.insertStructure", &json!({"linear": formula::picker_template(&s, template)})).unwrap();
+            for (k, f) in fills.iter().enumerate() {
+                if k > 0 {
+                    s.run("equation.move", &json!({"dir": "next"})).unwrap();
+                }
+                s.run("equation.type", &json!({"text": f})).unwrap();
+            }
+            if leave {
+                s.run("equation.move", &json!({"dir": "end"})).unwrap();
+            }
+            s.run("equation.type", &json!({"text": "="})).unwrap();
+            s.run("equation.enter", &json!({})).unwrap();
+            let line = s.formula_issues.iter().rev().find(|l| !l.linear.is_empty()).unwrap();
+            assert_eq!(line.issue, None, "{template} leave={leave}: {line:?}");
+            assert!(line.linear.ends_with(&format!("={want}")), "{template} leave={leave}: {}", line.linear);
+        }
+    }
 }
