@@ -560,8 +560,7 @@ letters are defined suggests `a·b`. The canvas marks those lines still as they 
 one being edited, struck through the middle of the equation, red for an error and orange for a
 warning, and shows the message in a tooltip (`paint_formula_marks`); on screen only. Undo and
 Redo work the marks out again without writing results. `formula.info` gives the formula at the
-caret and its issue. The messages are English for now. An empty formula line (one left behind in
-a block when the caret jumps away) is not marked.
+caret and its issue. The messages are English for now.
 
 ## 31. Formulas, part 6: functions, calculus and the function picker (20 December 2026)
 
