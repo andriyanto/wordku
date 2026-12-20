@@ -1212,3 +1212,14 @@ fn the_documents_settings_and_a_formulas_own_change_its_result() {
     s.run("edit.undo", &json!({})).unwrap();
     assert_eq!(s.formula_settings(), formula::FormulaSettings::default());
 }
+
+#[test]
+fn the_overview_shows_an_integral_without_linear_format_marks() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.insertStructure", &json!({"linear": "∫_0^2▒〖x^2 dx〗"})).unwrap();
+    s.run("equation.type", &json!({"text": "="})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    let text = s.formula_overview().blocks[0][0].text.clone();
+    assert!(!text.contains(['▒', '〖', '〗']), "{text}");
+}

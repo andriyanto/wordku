@@ -154,7 +154,9 @@ fn blocks(app: &mut WordApp, ui: &mut Ui, o: &FormulaOverview, goto: &mut Option
                     Some(i) => (if i.warning { t.orange } else { t.red }, Some(i.message.clone())),
                     None => (t.text, None),
                 };
-                let r = ui.add(egui::Label::new(RichText::new(&line.text).font(regular(12.5)).color(color)).sense(egui::Sense::click()).truncate());
+                let font = regular(12.5);
+                let text = drawable(&line.text, |c| ui.fonts_mut(|f| f.has_glyph(&font, c)));
+                let r = ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).sense(egui::Sense::click()).truncate());
                 let r = match tip {
                     Some(tip) => r.on_hover_text(tip),
                     None => r,
@@ -175,6 +177,12 @@ fn blocks(app: &mut WordApp, ui: &mut Ui, o: &FormulaOverview, goto: &mut Option
 /// A number and its unit (`2.5 kN/m`); the number alone without one.
 fn with_unit(number: String, unit: &str) -> String {
     if unit.is_empty() { number } else { format!("{number} {unit}") }
+}
+
+/// `text` with each character the interface font can't draw shown as `?` (a formula may hold
+/// math symbols the interface font lacks; a missing glyph would draw a box).
+fn drawable(text: &str, mut has: impl FnMut(char) -> bool) -> String {
+    text.chars().map(|c| if c.is_whitespace() || has(c) { c } else { '?' }).collect()
 }
 
 /// What to say under a variable: where it is defined, how often it is read, and what may be wrong.
@@ -289,6 +297,11 @@ mod tests {
         a.run("formula.goto", json!({"line": 0})).unwrap();
         track(&mut a);
         assert!(formula_open(&a), "back in a block after leaving it");
+    }
+
+    #[test]
+    fn characters_the_interface_font_lacks_are_not_drawn() {
+        assert_eq!(drawable("∫ x dx = 2", |c| c != '∫'), "? x dx = 2");
     }
 
     #[test]

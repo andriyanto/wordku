@@ -562,6 +562,10 @@ fn readable(linear: &str) -> String {
             // A unit's thin space and the mark of a unit chosen for a result.
             '\u{2009}' => out.push(' '),
             '\u{2060}' => {}
+            // Linear-format marks that are not read as text: an n-ary's body and its brackets.
+            '▒' => out.push(' '),
+            '〖' => out.push('('),
+            '〗' => out.push(')'),
             _ => out.push(c),
         }
     }
