@@ -25,7 +25,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use crate::math::{Arg, MNode, MRun, MSty, ScriptKind};
+use crate::math::{Arg, MNode, MRun, MSty, Notation, ScriptKind};
 use crate::math_units::{Unit, UnitError};
 
 /// Deepest nesting of structures, parentheses and function calls read; deeper is an error.
@@ -91,11 +91,16 @@ pub struct CalcOptions {
     /// Angles in degrees (`sin(30) = 0,5`; `rad` after an angle in radians); off, in radians
     /// (`°` after an angle in degrees).
     pub degrees: bool,
+    /// How large and small results are written.
+    pub notation: Notation,
+    /// Thousands grouped in results (`1.234.567,5` with a decimal comma, `1,234,567.5` with a
+    /// decimal point).
+    pub thousands: bool,
 }
 
 impl Default for CalcOptions {
     fn default() -> Self {
-        CalcOptions { decimal: '.', digits: 3, degrees: true }
+        CalcOptions { decimal: '.', digits: 3, degrees: true, notation: Notation::Auto, thousands: false }
     }
 }
 
@@ -338,10 +343,19 @@ fn built_in(name: &str) -> bool {
 /// Calculates `formulas` in order, each seeing the variables and functions the formulas before it
 /// defined, and gives one [`Outcome`] for each.
 pub fn calculate(formulas: &[Arg], options: &CalcOptions) -> Vec<Outcome> {
+    calculate_each(formulas, &vec![*options; formulas.len()])
+}
+
+/// [`calculate`], each formula with its own options (`options[i]` for `formulas[i]`; the last
+/// one for formulas past the end): how many decimals and which notation it writes.
+pub fn calculate_each(formulas: &[Arg], options: &[CalcOptions]) -> Vec<Outcome> {
     let mut env = Env::default();
+    let fallback = options.last().copied().unwrap_or_default();
     formulas
         .iter()
-        .map(|f| {
+        .enumerate()
+        .map(|(i, f)| {
+            let options = options.get(i).unwrap_or(&fallback);
             let budget = Budget::default();
             let (mut outcome, function) = calculate_one(f, &env, options, &budget);
             if let Some(name) = outcome.defines.clone().or_else(|| outcome.function.clone())
@@ -1658,39 +1672,76 @@ pub fn format_result(v: &Value, chosen: Option<&Unit>, options: &CalcOptions) ->
     nodes
 }
 
-/// The result as math nodes: `11`, `2,5`, `−0,333`, or `1,5·10⁸` for very large and very small
-/// numbers.
+/// The result as math nodes: `11`, `2,5`, `−0,333`, `1.234.567` with thousands grouped, or
+/// `1,5·10⁸` (a power of ten as [`CalcOptions::notation`] says).
 pub fn format_value(v: &Value, options: &CalcOptions) -> Arg {
     let x = if v.number == 0.0 { 0.0 } else { v.number };
     let digits = usize::from(options.digits.min(15));
     let abs = x.abs();
-    if abs != 0.0 && (abs >= 1e15 || abs < 10f64.powi(-(digits as i32))) {
-        let mut exp = abs.log10().floor() as i32;
+    // As it will be written (999,9996 is written 1000).
+    let rounded = plain(abs, digits, '.', false).parse::<f64>().unwrap_or(abs);
+    let step = match options.notation {
+        Notation::Engineering => 3,
+        _ => 1,
+    };
+    let powered = abs != 0.0
+        && match options.notation {
+            Notation::Auto => abs >= 1e15 || abs < 10f64.powi(-(digits as i32)),
+            Notation::Scientific => abs < 1.0 || rounded >= 10.0,
+            Notation::Engineering => abs < 1.0 || rounded >= 1000.0,
+        };
+    if powered {
+        let mut exp = (abs.log10().floor() as i32).div_euclid(step) * step;
         let mut mantissa = x / 10f64.powi(exp);
-        // Rounding may carry the mantissa to 10 (9,9996 → 10,000).
-        if plain(mantissa, digits, options.decimal).trim_start_matches('−') == "10" {
-            mantissa /= 10.0;
-            exp += 1;
+        // Rounding may carry the mantissa to the next power (9,9996 → 10,000).
+        let top = 10f64.powi(step);
+        if plain(mantissa.abs(), digits, '.', false).parse::<f64>().is_ok_and(|m| m >= top) {
+            mantissa /= top;
+            exp += step;
         }
-        return vec![
-            MNode::Run(MRun::new(format!("{}·", plain(mantissa, digits, options.decimal)))),
-            MNode::Script {
-                kind: ScriptKind::Sup,
-                base: vec![MNode::Run(MRun::new("10"))],
-                sub: Vec::new(),
-                sup: vec![MNode::Run(MRun::new(exp.to_string().replace('-', "−")))],
-            },
-        ];
+        if exp != 0 {
+            return vec![
+                MNode::Run(MRun::new(format!("{}·", plain(mantissa, digits, options.decimal, false)))),
+                MNode::Script {
+                    kind: ScriptKind::Sup,
+                    base: vec![MNode::Run(MRun::new("10"))],
+                    sub: Vec::new(),
+                    sup: vec![MNode::Run(MRun::new(exp.to_string().replace('-', "−")))],
+                },
+            ];
+        }
     }
-    vec![MNode::Run(MRun::new(plain(x, digits, options.decimal)))]
+    vec![MNode::Run(MRun::new(plain(x, digits, options.decimal, options.thousands)))]
 }
 
-/// `x` rounded to `digits` decimals, trailing zeros dropped, with `decimal` and a real minus.
-fn plain(x: f64, digits: usize, decimal: char) -> String {
+/// `x` rounded to `digits` decimals, trailing zeros dropped, with `decimal`, a real minus, and
+/// thousands grouped when `thousands` (with `.` beside a decimal comma, `,` beside a point).
+fn plain(x: f64, digits: usize, decimal: char, thousands: bool) -> String {
     let s = format!("{x:.digits$}");
     let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
     let s = if s == "-0" { "0".to_string() } else { s };
-    s.replace('-', "−").replace('.', &decimal.to_string())
+    let (sign, rest) = match s.strip_prefix('-') {
+        Some(r) => ("−", r),
+        None => ("", s.as_str()),
+    };
+    let (int, frac) = rest.split_once('.').map_or((rest, None), |(i, f)| (i, Some(f)));
+    let int = if thousands && int.len() > 3 {
+        let group = if decimal == ',' { '.' } else { ',' };
+        let mut out = String::with_capacity(int.len() + int.len() / 3);
+        for (k, c) in int.chars().enumerate() {
+            if k > 0 && (int.len() - k) % 3 == 0 {
+                out.push(group);
+            }
+            out.push(c);
+        }
+        out
+    } else {
+        int.to_string()
+    };
+    match frac {
+        Some(f) => format!("{sign}{int}{decimal}{f}"),
+        None => format!("{sign}{int}"),
+    }
 }
 
 #[cfg(test)]
@@ -1881,7 +1932,8 @@ mod tests {
             let len = (next() % 24) as usize;
             let text: String = (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
             let decimal = if next() % 2 == 0 { '.' } else { ',' };
-            let options = CalcOptions { decimal, digits: (next() % 20) as u8, degrees: next() % 2 == 0 };
+            let notation = [Notation::Auto, Notation::Scientific, Notation::Engineering][(next() % 3) as usize];
+            let options = CalcOptions { decimal, digits: (next() % 20) as u8, degrees: next() % 2 == 0, notation, thousands: next() % 2 == 0 };
             let formulas = vec![vec![run("x := 2")], vec![run(&text)], vec![run(&text), run("=")]];
             let _ = calculate(&formulas, &options);
         }
@@ -2225,5 +2277,61 @@ mod tests {
         let f = vec![nary('∑', vec![run("i=1")], vec![run("3")], vec![run("2"), unit_run("kN", false)]), run("=")];
         let out = calculate(&[f], &CalcOptions::default());
         assert_eq!(shown_with_unit(&out[0]), Ok((6.0, "kN".into())));
+    }
+
+    fn written(x: f64, options: &CalcOptions) -> String {
+        format_value(&Value::plain(x), options)
+            .iter()
+            .map(|n| match n {
+                MNode::Run(r) => r.text.clone(),
+                MNode::Script { sup, .. } => {
+                    format!("10^{}", sup.iter().map(|n| if let MNode::Run(r) = n { r.text.as_str() } else { "" }).collect::<String>())
+                }
+                _ => String::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn results_are_written_as_the_notation_says() {
+        let o = |notation, digits| CalcOptions { notation, digits, ..CalcOptions::default() };
+        let auto = o(Notation::Auto, 3);
+        assert_eq!(written(12_500.0, &auto), "12500");
+        assert_eq!(written(0.0001, &auto), "1·10^−4");
+        let sci = o(Notation::Scientific, 3);
+        assert_eq!(written(12_500.0, &sci), "1.25·10^4");
+        assert_eq!(written(2.5, &sci), "2.5");
+        assert_eq!(written(0.000_125, &sci), "1.25·10^−4");
+        assert_eq!(written(9.9996, &sci), "1·10^1", "9,9996 rounds to 10");
+        let eng = o(Notation::Engineering, 3);
+        assert_eq!(written(12_500.0, &eng), "12.5·10^3");
+        assert_eq!(written(1_250_000.0, &eng), "1.25·10^6");
+        assert_eq!(written(0.000_125, &eng), "125·10^−6");
+        assert_eq!(written(999.9996, &eng), "1·10^3");
+        assert_eq!(written(250.0, &eng), "250");
+        assert_eq!(written(-12_500.0, &eng), "−12.5·10^3");
+        assert_eq!(written(1.23456, &o(Notation::Auto, 1)), "1.2");
+        assert_eq!(written(1.23456, &o(Notation::Auto, 0)), "1");
+    }
+
+    #[test]
+    fn thousands_are_grouped_as_the_region_writes_them() {
+        let comma = CalcOptions { decimal: ',', thousands: true, ..CalcOptions::default() };
+        assert_eq!(written(1_234_567.5, &comma), "1.234.567,5");
+        assert_eq!(written(-1234.0, &comma), "−1.234");
+        assert_eq!(written(999.0, &comma), "999");
+        let point = CalcOptions { thousands: true, ..CalcOptions::default() };
+        assert_eq!(written(1_234_567.5, &point), "1,234,567.5");
+        assert_eq!(written(1_234_567.5, &CalcOptions::default()), "1234567.5");
+    }
+
+    #[test]
+    fn each_formula_can_have_its_own_options() {
+        let d = CalcOptions::default();
+        let one = CalcOptions { digits: 1, ..d };
+        let f: Vec<Arg> = ["a:=1/3", "a=", "a="].iter().map(|t| vec![run(t)]).collect();
+        let out = calculate_each(&f, &[d, one, d]);
+        assert_eq!(shown(&out[1]), "a=0.3");
+        assert_eq!(shown(&out[2]), "a=0.333");
     }
 }

@@ -4,7 +4,8 @@
 //! (`equation.insertStructure`), hovering shows an example. **Units**: the units formulas know, by
 //! category (`formula.insertUnit`), and, for a formula that shows a result with a unit, the units
 //! its result can be shown in (`formula.resultUnit`); with the caret in the result, the picker
-//! opens there. It shows while the caret is in a formula block, beside the line being edited, and
+//! opens there. **Result**: how many decimals and which notation the formula being edited
+//! writes its result with (`formula.format`), or the document's (Formula pane › Settings). It shows while the caret is in a formula block, beside the line being edited, and
 //! ✕ puts it away until the caret leaves the block.
 
 use egui::{Align, Area, CornerRadius, Id, Layout, Order, Rect, Sense, Stroke, Vec2, pos2, vec2};
@@ -12,7 +13,9 @@ use serde_json::json;
 use wordcraft_engine::cmd::equation::formula::{PICKER, PICKER_CATEGORIES, PICKER_UNITS, picker_template};
 
 use crate::WordApp;
+use crate::i18n::fmt;
 use crate::theme::{Tokens, regular, semibold};
+use wordcraft_doc::math::Notation;
 
 /// The picker's size, in points.
 const SIZE: Vec2 = vec2(380.0, 352.0);
@@ -38,13 +41,24 @@ enum Pick {
     Structure(String),
     Unit(String),
     ResultUnit(String),
+    Format(serde_json::Value),
 }
 
 /// The tabs' categories: the Functions tab's, or the Units tab's (with "Result Unit" first when
 /// the formula shows a result with a unit).
-fn categories(app: &WordApp, units: bool) -> Vec<&'static str> {
-    if !units {
-        return PICKER_CATEGORIES.to_vec();
+/// The tabs: Functions, Units, Result.
+const FUNCTIONS: u8 = 0;
+const UNITS: u8 = 1;
+const RESULT: u8 = 2;
+
+/// The Result tab's categories.
+const RESULT_CATEGORIES: [&str; 2] = ["Decimals", "Notation"];
+
+fn categories(app: &WordApp, tab: u8) -> Vec<&'static str> {
+    match tab {
+        FUNCTIONS => return PICKER_CATEGORIES.to_vec(),
+        RESULT => return RESULT_CATEGORIES.to_vec(),
+        _ => {}
     }
     let mut out: Vec<&'static str> = Vec::new();
     if app.session.formula_result_units().is_some() {
@@ -89,13 +103,13 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
     // With the caret in a result with a unit, the picker offers the result's units.
     let in_result = app.session.formula_caret_in_result() && app.session.formula_result_units().is_some();
     let was_in_result = ctx.data(|d| d.get_temp::<bool>(Id::unique("formula_picker_in_result"))).unwrap_or(false);
-    let (mut units, mut category) = ctx.data(|d| (d.get_temp::<bool>(tab_id()).unwrap_or(false), d.get_temp::<String>(category_id())));
+    let (mut tab, mut category) = ctx.data(|d| (d.get_temp::<u8>(tab_id()).unwrap_or(FUNCTIONS).min(RESULT), d.get_temp::<String>(category_id())));
     if in_result && !was_in_result {
-        units = true;
+        tab = UNITS;
         category = Some(RESULT_UNIT.to_string());
     }
     ctx.data_mut(|d| d.insert_temp(Id::unique("formula_picker_in_result"), in_result));
-    let cats = categories(app, units);
+    let cats = categories(app, tab);
     let mut current = category.as_deref().and_then(|c| cats.iter().position(|x| *x == c)).unwrap_or(0);
     let mut pick: Option<Pick> = None;
     let mut close = false;
@@ -108,17 +122,18 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         // The tabs and ✕.
         let title = Rect::from_min_size(rect.min, vec2(rect.width(), 28.0));
         let mut x0 = title.min.x + 6.0;
-        for (k, label) in [tl!("Functions"), tl!("Units")].into_iter().enumerate() {
+        for (k, label) in [tl!("Functions"), tl!("Units"), tl!("Result")].into_iter().enumerate() {
+            let k = k as u8;
             let w = ui.painter().layout_no_wrap(label.to_string(), semibold(12.0), t.text).size().x + 16.0;
             let r = Rect::from_min_size(pos2(x0, title.min.y + 4.0), vec2(w, 20.0));
             let resp = ui.interact(r, Id::unique(("formula_picker_tab", k)), Sense::click());
-            let on = units == (k == 1);
+            let on = tab == k;
             if on || resp.hovered() {
                 ui.painter().rect_filled(r, 3.0, if on { t.selection } else { t.hover });
             }
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, semibold(12.0), t.text);
             if resp.clicked() && !on {
-                units = k == 1;
+                tab = k;
                 current = 0;
             }
             x0 = r.max.x + 4.0;
@@ -132,7 +147,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         if xr.on_hover_text(tl!("Hide until the caret leaves this block")).clicked() {
             close = true;
         }
-        let cats = categories(app, units);
+        let cats = categories(app, tab);
         let body = Rect::from_min_max(pos2(rect.min.x, title.max.y), rect.max).shrink(6.0);
         let list = Rect::from_min_max(body.min, pos2(body.min.x + CATEGORIES_W, body.max.y));
         ui.painter().line_segment([pos2(list.max.x + 3.0, list.min.y), pos2(list.max.x + 3.0, list.max.y)], Stroke::new(1.0, t.border));
@@ -141,7 +156,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         current = current.min(cats.len().saturating_sub(1));
         for (i, name) in cats.iter().enumerate() {
             let r = Rect::from_min_size(pos2(list.min.x, list.min.y + i as f32 * row), vec2(list.width(), row));
-            let resp = ui.interact(r, Id::unique(("formula_picker_cat", units, i)), Sense::click());
+            let resp = ui.interact(r, Id::unique(("formula_picker_cat", tab, i)), Sense::click());
             let on = i == current;
             if on || resp.hovered() {
                 ui.painter().rect_filled(r, 3.0, if on { t.selection } else { t.hover });
@@ -155,11 +170,11 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         let category = cats.get(current).copied().unwrap_or_default();
         let items = Rect::from_min_max(pos2(list.max.x + 8.0, body.min.y), body.max);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(items).layout(Layout::top_down(Align::Min)));
-        egui::ScrollArea::vertical().id_salt(("formula_picker_items", units)).max_height(items.height()).show(&mut child, |ui| {
+        egui::ScrollArea::vertical().id_salt(("formula_picker_items", tab)).max_height(items.height()).show(&mut child, |ui| {
             ui.set_width(items.width() - 8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                for (label, action, tip, on) in tab_entries(app, units, category) {
+                for (label, action, tip, on) in tab_entries(app, tab, category) {
                     let b = ui.add(egui::Button::new(egui::RichText::new(&label).font(regular(12.5))).selected(on).min_size(vec2(44.0, 24.0)));
                     let b = if tip.is_empty() { b } else { b.on_hover_text(tip) };
                     if b.clicked() {
@@ -170,7 +185,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
         });
         ctx.data_mut(|d| d.insert_temp(category_id(), category.to_string()));
     });
-    ctx.data_mut(|d| d.insert_temp(tab_id(), units));
+    ctx.data_mut(|d| d.insert_temp(tab_id(), tab));
     if close {
         ctx.data_mut(|d| d.insert_temp(dismissed_id(), first));
     }
@@ -179,14 +194,18 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
             Pick::Structure(linear) => app.run("equation.insertStructure", json!({"linear": linear})),
             Pick::Unit(unit) => app.run("formula.insertUnit", json!({"unit": unit})),
             Pick::ResultUnit(unit) => app.run("formula.resultUnit", json!({"unit": unit})),
+            Pick::Format(params) => app.run("formula.format", params),
         };
         app.canvas.want_focus = true;
     }
 }
 
 /// A tab's entries in `category`: (label, what a click does, tooltip, shown as chosen).
-fn tab_entries(app: &WordApp, units: bool, category: &str) -> Vec<(String, Pick, String, bool)> {
-    if !units {
+fn tab_entries(app: &WordApp, tab: u8, category: &str) -> Vec<(String, Pick, String, bool)> {
+    if tab == RESULT {
+        return result_entries(app, category);
+    }
+    if tab == FUNCTIONS {
         return entries(app, category).into_iter().map(|(label, template, tip)| (label, Pick::Structure(template), tip, false)).collect();
     }
     if category == RESULT_UNIT {
@@ -205,6 +224,39 @@ fn tab_entries(app: &WordApp, units: bool, category: &str) -> Vec<(String, Pick,
         .flat_map(|(_, units)| units.iter())
         .map(|u| ((*u).to_string(), Pick::Unit((*u).to_string()), String::new(), false))
         .collect()
+}
+
+/// The Result tab's entries: the document's setting, then the formula's own choices.
+fn result_entries(app: &WordApp, category: &str) -> Vec<(String, Pick, String, bool)> {
+    let doc = app.session.formula_settings();
+    let own = app.session.formula_format().unwrap_or_default();
+    let follow = tl!("Follow the document's formula settings (Formula pane › Settings)").to_string();
+    if category == "Decimals" {
+        let mut out = vec![(
+            fmt(tl!("Document ({n})"), &[("n", &doc.digits.to_string())]),
+            Pick::Format(json!({"digits": null})),
+            follow,
+            own.digits.is_none(),
+        )];
+        out.extend((0u8..=6).chain([8, 10, 15]).map(|d| (d.to_string(), Pick::Format(json!({"digits": d})), String::new(), own.digits == Some(d))));
+        return out;
+    }
+    let name = |n: Notation| match n {
+        Notation::Auto => tl!("Automatic"),
+        Notation::Scientific => tl!("Scientific"),
+        Notation::Engineering => tl!("Engineering"),
+    };
+    let tip = |n: Notation| match n {
+        Notation::Auto => "12500 · 1,5·10⁻⁴",
+        Notation::Scientific => "1,25·10⁴",
+        Notation::Engineering => "12,5·10³",
+    };
+    let mut out =
+        vec![(fmt(tl!("Document ({n})"), &[("n", name(doc.notation))]), Pick::Format(json!({"notation": null})), follow, own.notation.is_none())];
+    for (n, key) in [(Notation::Auto, "auto"), (Notation::Scientific, "scientific"), (Notation::Engineering, "engineering")] {
+        out.push((name(n).to_string(), Pick::Format(json!({"notation": key})), tip(n).to_string(), own.notation == Some(n)));
+    }
+    out
 }
 
 /// A category's entries: (what the button shows, the linear text it inserts, its tooltip). "Your

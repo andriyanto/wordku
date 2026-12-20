@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 use wordcraft_doc::math::{Arg, MNode, Math};
+use wordcraft_doc::math::{FormulaFormat, Notation};
 use wordcraft_doc::math_edit::{self as me, MathPos};
 use wordcraft_doc::para::OBJ;
 use wordcraft_doc::{InlineObject, Path, Pos, StoryRef};
@@ -414,8 +415,9 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
         return false;
     }
     let formulas: Vec<Arg> = lines.iter().map(|at| nodes_at(s, at).unwrap_or_default()).collect();
-    let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: 3, degrees: true };
-    let outcomes = wordcraft_doc::math_calc::calculate(&formulas, &options);
+    let base = calc_options(s);
+    let options: Vec<_> = lines.iter().map(|at| with_format(base, format_at(s, at))).collect();
+    let outcomes = wordcraft_doc::math_calc::calculate_each(&formulas, &options);
     let mut changed = false;
     let mut issues = Vec::with_capacity(lines.len());
     for ((at, outcome), nodes) in lines.iter().zip(outcomes).zip(&formulas) {
@@ -570,7 +572,7 @@ impl Session {
     /// A formula value written as results are written (the region's decimal separator, 3
     /// decimals; a very large or small one as `1,5·10^9`).
     pub fn formula_number(&self, v: f64) -> String {
-        let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(self), digits: 3, degrees: true };
+        let options = calc_options(self);
         wordcraft_doc::math::to_linear(&wordcraft_doc::math_calc::format_value(&wordcraft_doc::math_calc::Value::plain(v), &options))
     }
 
@@ -765,6 +767,158 @@ pub(super) fn result_unit(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(m) = s.math.as_mut() {
         m.pos = end;
     }
+    apply_effect(s, effect, false);
+    recalculate(s);
+    result(s)
+}
+
+/// The name of the document property that holds the document's formula settings.
+pub const SETTINGS_PROPERTY: &str = "WordKuFormula";
+
+/// The document's formula settings: how results are written unless a formula says otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormulaSettings {
+    /// Most decimals shown (0 to 15; trailing zeros are dropped).
+    pub digits: u8,
+    pub notation: Notation,
+    /// Thousands grouped as the region writes them.
+    pub thousands: bool,
+}
+
+impl Default for FormulaSettings {
+    fn default() -> Self {
+        FormulaSettings { digits: 3, notation: Notation::Auto, thousands: true }
+    }
+}
+
+fn notation_name(n: Notation) -> &'static str {
+    match n {
+        Notation::Auto => "auto",
+        Notation::Scientific => "scientific",
+        Notation::Engineering => "engineering",
+    }
+}
+
+fn notation_of(name: &str) -> Option<Notation> {
+    match name.trim() {
+        "auto" => Some(Notation::Auto),
+        "scientific" => Some(Notation::Scientific),
+        "engineering" => Some(Notation::Engineering),
+        _ => None,
+    }
+}
+
+impl FormulaSettings {
+    /// As kept in the document property: `digits=3;notation=auto;thousands=1`.
+    fn text(&self) -> String {
+        format!("digits={};notation={};thousands={}", self.digits, notation_name(self.notation), u8::from(self.thousands))
+    }
+
+    /// What [`FormulaSettings::text`] wrote; what can't be read keeps its default.
+    fn read(text: &str) -> FormulaSettings {
+        let mut f = FormulaSettings::default();
+        for part in text.split(';') {
+            match part.split_once('=').map(|(k, v)| (k.trim(), v.trim())) {
+                Some(("digits", v)) => f.digits = v.parse::<u8>().ok().filter(|d| *d <= 15).unwrap_or(f.digits),
+                Some(("notation", v)) => f.notation = notation_of(v).unwrap_or(f.notation),
+                Some(("thousands", v)) => f.thousands = v != "0",
+                _ => {}
+            }
+        }
+        f
+    }
+}
+
+impl Session {
+    /// The document's formula settings (its `WordKuFormula` property, else the defaults).
+    pub fn formula_settings(&self) -> FormulaSettings {
+        self.doc.custom_props.iter().find(|p| p.name == SETTINGS_PROPERTY).map(|p| FormulaSettings::read(&p.value)).unwrap_or_default()
+    }
+
+    /// The own result settings of the formula being edited, if one is.
+    pub fn formula_format(&self) -> Option<FormulaFormat> {
+        editing(self).map(|at| format_at(self, &at))
+    }
+}
+
+/// How the document's formulas read and write numbers.
+fn calc_options(s: &Session) -> wordcraft_doc::math_calc::CalcOptions {
+    let f = s.formula_settings();
+    wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: f.digits, degrees: true, notation: f.notation, thousands: f.thousands }
+}
+
+/// `options` with a formula's own settings.
+fn with_format(mut options: wordcraft_doc::math_calc::CalcOptions, f: FormulaFormat) -> wordcraft_doc::math_calc::CalcOptions {
+    if let Some(d) = f.digits {
+        options.digits = d.min(15);
+    }
+    if let Some(n) = f.notation {
+        options.notation = n;
+    }
+    options
+}
+
+/// The own result settings of the formula at `at`.
+fn format_at(s: &Session, at: &Pos) -> FormulaFormat {
+    match s.doc.para(StoryRef::Body, &at.path).and_then(|p| p.object_at(at.off)) {
+        Some(InlineObject::Equation { math, .. }) => math.format,
+        _ => FormulaFormat::default(),
+    }
+}
+
+/// `formula.settings`: the document's formula settings (`{"digits"?: 0–15, "notation"?:
+/// "auto" | "scientific" | "engineering", "thousands"?: bool}`). The formulas are calculated again.
+pub(super) fn settings(s: &mut Session, v: &Value) -> CmdResult {
+    let mut f = s.formula_settings();
+    if let Some(d) = v.get("digits") {
+        f.digits = d.as_u64().filter(|d| *d <= 15).and_then(|d| u8::try_from(d).ok()).ok_or_else(|| CmdError::Params("digits: 0 to 15".into()))?;
+    }
+    if let Some(n) = v.get("notation") {
+        f.notation = n.as_str().and_then(notation_of).ok_or_else(|| CmdError::Params("notation: auto, scientific or engineering".into()))?;
+    }
+    if let Some(t) = v.get("thousands") {
+        f.thousands = t.as_bool().ok_or_else(|| CmdError::Params("thousands: true or false".into()))?;
+    }
+    let text = f.text();
+    match s.doc.custom_props.iter_mut().find(|p| p.name == SETTINGS_PROPERTY) {
+        Some(p) => p.value = text,
+        None => s.doc.custom_props.push(wordcraft_doc::CustomProp {
+            name: SETTINGS_PROPERTY.into(),
+            kind: "lpwstr".into(),
+            value: text,
+            ..Default::default()
+        }),
+    }
+    recalculate(s);
+    result(s)
+}
+
+/// `formula.format`: the own result settings of the formula being edited (`{"digits"?: 0–15 or
+/// null, "notation"?: … or null}`; null follows the document). The formulas are calculated again.
+pub(super) fn format(s: &mut Session, v: &Value) -> CmdResult {
+    let m = current(s)?;
+    if !is_formula(s, &m.at) {
+        return Err(CmdError::Disabled("not a formula".into()));
+    }
+    let mut f = format_at(s, &m.at);
+    if let Some(d) = v.get("digits") {
+        f.digits = match d {
+            Value::Null => None,
+            d => Some(
+                d.as_u64()
+                    .filter(|d| *d <= 15)
+                    .and_then(|d| u8::try_from(d).ok())
+                    .ok_or_else(|| CmdError::Params("digits: 0 to 15, or null".into()))?,
+            ),
+        };
+    }
+    if let Some(n) = v.get("notation") {
+        f.notation = match n {
+            Value::Null => None,
+            n => Some(n.as_str().and_then(notation_of).ok_or_else(|| CmdError::Params("notation: auto, scientific, engineering, or null".into()))?),
+        };
+    }
+    let (_, effect) = with_eq(s, &m.at, |math, _| math.format = f)?;
     apply_effect(s, effect, false);
     recalculate(s);
     result(s)

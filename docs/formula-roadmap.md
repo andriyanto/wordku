@@ -135,11 +135,13 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
 - **Uji:** setiap kategori dan konversinya; aturan satuan hasil; satuan tidak cocok; satuan pilihan pengguna tersimpan dan dibuka kembali dari DOCX; suhu; `m` yang diketik tetap variabel; rumus tanpa satuan tetap sama; `6 m + 2` adalah kesalahan.
 - **Yang dibuat:** `wordcraft_doc::math_units` (daftar satuan, dimensi, penggabungan dan penulisan), nilai rumus membawa satuannya (`math_calc::Value`), perintah `formula.insertUnit` dan `formula.resultUnit`, tab Units di popup dengan kategori **Result Unit** saat rumus menampilkan hasil bersatuan (terbuka sendiri saat kursor di hasil). Persen (`%`) adalah skala: `50 % · 8 = 4`, tetapi `ρ := 5 %` tetap ditampilkan `5 %`.
 
-### Tahap 7. Pengaturan hasil ⏳
+### Tahap 7. Pengaturan hasil ✅
 
-- Jumlah angka di belakang koma: bawaan dokumen (3), dan bisa diubah per Formula lewat tab Equation atau tab Formula.
-- Cara tampil angka besar: biasa atau pangkat sepuluh.
-- Disimpan di dokumen (DOCX), di dalam content control Formula.
+- **Pengaturan dokumen** di panel Formula, tab baru **Settings**: jumlah desimal (bawaan 3, 0 sampai 15; nol di akhir dibuang), cara tampil angka besar (**Automatic**, **Scientific**, **Engineering**) dan **Group thousands** (bawaan menyala, pemisah ikut region: `1.234.567,5` atau `1,234,567.5`). Perintah `formula.settings`.
+- **Per rumus** dari popup, tab baru **Result**: kategori **Decimals** (Document atau 0 sampai 15) dan **Notation** (Document, Automatic, Scientific, Engineering). Perintah `formula.format`; `null` kembali mengikuti dokumen.
+- **Notasi:** Automatic menulis angka biasa dan memakai pangkat sepuluh hanya bila ≥ 10¹⁵ atau terlalu kecil untuk desimalnya; Scientific selalu `1,25·10⁴` (kecuali 1 sampai 10); Engineering pangkatnya kelipatan tiga (`12,5·10³`, `125·10⁻⁶`).
+- **Disimpan di DOCX:** pengaturan dokumen sebagai properti dokumen `WordKuFormula` (File › Properties › Custom di Word); pengaturan per rumus di nama bookmark-nya (`_WordKuFormula4_D2_NE`). Content control tidak dipakai (lihat tahap 3).
+- **Uji:** setiap notasi termasuk pembulatan yang naik pangkat, pemisah ribuan kedua region, pengaturan per rumus, pengaturan dokumen dan per rumus lewat perintah (termasuk Undo), simpan-buka DOCX.
 
 ### Tahap 8. Dokumentasi dan rilis ⏳
 

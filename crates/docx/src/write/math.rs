@@ -69,6 +69,45 @@ pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math, color
 /// (names starting with `_`); a reader that drops it loses only the mark.
 pub const FORMULA_BOOKMARK: &str = "_WordKuFormula";
 
+/// A formula's own result settings, after its bookmark's number: `_D2` for two decimals, `_NS`,
+/// `_NE` or `_NA` for scientific, engineering or automatic notation (`_WordKuFormula4_D2_NE`).
+/// Nothing when it follows the document.
+pub fn formula_format_suffix(f: &wordcraft_doc::math::FormulaFormat) -> String {
+    use wordcraft_doc::math::Notation;
+    let mut out = String::new();
+    if let Some(d) = f.digits {
+        out.push_str(&format!("_D{}", d.min(15)));
+    }
+    if let Some(n) = f.notation {
+        out.push_str(match n {
+            Notation::Auto => "_NA",
+            Notation::Scientific => "_NS",
+            Notation::Engineering => "_NE",
+        });
+    }
+    out
+}
+
+/// The settings [`formula_format_suffix`] wrote in a formula bookmark's name; what can't be read
+/// is left to the document.
+pub fn formula_format_of(name: &str) -> wordcraft_doc::math::FormulaFormat {
+    use wordcraft_doc::math::Notation;
+    let mut f = wordcraft_doc::math::FormulaFormat::default();
+    for part in name.trim().split('_').skip(2) {
+        if let Some(d) = part.strip_prefix('D') {
+            f.digits = d.parse::<u8>().ok().filter(|d| *d <= 15);
+        } else if let Some(n) = part.strip_prefix('N') {
+            f.notation = match n {
+                "A" => Some(Notation::Auto),
+                "S" => Some(Notation::Scientific),
+                "E" => Some(Notation::Engineering),
+                _ => None,
+            };
+        }
+    }
+    f
+}
+
 /// A formula's `m:jc` from its paragraph's alignment: left unless centred or right-aligned.
 pub fn formula_jc(align: wordcraft_doc::props::Align) -> MathJc {
     use wordcraft_doc::props::Align;
@@ -499,4 +538,21 @@ fn run(w: &mut W, r: &MRun) {
     w.close("w:rPr");
     w.leaf("m:t", &[("xml:space", "preserve")], &r.text);
     w.close("m:r");
+}
+
+#[cfg(test)]
+mod formula_format_tests {
+    use super::*;
+    use wordcraft_doc::math::{FormulaFormat, Notation};
+
+    #[test]
+    fn a_formulas_settings_are_read_from_its_bookmarks_name() {
+        let f = FormulaFormat { digits: Some(15), notation: Some(Notation::Scientific) };
+        let name = format!("{FORMULA_BOOKMARK}12{}", formula_format_suffix(&f));
+        assert_eq!(name, "_WordKuFormula12_D15_NS");
+        assert_eq!(formula_format_of(&name), f);
+        assert_eq!(formula_format_of("_WordKuFormula3"), FormulaFormat::default());
+        // What can't be read follows the document.
+        assert_eq!(formula_format_of("_WordKuFormula3_D99_NQ_Dx"), FormulaFormat::default());
+    }
 }

@@ -411,6 +411,9 @@ impl Reader<'_> {
     fn emit_omath(&mut self, sc: &mut StoryCtx, pb: &mut PB, m: &El, jc: MathJc, display: bool, props: &CharProps) {
         let mut math = crate::read::math::read_omath(m, jc);
         math.formula = display && self.in_formula;
+        if math.formula {
+            math.format = self.formula_format;
+        }
         let mut props = props.clone();
         if let Some(color) = crate::read::math::lift_color(&mut math) {
             props.color = Some(TextColor::Rgb(color));
