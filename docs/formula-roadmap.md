@@ -53,7 +53,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Uji:** perintah menyisipkan Formula; kotak Formula bisa diedit seperti equation; `hostile_params_never_panic` tetap hijau.
 - **Selesai bila:** Formula bisa disisipkan dan diketik, tapi belum dihitung.
 
-### Tahap 3. Simpan dan buka ✅ (PR berikutnya)
+### Tahap 3. Simpan dan buka ✅ (PR #83)
 
 - **DOCX:** Formula disimpan sebagai persamaan Word biasa (`m:oMathPara`) yang diapit bookmark tersembunyi `_WordKuFormula1`, `_WordKuFormula2`, dan seterusnya. Perataannya ditulis sebagai `m:jc`, jadi Word menampilkannya sama.
   - **Kenapa bukan content control:** rencana awalnya content control (`w:sdt`). Bookmark dipilih karena persamaannya tetap berada di tempat yang dibaca semua aplikasi. Word menyimpan bookmark tersembunyi (yang namanya diawali `_`), dan aplikasi yang membuang bookmark hanya kehilangan tandanya, bukan persamaannya.
