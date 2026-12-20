@@ -1894,13 +1894,17 @@ fn paint_formula_marks(
     for (r, issue) in formula_mark_rects(app, layout, pages, scale) {
         let color = if issue.warning { t.orange } else { t.red };
         let y = formula_strike_y(r);
-        painter.line_segment([pos2(r.min.x - 2.0, y), pos2(r.max.x + 2.0, y)], Stroke::new(1.5, color));
+        painter.line_segment([pos2(r.min.x - 2.0, y), pos2(r.max.x + 2.0, y)], Stroke::new(FORMULA_STRIKE_WIDTH, color));
         if hover.is_some_and(|h| r.expand(3.0).contains(h)) {
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("formula_mark_tip"), egui::PopupAnchor::Pointer)
                 .show(|ui| ui.label(&issue.message));
         }
     }
 }
+
+/// How thick the line through a marked formula is, in screen points: thicker than a fraction
+/// bar, so it shows where it crosses one.
+pub(crate) const FORMULA_STRIKE_WIDTH: f32 = 2.75;
 
 /// Where a marked formula line is struck through: the middle of its equation.
 pub(crate) fn formula_strike_y(r: Rect) -> f32 {
