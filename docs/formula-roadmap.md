@@ -105,21 +105,15 @@ Diputuskan sebelum panel: mesin hitung dilengkapi dulu, lalu pengguna diberi car
 - **Pemilih fungsi:** saat kursor di blok Formula, kotak **Functions** muncul otomatis di kanan baris yang sedang diedit. Kategori di kiri (Roots & Powers, Exponents & Logarithms, Trigonometry, Hyperbolic, Rounding & Values, Minimum & Maximum, Combinatorics, Constants & Angles, Calculus & Series, Your Functions), isinya di kanan. Arahkan tetikus untuk melihat contoh, klik untuk menyisipkan dengan kotak kosong yang tinggal diisi. **Your Functions** berisi fungsi yang didefinisikan di berkas. ✕ menyembunyikannya sampai kursor keluar blok.
 - **Uji:** setiap fungsi, sudut, pemisah argumen, fungsi buatan sendiri, integral, jumlah, perkalian dan turunan; setiap isi pemilih bisa dihitung setelah kotaknya diisi; letak pemilih tetap di dalam layar.
 
-### Tahap 6. Panel Formula ⏳
+### Tahap 6. Panel Formula ✅
 
-- **Dua tab** di bagian atas panel: **Blocks** dan **Variables**. Panel mengingat tab terakhir yang dipilih.
-- **Tab Blocks:** semua blok Formula dalam berkas, berurutan. Tiap blok menampilkan halamannya, baris-barisnya dalam bentuk ringkas (`L := 6`, `M = 11,25`) dan penanda merah atau jingga per baris. Blok tempat kursor berada disorot.
-- **Klik** sebuah blok di panel untuk melompat ke blok itu di dokumen.
-- **Tab Variables:** semua variabel yang didefinisikan di berkas, diurutkan menurut nama. Keterangan tiap variabel:
-  - nilainya saat ini;
-  - tempat definisinya (halaman dan blok); bila didefinisikan lebih dari sekali, semua tempatnya beserta nilainya masing-masing;
-  - berapa baris yang memakainya;
-  - penanda bila variabel itu dipakai di atas definisinya, didefinisikan ulang dengan nilai berbeda, atau tidak pernah dipakai.
-
-  Klik sebuah variabel untuk melompat ke definisinya. Kolom cari di atas daftar menyaring variabel menurut nama.
-- **Muncul otomatis** saat kursor masuk blok Formula, dan **tertutup** saat kursor keluar. Caranya sama seperti Text Pane SmartArt yang sudah ada. Panel juga bisa dibuka tetap lewat View › Formula Pane, dan selama dibuka dengan cara itu ia tidak tertutup otomatis.
-- Isi panel diperbarui setiap kali hitung ulang dipicu, bukan setiap ketikan.
-- **Uji:** tampilan panel diperiksa dengan `ui_shot`; masuk dan keluar blok membuka dan menutup panel; klik melompat ke blok dan definisi yang benar; tab Variables menampilkan nilai dan tempat definisi yang benar, termasuk variabel yang didefinisikan ulang; dokumen tanpa Formula tidak pernah memunculkan panel.
+- **Letak:** di kanan jendela, seperti panel Styles. Bisa dipindah atau dilepas seperti panel lain.
+- **Dua tab:** **Blocks** dan **Variables**. Tab terakhir yang dipilih diingat selama WordKu terbuka.
+- **Tab Blocks:** semua blok Formula dalam berkas, berurutan, dengan nama **Block n · p. m** (nomor urut dan halaman tempat blok dimulai). Baris-barisnya ditampilkan sebagai teks ringkas (`L := 6`, `M = 11.25`); baris yang salah berwarna merah, yang meragukan jingga, dengan keterangan saat tetikus diarahkan. Blok tempat kursor berada disorot. Klik baris atau blok untuk melompat dan mengeditnya.
+- **Tab Variables:** semua variabel, urut nama, dengan kolom cari. Tiap variabel menampilkan nilainya (definisi terakhir), blok tempat definisinya (bila lebih dari satu, beserta nilainya masing-masing), dan berapa baris yang memakainya. Penanda jingga: **Not used**, **Used above its definition**, **Defined again with another value**. Klik untuk melompat ke definisi pertamanya. Variabel milik ∑ atau ∫ (`i`, `x` dalam `dx`) dan parameter fungsi tidak dihitung sebagai pemakaian.
+- **Muncul otomatis** saat kursor masuk blok Formula dan **tertutup** saat keluar. ✕ menyembunyikannya sampai kursor keluar dari blok itu. **View › Show › Formula Pane** membuatnya tetap terbuka.
+- **Perintah baru:** `view.formulaPane`, `formula.goto {"line": n}`.
+- **Uji:** daftar blok dan variabel (nilai, definisi ulang, pemakaian di atas definisi, tidak dipakai), `formula.goto` menghitung baris yang ditinggalkan, panel buka dan tutup otomatis, ✕, dan View › Formula Pane; tampilan diperiksa dengan `ui_shot`.
 
 ### Tahap 7. Pengaturan hasil ⏳
 

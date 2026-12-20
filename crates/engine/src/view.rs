@@ -46,6 +46,10 @@ pub struct ViewState {
     /// selected shapes' fill.
     #[serde(default)]
     pub format_shape_pane: bool,
+    /// View › Show › Formula Pane: the Formula pane kept open. Without it the pane opens while
+    /// the caret is in a formula block and closes when it leaves.
+    #[serde(default)]
+    pub formula_pane: bool,
     pub multi_page: bool,
     /// One Page or Page Width was chosen last: keep one page per row when a typed or wheel zoom replaces the fit mode.
     #[serde(default)]
@@ -194,6 +198,7 @@ impl Default for ViewState {
             accessibility_pane: false,
             alt_text_pane: false,
             format_shape_pane: false,
+            formula_pane: false,
             multi_page: false,
             single_column: false,
             fit: String::new(),

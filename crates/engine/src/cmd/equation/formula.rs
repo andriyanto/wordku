@@ -278,6 +278,12 @@ pub struct FormulaLine {
     pub linear: String,
     pub issue: Option<FormulaIssue>,
     pub function: Option<(String, Vec<String>)>,
+    /// The variable the line defines, if it defines one.
+    pub defines: Option<String>,
+    /// The line's value, when it has one (not a function's definition).
+    pub value: Option<f64>,
+    /// The variables the line reads.
+    pub uses: Vec<String>,
 }
 
 /// One entry of the function picker (shown beside the formula being edited): its category, what
@@ -416,7 +422,8 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
             changed = true;
         }
         let function = outcome.function.clone().map(|f| (f, outcome.params.clone()));
-        issues.push(FormulaLine { linear: linear_at(s, at), issue, function });
+        let value = outcome.value.as_ref().ok().filter(|_| function.is_none()).map(|v| v.number);
+        issues.push(FormulaLine { linear: linear_at(s, at), issue, function, defines: outcome.defines, value, uses: outcome.uses });
     }
     s.formula_issues = issues;
     if changed && let Some(m) = s.math.clone() {
@@ -493,4 +500,116 @@ pub(super) fn info(s: &mut Session, _: &Value) -> CmdResult {
         "issue": line.and_then(|l| l.issue.clone()),
         "block": s.formula_block().len(),
     }))
+}
+
+/// A formula line in the Formula pane: its place in the document's formulas (`line`, for
+/// `formula.goto`), where it is, its text and what the last calculation found wrong with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverviewLine {
+    pub line: usize,
+    pub at: Pos,
+    pub text: String,
+    pub issue: Option<FormulaIssue>,
+}
+
+/// Where a variable is defined: its block (from 0), its line in the document's formulas, and the
+/// value it got there (`None`: the definition has an error).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
+    pub block: usize,
+    pub line: usize,
+    pub value: Option<f64>,
+}
+
+/// A variable of the document's formulas, for the Formula pane's Variables tab.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormulaVariable {
+    pub name: String,
+    /// Every definition, top to bottom; the last one's value is the variable's value below it.
+    pub definitions: Vec<Definition>,
+    /// How many lines read it.
+    pub uses: usize,
+    /// A line above its first definition reads it.
+    pub used_before_defined: bool,
+}
+
+/// The document's formulas, by block, and their variables by name: what the Formula pane shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FormulaOverview {
+    pub blocks: Vec<Vec<OverviewLine>>,
+    pub variables: Vec<FormulaVariable>,
+}
+
+/// A formula's linear text, easier to read: `L≔6` as `L := 6`, `M=q·L^2/8=11,25` as
+/// `M = q·L^2/8 = 11,25`.
+fn readable(linear: &str) -> String {
+    let mut out = String::with_capacity(linear.len() + 8);
+    for c in linear.chars() {
+        match c {
+            '≔' => out.push_str(" := "),
+            '=' => out.push_str(" = "),
+            _ => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+impl Session {
+    /// A formula value written as results are written (the region's decimal separator, 3
+    /// decimals; a very large or small one as `1,5·10^9`).
+    pub fn formula_number(&self, v: f64) -> String {
+        let options = wordcraft_doc::math_calc::CalcOptions { decimal: decimal(self), digits: 3, degrees: true };
+        wordcraft_doc::math::to_linear(&wordcraft_doc::math_calc::format_value(wordcraft_doc::math_calc::Value { number: v }, &options))
+    }
+
+    /// The document's formula blocks and variables (the Formula pane). Lines and blocks are as the
+    /// document is now; issues, values and uses as the last calculation found them.
+    pub fn formula_overview(&self) -> FormulaOverview {
+        let lines = formula_lines(self);
+        let mut blocks: Vec<Vec<OverviewLine>> = Vec::new();
+        let mut last: Option<&Path> = None;
+        for (i, at) in lines.iter().enumerate() {
+            let calculated = self.formula_issues.get(i);
+            let linear = linear_at(self, at);
+            let issue = calculated.filter(|l| l.linear == linear).and_then(|l| l.issue.clone());
+            let line = OverviewLine { line: i, at: at.clone(), text: readable(&linear), issue };
+            match blocks.last_mut() {
+                Some(block) if last.and_then(|p| sibling(p, 1)).as_ref() == Some(&at.path) => block.push(line),
+                _ => blocks.push(vec![line]),
+            }
+            last = Some(&at.path);
+        }
+        let block_of = |line: usize| blocks.iter().position(|b| b.iter().any(|l| l.line == line)).unwrap_or(0);
+        let mut variables: Vec<FormulaVariable> = Vec::new();
+        for (i, l) in self.formula_issues.iter().enumerate().take(lines.len()) {
+            let Some(name) = &l.defines else { continue };
+            let definition = Definition { block: block_of(i), line: i, value: l.value };
+            match variables.iter_mut().find(|v| v.name == *name) {
+                Some(v) => v.definitions.push(definition),
+                None => variables.push(FormulaVariable { name: name.clone(), definitions: vec![definition], uses: 0, used_before_defined: false }),
+            }
+        }
+        for v in &mut variables {
+            let first = v.definitions.first().map_or(0, |d| d.line);
+            for (i, l) in self.formula_issues.iter().enumerate().take(lines.len()) {
+                if l.uses.contains(&v.name) {
+                    v.uses += 1;
+                    v.used_before_defined |= i < first;
+                }
+            }
+        }
+        variables.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name)));
+        FormulaOverview { blocks, variables }
+    }
+}
+
+/// `formula.goto`: edit the document's formula line `line` (from 0, in document order, as the
+/// Formula pane and `formula.info` count them).
+pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
+    let n = v.get("line").and_then(Value::as_u64).ok_or_else(|| CmdError::Params("line: the formula line's number, from 0".into()))?;
+    let lines = formula_lines(s);
+    let at = usize::try_from(n).ok().and_then(|n| lines.get(n)).cloned().ok_or_else(|| CmdError::Params(format!("no formula line {n}")))?;
+    s.math = None;
+    s.sel = Selection::caret(at);
+    super::edit(s, &serde_json::json!({}))
 }

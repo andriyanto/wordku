@@ -69,6 +69,7 @@ pub mod equation_tab;
 pub mod file_browser;
 pub mod file_dialogs;
 pub mod format_shape;
+pub mod formula_pane;
 pub mod formula_picker;
 pub mod frame;
 pub mod guides;

@@ -191,6 +191,9 @@ pub struct CanvasState {
     /// file name in the window caption can be drawn.
     pub(crate) ime_faces: Vec<std::sync::Arc<wordcraft_fonts::FontFace>>,
     pub want_focus: bool,
+    /// The first line of the formula block the Formula pane was closed for: it stays closed until
+    /// the caret leaves that block.
+    pub formula_pane_closed_for: Option<wordcraft_doc::Pos>,
     pub context_issue: Option<serde_json::Value>,
     pub context_synonyms: Option<serde_json::Value>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -425,6 +428,7 @@ impl Default for CanvasState {
             ime_preedit_range: None,
             ime_faces: Vec::new(),
             want_focus: true,
+            formula_pane_closed_for: None,
             context_issue: None,
             context_synonyms: None,
             obj_drag: None,
@@ -1469,6 +1473,7 @@ fn finish_canvas_frame(finish: CanvasFinish<'_>, out: egui::scroll_area::ScrollA
     {
         crate::mini_toolbar::show(app, ui.ctx(), sel, out.inner_rect);
     }
+    crate::formula_pane::track(app);
     // The function picker stands to the right of the formula line being edited.
     match app.canvas.eq_options.as_ref().filter(|_| !app.session.view.read_mode) {
         Some(frame) => crate::formula_picker::show(app, ui.ctx(), frame.outline.union(frame.strip), out.inner_rect),
