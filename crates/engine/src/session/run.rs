@@ -101,6 +101,9 @@ impl Session {
         if spec.mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
             self.last_command = Some((id.to_string(), kept()));
         }
+        // The formula line being edited: leaving it calculates the formulas (Enter, a click
+        // elsewhere, Up or Down, Escape).
+        let formula_before = crate::cmd::equation::formula::editing(self);
         // Typing, caret movement and selection outside the equation commands leave the equation.
         self.leave_math_for_command(id);
         // The undo stacks are snapshotted whole, not as a length: commands run nested commands,
@@ -210,6 +213,7 @@ impl Session {
         {
             result = Err(CmdError::Disabled(format!("{id}: only the editable regions of this protected document can change")));
         }
+        self.calculate_formulas_after(result.is_ok(), id, mutates, formula_before, before_doc.as_ref().map(|b| &b.0), &sel_before);
         match &result {
             Ok(_) => self.finish_success(SuccessContext {
                 id,
@@ -276,6 +280,53 @@ impl Session {
             }
         }
         result
+    }
+
+    /// Calculates the formulas after a command (`ok`: it succeeded) that finished a formula line (left it for another
+    /// line, the text or nothing) or, outside formulas, changed which formulas the document holds
+    /// (a paste, a cut, a deletion). The results go into the command's own undo step; after a
+    /// command that is not an edit (leaving the line), into an undo step of their own.
+    fn calculate_formulas_after(
+        &mut self,
+        ok: bool,
+        id: &str,
+        mutates: bool,
+        formula_before: Option<Pos>,
+        doc_before: Option<&Document>,
+        sel_before: &Selection,
+    ) {
+        use crate::cmd::equation::formula;
+        // Undo and Redo put back results with the edits they belong to; a failed command
+        // changed nothing.
+        if !ok || matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo" | "edit.redoTo") {
+            return;
+        }
+        let now = formula::editing(self);
+        let left_a_line = formula_before.is_some() && now != formula_before;
+        // Typing at a caret outside a formula can't change one.
+        let typing_at_caret = matches!(id, "text.insert" | "equation.type") && sel_before.is_collapsed();
+        let formulas_changed = || {
+            formula_before.is_none()
+                && now.is_none()
+                && !typing_at_caret
+                && doc_before.is_some_and(|d| formula::formula_texts(d) != formula::formula_texts(&self.doc))
+        };
+        if !(left_a_line || (mutates && formulas_changed())) {
+            return;
+        }
+        if mutates {
+            formula::recalculate(self);
+        } else {
+            // Work it out first: a command that isn't an edit gets an undo step only for results
+            // that changed.
+            let before = self.doc.clone();
+            if formula::recalculate(self) {
+                let after = std::mem::replace(&mut self.doc, before);
+                self.checkpoint("Calculate Formulas");
+                self.doc = after;
+                self.touch();
+            }
+        }
     }
 
     fn finish_success(&mut self, context: SuccessContext<'_>) {

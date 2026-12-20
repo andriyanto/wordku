@@ -19,6 +19,9 @@ impl Session {
         self.file_name = None;
         // The old document's equation is gone: its editing session cannot carry over.
         self.math = None;
+        // Its formulas, calculated as they stand (a file edited elsewhere may need it). The
+        // document opens unchanged: what this writes is saved with the next save.
+        crate::cmd::equation::formula::recalculate(self);
         self.sel = Selection::caret(self.doc.start_of(StoryRef::Body));
         self.pending = None;
         self.typing = None;

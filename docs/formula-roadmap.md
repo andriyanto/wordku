@@ -64,13 +64,18 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - **Uji:** simpan lalu buka kembali tetap Formula dan bloknya utuh; file yang disimpan ulang Word (bookmark bernomor lain) tetap dikenali; bookmark lain tetap bookmark; tanpa penanda tetap equation biasa; salin ke WordKu lain tetap Formula.
 - **Belum diuji dengan Microsoft Word sungguhan,** karena di lingkungan ini tidak ada Word. LibreOffice di sini juga tidak punya modul Math, jadi tidak bisa membuka persamaan apa pun.
 
-### Tahap 4. Hitung ulang otomatis ⏳
+### Tahap 4. Hitung ulang otomatis ✅ (PR #84)
 
 - **Urutan dokumen:** isi utama, termasuk tabel, dibaca dari atas ke bawah. Header, footer, kotak teks dan catatan kaki tidak memuat Formula. Formula yang masuk ke sana, misalnya lewat tempel, diperlakukan sebagai equation biasa.
 - **Kapan:** saat Enter ditekan di dalam blok Formula, saat kursor keluar dari blok, saat dokumen dibuka, dan saat wilayah diganti. Menghapus, menempel atau memindah blok Formula di luar mode edit juga memicu. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
 - **Undo:** pembaruan hasil masuk ke langkah undo yang sama dengan perubahan yang memicunya.
 - **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti. Koma desimal di persamaan saat ini tampil dengan spasi sesudahnya (`2, 5`), karena tata letak persamaan memperlakukan koma sebagai tanda baca; di Formula koma desimal harus tampil rapat (`2,5`).
 - **Batas:** jumlah Formula yang dihitung per dokumen dibatasi supaya dokumen yang sengaja dibuat aneh tidak membuat WordKu macet.
+- **Undo:** setelah Enter, hasil masuk ke langkah undo Enter itu. Setelah keluar dari baris lewat klik di luar blok, Escape atau panah, hasil masuk ke langkah undo tersendiri bernama "Calculate Formulas", karena keluar dari baris itu sendiri bukan suntingan. Kalau tidak ada hasil yang berubah, tidak ada langkah undo. Undo dan Redo tidak menghitung ulang; mereka mengembalikan hasil bersama suntingannya.
+- **Di luar editor:** perintah lain yang mengubah daftar Formula (menghapus, memotong, menempel) juga memicu hitung ulang. Mengetik di teks biasa tidak memicu.
+- **Saat dibuka:** hasil ditulis tanpa menandai dokumen berubah, jadi tersimpan pada penyimpanan berikutnya.
+- **Ganti wilayah:** angka yang ditulis dengan pemisah desimal lama menjadi kesalahan di bawah wilayah baru. Hasilnya tetap yang lama sampai rumus diperbaiki; tahap 5 akan menandainya merah.
+- **Koma desimal** di Formula tampil rapat (`2,5`). Di equation biasa koma tetap tanda baca.
 - **Uji:** mengubah `x := 5` menjadi `6` lalu Enter memperbarui semua hasil di bawahnya; selama masih mengetik tidak ada hasil yang berubah; satu Ctrl+Z mengembalikan keduanya; dokumen tanpa Formula tidak berubah sama sekali (byte per byte).
 - **Selesai bila:** mengetik di Formula langsung memperbarui hasil di seluruh dokumen.
 

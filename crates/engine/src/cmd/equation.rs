@@ -866,7 +866,7 @@ fn gallery(_: &mut Session, _: &Value) -> CmdResult {
     Ok(json!({"structures": structures, "symbols": symbols, "builtins": builtins}))
 }
 
-mod formula;
+pub(crate) mod formula;
 
 #[cfg(test)]
 mod tests;

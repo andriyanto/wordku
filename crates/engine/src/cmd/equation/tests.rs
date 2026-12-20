@@ -842,3 +842,125 @@ fn a_formula_copied_into_another_wordku_is_still_one() {
     let at = b.doc.para_paths(wordcraft_doc::StoryRef::Body).iter().find_map(|p| formula::formula_in(&b, p));
     assert!(at.is_some(), "{:?}", formula_lines(&b));
 }
+
+/// Types formula lines into a new block, each finished with Enter, and leaves the block.
+fn block(s: &mut Session, lines: &[&str]) {
+    s.run("insert.formula", &json!({})).unwrap();
+    for l in lines {
+        s.run("equation.type", &json!({"text": l})).unwrap();
+        s.run("equation.enter", &json!({})).unwrap();
+    }
+    // Enter on the empty last line: out of the block.
+    s.run("equation.enter", &json!({})).unwrap();
+}
+
+#[test]
+fn enter_calculates_the_line_and_the_lines_above_it() {
+    let mut s = session();
+    s.run("insert.formula", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "x:=5"})).unwrap();
+    s.run("equation.enter", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "2x+1="})).unwrap();
+    // Not while typing.
+    assert_eq!(formula_lines(&s), ["x≔5", "2x+1="]);
+    s.run("equation.enter", &json!({})).unwrap();
+    assert_eq!(formula_lines(&s), ["x≔5", "2x+1=11", ""]);
+    // One undo step: the line's Enter and its result.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(formula_lines(&s), ["x≔5", "2x+1="]);
+}
+
+#[test]
+fn changing_a_definition_updates_every_result_below_once_the_line_is_left() {
+    let mut s = session();
+    block(&mut s, &["L:=6", "q:=2"]);
+    s.run("text.insert", &json!({"text": "Teks di antara"})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    block(&mut s, &["M:=q·L^2/8=", "M="]);
+    assert_eq!(formula::formula_texts(&s.doc), ["L≔6", "q≔2", "M≔q·(L^2)/8=9", "M=9"]);
+    // Edit L in the first block: L := 8, then click elsewhere (Escape here).
+    s.sel = Selection::caret(Pos::body(0, 0));
+    s.run("equation.edit", &json!({})).unwrap();
+    s.run("equation.backspace", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "8"})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc)[3], "M=9", "not while editing");
+    s.run("equation.exit", &json!({})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc), ["L≔8", "q≔2", "M≔q·(L^2)/8=16", "M=16"]);
+    assert!(s.dirty);
+    // Its own undo step: undoing it puts the old results back, keeping the edit.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc), ["L≔8", "q≔2", "M≔q·(L^2)/8=9", "M=9"]);
+}
+
+#[test]
+fn leaving_a_line_with_nothing_to_change_is_no_edit() {
+    let mut s = session();
+    block(&mut s, &["a:=1", "a="]);
+    let undo = s.undo_labels().len();
+    s.sel = Selection::caret(Pos::body(1, 0));
+    s.run("equation.edit", &json!({})).unwrap();
+    s.run("equation.exit", &json!({})).unwrap();
+    assert_eq!(s.undo_labels().len(), undo, "no undo step");
+}
+
+#[test]
+fn formulas_use_the_regions_decimal_separator() {
+    let mut s = session();
+    s.prefs.region = Some("id-ID".into());
+    block(&mut s, &["q:=2,5", "q·2="]);
+    assert_eq!(formula::formula_texts(&s.doc), ["q≔2,5", "q·2=5"]);
+    block(&mut s, &["1/3="]);
+    assert_eq!(formula::formula_texts(&s.doc)[2], "1/3=0,333");
+}
+
+#[test]
+fn formulas_in_tables_are_calculated_in_document_order() {
+    let mut s = session();
+    block(&mut s, &["a:=2"]);
+    s.run("insert.table", &json!({"rows": 1, "cols": 2})).unwrap();
+    // In the second cell, a formula using `a`, and one defining `b` in the first cell.
+    let cells: Vec<_> = s.doc.para_paths(wordcraft_doc::StoryRef::Body).into_iter().filter(|p| p.0.len() > 1).collect();
+    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Body, cells[1].clone(), 0));
+    block(&mut s, &["a+b="]);
+    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Body, cells[0].clone(), 0));
+    block(&mut s, &["b:=3"]);
+    let texts = formula::formula_texts(&s.doc);
+    assert_eq!(texts, ["a≔2", "b≔3", "a+b=5"]);
+}
+
+#[test]
+fn deleting_a_formula_outside_the_editor_calculates_again() {
+    let mut s = session();
+    block(&mut s, &["x:=1", "x:=2", "x="]);
+    assert_eq!(formula_lines(&s)[2], "x=2");
+    // Select the second line's paragraph and delete it.
+    s.sel = Selection { anchor: Pos::body(1, 0), focus: Pos::body(2, 0) };
+    s.run("text.backspace", &json!({})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc), ["x≔1", "x=1"]);
+}
+
+#[test]
+fn opening_a_document_calculates_its_formulas() {
+    let mut s = session();
+    block(&mut s, &["a:=2", "a·3="]);
+    // A file whose definition was changed elsewhere (in Word): its result is stale.
+    let mut doc = s.doc.clone();
+    let path = doc.para_paths(wordcraft_doc::StoryRef::Body)[0].clone();
+    if let Some(InlineObject::Equation { math, linear, .. }) = doc.para_mut(wordcraft_doc::StoryRef::Body, &path).unwrap().object_at_mut(0) {
+        math.nodes = parse_linear("a≔5");
+        *linear = "a≔5".into();
+    }
+    let mut opened = Session::new(Document::new());
+    opened.set_document(doc);
+    assert_eq!(formula::formula_texts(&opened.doc), ["a≔5", "a·3=15"]);
+    assert!(!opened.dirty);
+}
+
+#[test]
+fn changing_the_region_calculates_again_in_its_decimal_separator() {
+    let mut s = session();
+    block(&mut s, &["1/4="]);
+    assert_eq!(formula::formula_texts(&s.doc), ["1/4=0.25"]);
+    s.run("file.options", &json!({"region": "id-ID"})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc), ["1/4=0,25"]);
+}
