@@ -9,6 +9,8 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 | Hal | Keputusan |
 |---|---|
 | Tempat menghitung | Hanya di dalam kotak Formula. Equation biasa tidak pernah dihitung. |
+| Bentuk | Formula berupa blok tersendiri di halaman, satu baris sendiri seperti equation tampilan (display), bukan di tengah kalimat. |
+| Lokasi | Hanya di isi utama dokumen, termasuk di dalam tabel. Tidak di header dan footer. |
 | Menu | Tombol **Formula** di tab Insert, di samping Equation. Labelnya "Formula". |
 | Cara menulis | `x := 5` untuk definisi, `y =` untuk menampilkan nilai, `A := 3·r² =` untuk keduanya. |
 | Urutan | Dari atas ke bawah dokumen. Tiap rumus hanya melihat variabel di atasnya. |
@@ -31,7 +33,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 ### Tahap 2. Objek Formula dan tombolnya ⏳
 
 - **Model dokumen:** equation yang ditandai sebagai Formula (sebuah penanda di `Math`), supaya dikenali di mana pun ia berada.
-- **Perintah:** `insert.formula` menyisipkan kotak Formula kosong di posisi kursor dan langsung masuk mode edit. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
+- **Perintah:** `insert.formula` menyisipkan blok Formula kosong sebagai paragraf tersendiri di posisi kursor, seperti equation tampilan, lalu langsung masuk mode edit. Formula tidak bisa disisipkan atau dipindah ke tengah kalimat. Di header dan footer tombolnya nonaktif. Perintah ini juga tersedia untuk CLI, MCP dan control channel, seperti perintah lain.
 - **Ribbon:** tombol **Formula** di Insert › Symbols, di samping Equation, dengan ikon sendiri yang digambar di kode (`icons.rs`).
 - **Pengetikan:** memakai editor persamaan yang sudah ada (pecahan, pangkat, akar). `:=` otomatis ditampilkan sebagai `≔`.
 - **Katalog:** masuk `catalog.rs` dan dokumen parity.
@@ -48,7 +50,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 ### Tahap 4. Hitung ulang otomatis ⏳
 
-- **Urutan dokumen:** isi utama, termasuk tabel dan kotak teks, dibaca dari atas ke bawah. Header, footer dan catatan kaki dihitung tersendiri; ini perlu diputuskan di tahap ini.
+- **Urutan dokumen:** isi utama, termasuk tabel, dibaca dari atas ke bawah. Header dan footer tidak memuat Formula. Formula yang masuk ke sana, misalnya lewat tempel, diperlakukan sebagai equation biasa.
 - **Kapan:** setelah setiap perintah yang mengubah dokumen, hanya bila dokumen berisi Formula. Hasil hanya ditulis bila berubah, supaya tata letak tidak dihitung ulang tanpa perlu.
 - **Undo:** pembaruan hasil masuk ke langkah undo yang sama dengan perubahan yang memicunya.
 - **Desimal:** diambil dari `Session::region()`. Hitung ulang juga berjalan bila wilayah diganti.
