@@ -360,9 +360,12 @@ pub const PICKER: &[PickerItem] = &[
     item("Constants & Angles", "e", "e", "e = 2.718"),
     item("Constants & Angles", "° (degrees)", "°", "sin(30°) = 0.5"),
     item("Constants & Angles", "rad (radians)", " rad", "sin(π/6 rad) = 0.5"),
-    item("Calculus & Series", "∫ integral", "∫_⬚^⬚▒〖⬚ dx〗", "∫₀² x² dx = 2.667"),
-    item("Calculus & Series", "∑ sum", "∑_(i=⬚)^⬚▒⬚", "∑ i² for i = 1…10 = 385"),
-    item("Calculus & Series", "∏ product", "∏_(k=⬚)^⬚▒⬚", "∏ k for k = 1…5 = 120"),
+    // Every slot is empty so Tab reaches each in turn: lower limit, upper limit, then what is
+    // summed or integrated. The differential follows the integral; a sum starts at 1, which can
+    // be changed.
+    item("Calculus & Series", "∫ integral", "∫_⬚^⬚▒⬚ dx", "∫₀² x² dx = 2.667"),
+    item("Calculus & Series", "∑ sum", "∑_(i=1)^⬚▒⬚", "∑ i² for i = 1…10 = 385"),
+    item("Calculus & Series", "∏ product", "∏_(k=1)^⬚▒⬚", "∏ k for k = 1…5 = 120"),
     item("Calculus & Series", "d/dx derivative", "d/dx ⬚", "x := 2, d/dx (x³) = 12"),
     item("Your Functions", "f(x) := …", "f(x)≔⬚", "f(x) := x² + 1, then f(3) = 10"),
 ];

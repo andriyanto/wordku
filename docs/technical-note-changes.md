@@ -656,3 +656,14 @@ it now links the list to the heading styles, as the gallery's heading presets do
 numbered too. Body text keeps the list of its own. This follows a user's report; it was not
 compared with Microsoft Word.
 
+## 37. Formulas: calculus from the picker (21 December 2026)
+
+The picker's integral, sum and product could not be filled in as inserted. The integral's
+template, `∫_⬚^⬚▒〖⬚ dx〗`, lost its integrand slot (the body held only `dx`, so Tab never reached
+it, and what was typed went after `dx`); the sum's `∑_(i=⬚)^⬚▒⬚` lost its lower limit (the caret
+went to the upper limit first, and the start typed there). The templates are now
+`∫_⬚^⬚▒⬚ dx` and `∑_(i=1)^⬚▒⬚` / `∏_(k=1)^⬚▒⬚`, every slot empty, in Tab order. The calculator
+reads an integral's differential after it (`∫₀² x² dx`) or before its integrand (`∫₀² dx x²`) as
+well as at the end of its body, and an `=` typed in the last slot of a sum, product or integral at
+the end of a formula is moved after it (`math_calc::hoist_result_sign`), where it shows the result.
+
