@@ -37,11 +37,13 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - ✅ Label per shape dengan pilihan posisi (Canvas › Label): kotak teks yang ikut bergerak bersama shape-nya dan ikut terhapus bersamanya.
 - ✅ Arrange: rata, sebar, urutan depan/belakang untuk shape yang dipilih (Shift+klik menambah pilihan). Mengelompokkan shape di dalam canvas belum: grup di dalam canvas belum bisa dipilih, diberi label, atau digeser sendiri.
 
-### Tahap 3. Dimensi 🔄
+### Tahap 3. Dimensi ✅ (PR #101)
 
 - Garis ukur (Canvas › Dimension): garis, batang pendek melintang di tiap ujung, ujung panah, tick, atau titik, dan ukurannya diketik sebagai label. Ujung menempel ke titik snap; lurus mendatar atau tegak bila hampir. Saat dipanjangkan, ujungnya tidak ikut melar.
 
 ### Tahap 4. Civil Engineering 🔄
+
+Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas-symbols.md`](canvas-symbols.md). Pemilik menyetujui daftarnya, termasuk tiga simbol usulan.
 
 - ✅ 4a: tumpuan (sendi, rol, jepit, sendi dalam, pegas), elemen (balok, kolom, rangka batang Pratt), beban (terpusat, merata, segitiga, trapesium, momen), arsiran (permukaan tanah, tanah). Tab Canvas › Civil Engineering › Symbols; klik menaruh titik acuan simbol, drag menggambar ukurannya; Rotate 90° dan Flip.
 - Tumpuan: sendi, rol, jepit.
