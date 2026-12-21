@@ -24,6 +24,9 @@ pub struct ShapeTool {
 const SELECT: &str = "selectObjects";
 /// The kind of the tool that draws a dimension line on a canvas (`canvas.dimension`).
 pub const DIMENSION: &str = "dimension";
+/// The kind of the tool that places a civil-engineering symbol on a canvas (`canvas.symbol`),
+/// before the symbol's code: `symbol:support.pin`.
+pub const SYMBOL: &str = "symbol:";
 
 impl ShapeTool {
     /// Drawn from one end to the other, not corner to corner.
@@ -33,6 +36,10 @@ impl ShapeTool {
     /// A dimension line on a canvas (Canvas › Dimension): `arrow` holds its ends.
     fn dimension(&self) -> bool {
         self.kind == DIMENSION
+    }
+    /// A civil-engineering symbol on a canvas: its code after [`SYMBOL`].
+    fn symbol(&self) -> Option<&str> {
+        self.kind.strip_prefix(SYMBOL)
     }
     /// The box selects the pictures and shapes inside it.
     fn selects(&self) -> bool {
@@ -78,7 +85,9 @@ pub fn pick(app: &mut WordApp, p: &Value) -> Value {
     });
     if let Some(tool) = &app.canvas.shape_tool {
         app.canvas.want_focus = true;
-        app.status(if tool.dimension() {
+        app.status(if tool.symbol().is_some() {
+            tl!("Click on the canvas to place the symbol, or drag to draw it at a size. Esc stops.")
+        } else if tool.dimension() {
             tl!("Drag on the canvas from one end of the measure to the other, then type the measure in Label. Esc stops.")
         } else if tool.open() {
             tl!("Drag on the page to draw the line; ends dropped on a shape stick to it. Esc stops.")
@@ -171,6 +180,22 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             Ok(r) if r["selected"].as_array().is_some_and(Vec::is_empty) => app.status(tl!("No picture or shape lies wholly inside the box.")),
             Ok(_) => {}
             Err(e) => app.status(e),
+        }
+        return true;
+    }
+    if let Some(code) = tool.symbol() {
+        // A click puts its anchor there; a drag draws it over the box.
+        let (dx, dy) = (st.to.0 - st.from.0, st.to.1 - st.from.1);
+        let mut v = json!({"kind": code, "x": st.from.0.min(st.to.0), "y": st.from.1.min(st.to.1), "page": st.page});
+        if dx.abs() < CLICK && dy.abs() < CLICK {
+            v["x"] = json!(st.from.0);
+            v["y"] = json!(st.from.1);
+        } else {
+            v["width"] = json!(dx.abs());
+            v["height"] = json!(dy.abs());
+        }
+        if let Err(e) = app.run("canvas.symbol", v) {
+            app.status(e);
         }
         return true;
     }

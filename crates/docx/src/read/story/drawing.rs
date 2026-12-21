@@ -101,7 +101,9 @@ impl Reader<'_> {
             }
             // A freeform named as a dimension line is one.
             if let InlineObject::Shape { freeform: Some(_), extra, .. } = &mut obj {
-                extra.dimension = c.child("wp:docPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::dimension_of);
+                let name = c.child("wp:docPr").and_then(|p| p.attr("name"));
+                extra.dimension = name.and_then(crate::read::shape_style::dimension_of);
+                extra.symbol = name.and_then(crate::read::shape_style::symbol_of);
             }
             // A text box named as a connector's label is one.
             if let InlineObject::Shape { story: Some(_), extra, .. } = &mut obj
@@ -455,7 +457,10 @@ impl Reader<'_> {
                 }
                 // A freeform named as a dimension line is one.
                 if let InlineObject::Shape { freeform: Some(_), extra, .. } = &mut o {
-                    extra.dimension = e.child("wps:cNvPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::dimension_of);
+                    let name = e.child("wps:cNvPr").and_then(|p| p.attr("name"));
+                    extra.dimension = name.and_then(crate::read::shape_style::dimension_of);
+                    // And one named as a symbol is one.
+                    extra.symbol = name.and_then(crate::read::shape_style::symbol_of);
                 }
                 Some(o)
             };

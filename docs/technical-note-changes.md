@@ -761,3 +761,19 @@ made longer; moved or resized, its ends rather than its frame go to the snap poi
 dimension line picked, Dimension changes its ends. In DOCX it is an ordinary freeform
 (`a:custGeom`) named "Dimension <ends>", which Word draws as it is and reading makes a
 dimension line again.
+
+Civil-engineering symbols, part 1 (21 December 2026). **Canvas › Civil Engineering ›
+Symbols** places the symbols of `docs/canvas-symbols.md` groups A–D: supports (pin, roller,
+fixed, internal hinge, spring), members (beam, column, Pratt truss), loads (point, uniform,
+triangular, trapezoidal, moment) and hatching (ground, soil). Pick one in the gallery (its tile
+drawn from its own geometry), then click on the canvas to put its anchor there at its usual size,
+or drag to draw it over a box (`canvas.symbol`). The anchor is the point that matters: a
+support's joint, a member's end, a load's point of action, a hatch's corner; it goes onto the snap
+points when the symbol is placed or moved (`symbol::snapped_move`, mirrored with the symbol).
+Loads get their usual label (P, q, M). Each symbol is a freeform (`ShapeExtra::symbol`, a
+`SymbolKind`) whose geometry `canvas::symbol::geometry` makes for its frame, again whenever the
+canvas's members change: a longer truss gets more panels and a wider load more arrows, while the
+hatching, wheels and arrowheads keep their size. Outlines are open paths that come back to their
+start, so only arrowheads and joints are filled. Rotate 90° and Flip in the same group turn and
+mirror the picked symbol. In DOCX a symbol is a freeform named "Symbol <code>", which Word draws
+as it is and reading makes the same symbol again.
