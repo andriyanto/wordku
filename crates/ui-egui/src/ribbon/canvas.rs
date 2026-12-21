@@ -1,0 +1,90 @@
+//! The Canvas tab, shown while a canvas (Insert › Canvas) is selected: shapes, lines and text
+//! boxes drawn on it, its millimetre paper (shown, snapping, step) and its height.
+
+use super::common::{mi_icon, stack};
+use super::language::mi_check;
+use super::{Ui, WordApp, group, json, menu_button, small};
+
+/// Whether a canvas (one on millimetre paper) is selected, or a member of one.
+pub(crate) fn canvas_selected(s: &wordcraft_engine::Session) -> bool {
+    wordcraft_engine::cmd::canvas::selected_paper(s).is_some()
+}
+
+/// Steps the paper offers, millimetres.
+const STEPS: [f32; 5] = [0.5, 1.0, 2.0, 5.0, 10.0];
+
+pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
+    let Some((_, obj, grid)) = wordcraft_engine::cmd::canvas::selected_paper(&app.session) else { return };
+    let height_mm = obj.frame().map_or(0.0, |(_, h, _)| h * 25.4 / 72.0);
+    group(ui, "Shapes", None, app, |ui, app| {
+        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("shapes", Some("Shapes"), "Shapes", true, "insert.shape"), |ui, app| {
+            super::insert::shape_gallery(ui, app);
+        });
+        menu_button(
+            ui,
+            app,
+            crate::widgets::MenuButtonOptions::new("shape.straightConnector", Some("Lines"), "Lines", true, "insert.shape"),
+            |ui, app| {
+                for (l, k, arrow) in [
+                    ("Line", "line", "none"),
+                    ("Arrow", "line", "end"),
+                    ("Double Arrow", "line", "both"),
+                    ("Elbow Connector", "elbowConnector", "none"),
+                    ("Elbow Arrow Connector", "elbowConnector", "end"),
+                    ("Curved Connector", "curvedConnector", "none"),
+                ] {
+                    let icon = match (k, arrow) {
+                        ("line", "none") => "shape.straightConnector".to_string(),
+                        ("line", _) => "shape.straightArrowConnector".to_string(),
+                        (k, "end") => format!("shape.{}", k.replace("Connector", "ArrowConnector")),
+                        (k, _) => format!("shape.{k}"),
+                    };
+                    mi_icon(ui, app, &icon, l, "ui.drawShape", json!({"kind": k, "arrow": arrow}));
+                }
+            },
+        );
+        small(ui, app, "textBox", Some("Text Box"), "Text Box", crate::widgets::ButtonAction::new("insert.textBox", json!({}), false));
+    });
+    group(ui, "Grid", None, app, |ui, app| {
+        stack(ui, |ui| {
+            small(
+                ui,
+                app,
+                "gridlines",
+                Some("Show Grid"),
+                "Show Grid",
+                crate::widgets::ButtonAction::new("canvas.grid", json!({"show": !grid.show}), grid.show),
+            );
+            small(
+                ui,
+                app,
+                "snapGrid",
+                Some("Snap to Grid"),
+                "Snap to Grid",
+                crate::widgets::ButtonAction::new("canvas.grid", json!({"snap": !grid.snap}), grid.snap),
+            );
+            let step = grid.step_mm();
+            menu_button(
+                ui,
+                app,
+                crate::widgets::MenuButtonOptions::new("gridStep", Some("Grid Step"), "Grid Step", false, "canvas.grid"),
+                |ui, app| {
+                    for s in STEPS {
+                        let label = format!("{s} mm");
+                        mi_check(ui, app, &label, (step - s).abs() < 1e-3, "canvas.grid", json!({"step": s}));
+                    }
+                },
+            );
+        });
+    });
+    group(ui, "Size", None, app, |ui, app| {
+        ui.horizontal(|ui| {
+            ui.label(crate::tl!("Height:"));
+            let mut mm = (height_mm * 10.0).round() / 10.0;
+            let resp = ui.add(egui::DragValue::new(&mut mm).range(5.0..=1000.0).speed(1.0).suffix(" mm").max_decimals(1));
+            if resp.changed() {
+                let _ = app.run("picture.size", json!({"height": mm * 72.0 / 25.4, "lockAspect": false}));
+            }
+        });
+    });
+}

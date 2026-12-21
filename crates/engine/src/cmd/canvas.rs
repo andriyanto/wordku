@@ -10,6 +10,10 @@
 //! Format, Size, Rotate, Alt Text, Delete, Cut and Copy then act on that member, and Move or
 //! Resize and Nudge move it inside the canvas. The canvas stays the selection in the text.
 
+mod paper;
+
+pub use paper::{add_member_at, selected_paper};
+
 use serde_json::{Value, json};
 use wordcraft_doc::para::{CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
 use wordcraft_doc::{PartKind, Pos, StoryRef};
@@ -65,6 +69,12 @@ pub fn specs() -> Vec<CommandSpec> {
                 matches!(s.sel.focus.story, StoryRef::Part(id) if s.doc.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox))
                     .then_some("a drawing canvas can't go inside a text box")
             }),
+        CommandSpec::new("insert.canvasBlock", "Canvas", "Insert › Illustrations", paper::insert)
+            .params(r#"{"height"?: mm (default 60), "label"?: caption label (default "Gambar" in an Indonesian region, else "Figure")}  (a canvas on millimetre paper as wide as the text, alone in its paragraph, with a numbered caption below it; the paper shows on screen only; the canvas stays selected, so shapes drawn on it go inside it)"#)
+            .when(paper::insertable),
+        CommandSpec::new("canvas.grid", "Grid", "Canvas › Grid", paper::grid)
+            .params(r#"{"show"?: bool, "snap"?: bool, "step"?: mm (0.5–10)}  (the selected canvas's millimetre paper; with nothing to change, returns it)"#)
+            .when(paper::no_paper),
         CommandSpec::new("canvas.fit", "Fit", "Shape Format › Drawing Canvas", fit)
             .params(r#"{}  (shrinks the selected canvas's frame to its drawing: the members move to its top-left corner)"#)
             .when(has_canvas),
@@ -92,6 +102,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
         fill: p::str(v, "fill").and_then(wordcraft_doc::props::Rgb::parse).map(wordcraft_doc::fill::Fill::solid),
         stroke: p::str(v, "outline").and_then(wordcraft_doc::props::Rgb::parse),
         stroke_width: 0.75,
+        grid: None,
     };
     let props = s.typing_props();
     let at = delete_selection(s)?;
@@ -106,6 +117,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
 /// the member's index, or `None` when no canvas is selected (insert as usual).
 pub fn add_member(s: &mut Session, obj: InlineObject) -> Result<Option<usize>, CmdError> {
     let Some((pos, canvas)) = selected_canvas(s) else { return Ok(None) };
+    let grid = canvas.canvas_grid().copied();
     let InlineObject::Group { w: cw, h: ch, children, .. } = canvas else { return Ok(None) };
     if children.len() >= MAX_GROUP_CHILDREN {
         return Err(CmdError::Failed("the drawing canvas is full".into()));
@@ -122,6 +134,11 @@ pub fn add_member(s: &mut Session, obj: InlineObject) -> Result<Option<usize>, C
     let step = 12.0 * (n % 6) as f32;
     let x = ((cw - ow) / 2.0 + step).clamp(0.0, (cw - ow).max(0.0));
     let y = ((ch - oh) / 2.0 + step).clamp(0.0, (ch - oh).max(0.0));
+    // On millimetre paper that snaps, on its lines.
+    let (x, y) = match grid {
+        Some(g) => (paper::snap(&g, x), paper::snap(&g, y)),
+        None => (x, y),
+    };
     edit_canvas(s, &pos, |_, _, children| children.push(GroupChild { x, y, obj: obj.clone() }))?;
     Ok(Some(n))
 }
@@ -474,7 +491,8 @@ mod tests {
             CanvasStyle {
                 fill: wordcraft_doc::props::Rgb::parse("FFF2CC").map(wordcraft_doc::fill::Fill::solid),
                 stroke: wordcraft_doc::props::Rgb::parse("1F4E79"),
-                stroke_width: 1.5
+                stroke_width: 1.5,
+                grid: None
             }
         );
         // Members move, resize and go within the canvas.

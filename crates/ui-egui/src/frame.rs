@@ -160,6 +160,13 @@ pub fn paint(painter: &Painter, t: &Tokens, f: egui::Rect, deg: f32, dashed: boo
     }
 }
 
+/// One handle of an unturned frame (a canvas on millimetre paper shows only its bottom one).
+pub fn paint_handle(painter: &Painter, t: &Tokens, f: egui::Rect, h: Handle) {
+    let c = h.at(f);
+    painter.circle_filled(c + vec2(0.0, 0.75), HANDLE_R + 1.0, t.handle_shadow);
+    painter.circle(c, HANDLE_R, t.handle, Stroke::new(1.25, t.accent));
+}
+
 /// Where a frame turned `deg` is being dragged to: its outline, faintly filled.
 pub fn paint_outline(painter: &Painter, t: &Tokens, f: egui::Rect, deg: f32) {
     let c = outline(f, deg);

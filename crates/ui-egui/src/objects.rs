@@ -269,8 +269,17 @@ fn size_only(app: &WordApp, hit: &ObjectHit) -> bool {
     matches!(
         hit_object(app, hit),
         Some(InlineObject::Graphic { graphic, .. }) if graphic.chart.is_some() || graphic.smart_art.is_some()
-    )
+    ) || paper(app, hit)
 }
+
+/// Whether `hit` is a canvas on millimetre paper (Insert › Canvas): a block of the text as wide
+/// as it, which only gets taller or shorter, by its bottom handle.
+fn paper(app: &WordApp, hit: &ObjectHit) -> bool {
+    hit.member.is_none() && hit_object(app, hit).is_some_and(|o| o.canvas_grid().is_some())
+}
+
+/// The one handle of a canvas on millimetre paper: the middle of its bottom edge.
+const PAPER_HANDLE: frame::Handle = frame::Handle { x: 0, y: 1 };
 
 /// The object a hit is: the object at its position, or the canvas member it names.
 fn hit_object<'a>(app: &'a WordApp, hit: &ObjectHit) -> Option<&'a InlineObject> {
@@ -783,7 +792,8 @@ fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Po
         if !size_only(app, &o) && frame::rotate_handle_at(f, o.spin.deg, at) {
             return Some((o, Grab::Rotate));
         }
-        frame::handle_at(f, o.spin.deg, at).map(|h| (o, Grab::Resize(h)))
+        let paper = paper(app, &o);
+        frame::handle_at(f, o.spin.deg, at).filter(|h| !paper || *h == PAPER_HANDLE).map(|h| (o, Grab::Resize(h)))
     });
     handle.or_else(|| {
         let (page, x, y) = crate::canvas::page_at(pages, layout, scale, at)?;
@@ -1078,7 +1088,14 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
         // Handles where it can be resized and turned (body and header/footer objects,
         // not charts): else a plain frame.
         let handles = selectable_story(app, o.story) && !fixed(app, &o);
-        frame::paint(painter, t, f, o.spin.deg, editing, handles, handles && !size_only(app, &o));
+        if paper(app, &o) {
+            frame::paint(painter, t, f, o.spin.deg, editing, false, false);
+            if handles {
+                frame::paint_handle(painter, t, f, PAPER_HANDLE);
+            }
+        } else {
+            frame::paint(painter, t, f, o.spin.deg, editing, handles, handles && !size_only(app, &o));
+        }
         // What changes its proportions: a diamond on the corner or edge each handle moves.
         for (_, p) in shape_adjusts(app, layout).map(|a| a.1).unwrap_or_default() {
             if let Some(c) = point_on_screen(pages, scale, o.page, p) {

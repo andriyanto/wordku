@@ -1072,6 +1072,35 @@ fn paint_view_and_tables(pen: &Pen, name: &str) -> bool {
                 pen.line_c(&[(3.0, k), (17.0, k)], a.linear_multiply(0.6));
             }
         }
+        // Insert › Canvas: a sheet of millimetre paper with a sketch on it.
+        "paperCanvas" => {
+            pen.rect(2.5, 4.0, 17.5, 16.0, c);
+            for k in [6.25, 10.0, 13.75] {
+                pen.line_c(&[(k, 4.0), (k, 16.0)], a.linear_multiply(0.35));
+            }
+            for k in [8.0, 12.0] {
+                pen.line_c(&[(2.5, k), (17.5, k)], a.linear_multiply(0.35));
+            }
+            pen.line_c(&[(4.5, 14.0), (8.5, 8.0), (11.5, 11.5), (15.5, 6.0)], a);
+        }
+        // Snap to Grid: a corner on a grid point, held by a magnet.
+        "snapGrid" => {
+            for k in [4.0, 10.0, 16.0] {
+                for j in [4.0, 10.0, 16.0] {
+                    pen.frect(k - 0.6, j - 0.6, k + 0.6, j + 0.6, c);
+                }
+            }
+            pen.line_c(&[(10.0, 17.0), (10.0, 10.0), (17.0, 10.0)], a);
+            pen.line_c(&[(4.0, 5.5), (4.0, 2.5), (7.0, 2.5), (7.0, 5.5)], c);
+        }
+        // Grid Step: the space between two lines, measured.
+        "gridStep" => {
+            pen.line_c(&[(5.0, 3.0), (5.0, 17.0)], c);
+            pen.line_c(&[(15.0, 3.0), (15.0, 17.0)], c);
+            pen.line_c(&[(6.0, 10.0), (14.0, 10.0)], a);
+            pen.fill(&[(6.0, 10.0), (8.5, 8.5), (8.5, 11.5)], a);
+            pen.fill(&[(14.0, 10.0), (11.5, 8.5), (11.5, 11.5)], a);
+        }
         "navPane" => {
             pen.rect(3.0, 3.0, 17.0, 17.0, c);
             pen.frect(3.0, 3.0, 8.0, 17.0, a.linear_multiply(0.5));

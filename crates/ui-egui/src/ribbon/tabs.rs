@@ -129,6 +129,10 @@ pub fn contextual_tabs(s: &wordcraft_engine::Session) -> Vec<&'static str> {
     if has_chart_selected(s) {
         tabs.push("Chart Design");
     }
+    // A canvas on millimetre paper (Insert › Canvas).
+    if super::canvas::canvas_selected(s) {
+        tabs.push("Canvas");
+    }
     // Editing a header or footer.
     if super::header_footer::editing_header_footer(s) {
         tabs.push("Header & Footer");

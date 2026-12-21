@@ -1,0 +1,59 @@
+# Roadmap fitur Canvas
+
+Status: 21 Desember 2026. Fitur **Canvas** menyediakan blok gambar selebar area kerja di dalam dokumen, dengan latar kertas milimeter, untuk sketsa dan diagram. Canvas disisipkan lewat **Insert › Canvas**. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request.
+
+Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
+
+## Keputusan yang sudah diambil
+
+| Hal | Keputusan |
+|---|---|
+| Bentuk | Blok selebar area kerja (antar-margin), sendirian di paragrafnya. Tinggi bisa diubah dengan menarik pegangan di tengah tepi bawah. |
+| Latar | Kertas milimeter: garis setiap 1 mm, garis lebih tebal setiap 5 mm dan 10 mm. Hanya tampil di layar, tidak ikut dicetak, diekspor ke PDF, atau tampil di Word. |
+| Snap | Shape yang digambar menempel ke garis grid. Bisa dimatikan. Langkah grid bisa dipilih: 0,5, 1, 2, 5, atau 10 mm. |
+| Menu | Tombol **Canvas** di tab Insert, kelompok Illustrations. Tab **Canvas** kontekstual muncul saat canvas dipilih. |
+| Isi tab Canvas | Shapes standar, Lines, Text Box, Grid, dan Size. Menyusul: kelompok **Civil Engineering** dan **Dimension**. |
+| Nama blok | Caption di tengah bawah: "Gambar" + nomor otomatis (`SEQ`), lalu keterangan bebas, misalnya "Gambar 3 – Denah balok". Ikut Daftar Gambar dan rujukan silang. Labelnya "Figure" bila region bukan Indonesia. |
+| Label shape | Setiap shape bisa diberi label, dengan posisi tengah, atas, bawah, kiri, atau kanan. Label ikut berpindah bersama shape-nya. |
+| Dimensi | Shape garis ukur dengan label yang diketik manual. Ujungnya bisa dipilih: panah, tick, atau titik. |
+| Panel | Panel kanan seperti panel Formula: daftar nama blok (dari caption), daftar shape di canvas aktif, serta pengaturan grid dan snap. |
+| Di Microsoft Word | Tampil sebagai Drawing Canvas biasa tanpa latar milimeter, dengan caption biasa. Penandanya ekstensi `urn:wordku:canvas-grid` di dalam `wpc:extLst`. |
+
+## Tahapan
+
+### Tahap 1. Blok Canvas 🔄
+
+- `insert.canvasBlock`: canvas selebar teks, tinggi 60 mm, caption "Gambar n" di tengah bawahnya.
+- Latar milimeter hanya di layar (`CanvasGrid`), disimpan di DOCX sebagai ekstensi.
+- Tab kontekstual Canvas: Shapes, Lines, Text Box, Grid (Show Grid, Snap to Grid, Grid Step), Size (tinggi dalam mm).
+- Shape yang digambar di canvas jatuh di tempat ia digambar, menempel ke grid.
+- Canvas tidak bisa digeser atau diputar dengan mouse. Satu pegangan di tengah tepi bawah untuk mengubah tinggi.
+- Uji: engine (sisip, caption bernomor, label menurut region, gambar di tempat dan snap, tinggi, grid), layout (grid hanya di layar), DOCX (round trip, nilai langkah yang tidak wajar), ribbon (tab kontekstual).
+
+### Tahap 2. Snap, label, dan Arrange ⏳
+
+- Shape yang digeser atau diubah ukurannya di canvas juga menempel ke grid.
+- Label per shape dengan pilihan posisi.
+- Arrange: rata, sebar, kelompokkan, urutan depan/belakang.
+
+### Tahap 3. Dimensi ⏳
+
+- Shape garis ukur: garis, garis bantu, ujung (panah, tick, titik), dan label yang diketik manual.
+
+### Tahap 4. Civil Engineering ⏳
+
+- Tumpuan: sendi, rol, jepit.
+- Elemen: balok, kolom, rangka batang.
+- Beban: terpusat, merata, segitiga, momen.
+- Arsiran tanah, garis as/sumbu dengan bulatan nomor.
+- Penampang: persegi, I/WF, kanal, siku, pipa, tulangan, dan sengkang.
+
+### Tahap 5. Panel Canvas ⏳
+
+- Daftar nama blok (caption), klik untuk menuju blok.
+- Daftar shape di canvas aktif, klik untuk memilih.
+- Pengaturan grid dan snap.
+
+### Tahap 6. Manual ⏳
+
+- Panduan Canvas dalam format Word, dengan screenshot.

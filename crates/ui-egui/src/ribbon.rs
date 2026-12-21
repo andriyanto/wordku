@@ -10,6 +10,7 @@ use crate::widgets::{CONTENT_H, LABEL_H, big, big_toggle, group, menu_button, sm
 use crate::{WordApp, icons};
 
 mod arrange;
+mod canvas;
 mod charts;
 mod common;
 mod design;
@@ -114,6 +115,20 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     } else if !header_footer::editing_header_footer(&app.session)
         && let Some(prev) = ui.ctx().data_mut(|d| d.remove_temp::<String>(hf_prev))
         && app.ui.tab == "Header & Footer"
+    {
+        app.ui.tab = prev;
+    }
+    // Selecting a canvas (Insert › Canvas) brings up the Canvas tab; leaving it goes back.
+    let canvas_prev = egui::Id::unique("canvas_prev_tab");
+    if canvas::canvas_selected(&app.session) && app.session.math.is_none() {
+        if ui.ctx().data(|d| d.get_temp::<String>(canvas_prev)).is_none() {
+            let prev = app.ui.tab.clone();
+            ui.ctx().data_mut(|d| d.insert_temp(canvas_prev, prev));
+            app.ui.tab = "Canvas".into();
+        }
+    } else if !canvas::canvas_selected(&app.session)
+        && let Some(prev) = ui.ctx().data_mut(|d| d.remove_temp::<String>(canvas_prev))
+        && app.ui.tab == "Canvas"
     {
         app.ui.tab = prev;
     }
@@ -469,6 +484,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         "Table Layout" => table_layout(app, ui),
                         "Equation" if app.session.math.is_some() => crate::equation_tab::show(app, ui),
                         "Header & Footer" if header_footer::editing_header_footer(&app.session) => header_footer(app, ui),
+                        "Canvas" if canvas::canvas_selected(&app.session) => canvas::canvas(app, ui),
                         "Picture Format" => picture_format(app, ui),
                         "Shape Format" => shape_format(app, ui),
                         "SmartArt Design" => smart_art_design(app, ui),

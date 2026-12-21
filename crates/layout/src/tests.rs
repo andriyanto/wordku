@@ -9555,7 +9555,12 @@ fn rotated_canvas_draws_its_clipped_members_inside_the_turn() {
         ch_w: 200.0,
         ch_h: 100.0,
         children: vec![GroupChild { x: 20.0, y: 30.0, obj: member.clone() }],
-        canvas: Some(CanvasStyle { fill: Some(Fill::solid(wordcraft_doc::props::Rgb(0xF0, 0xF4, 0xFF))), stroke: None, stroke_width: 0.0 }),
+        canvas: Some(CanvasStyle {
+            fill: Some(Fill::solid(wordcraft_doc::props::Rgb(0xF0, 0xF4, 0xFF))),
+            stroke: None,
+            stroke_width: 0.0,
+            grid: None,
+        }),
     };
     // Turned draws: (turn, background rect, clip rect, member rect and its own turn).
     let turned = |draws: &[Draw]| -> (Vec<f32>, Vec<Rect>, Vec<(Rect, Vec<(Rect, f32)>)>) {
@@ -9617,6 +9622,73 @@ fn rotated_canvas_draws_its_clipped_members_inside_the_turn() {
             assert!(l.object_at(0, f.x + 5.0, cy, 0.0).is_none());
             assert!(l.object_at(0, cx, cy - 80.0, 0.0).is_some());
         }
+    }
+}
+
+/// A WordKu canvas's millimetre paper is drawn on screen only, behind its members, inside the
+/// canvas's clip: a line every millimetre, the 5 mm and 10 mm lines stronger and drawn last.
+/// Printed (no placeholders) or with the paper hidden, nothing.
+#[test]
+fn canvas_paper_is_drawn_on_screen_only() {
+    crate::test_fonts();
+    use crate::display::Draw;
+    use wordcraft_doc::para::{CanvasGrid, CanvasStyle, Float, GroupChild, ShapeKind};
+    let mm = 72.0 / 25.4;
+    let member = InlineObject::Shape {
+        kind: ShapeKind::Rectangle,
+        w: 20.0,
+        h: 20.0,
+        fill: None,
+        stroke: Some(wordcraft_doc::props::Rgb(1, 2, 3)),
+        stroke_width: 1.0,
+        float: Float::default(),
+        story: None,
+        effects: Default::default(),
+        freeform: None,
+        extra: Default::default(),
+    };
+    let canvas = |show: bool| InlineObject::Group {
+        w: 20.0 * mm,
+        h: 10.0 * mm,
+        float: Float::default(),
+        ch_w: 20.0 * mm,
+        ch_h: 10.0 * mm,
+        children: vec![GroupChild { x: 0.0, y: 0.0, obj: member.clone() }],
+        canvas: Some(CanvasStyle { fill: None, stroke: None, stroke_width: 0.0, grid: Some(CanvasGrid { show, ..Default::default() }) }),
+    };
+    // The clip's items: its lines (width), then whatever else.
+    let clip_items = |d: &Document, screen: bool| -> Vec<Option<f32>> {
+        let l = lay(d);
+        let opts = crate::display::DisplayOptions { placeholders: screen, ..Default::default() };
+        let mut out = Vec::new();
+        for draw in crate::display::page_display(d, &l.pages[0], &opts) {
+            if let Draw::Clip { items, .. } = draw {
+                out.extend(items.iter().map(|i| match i {
+                    Draw::Line { width, .. } => Some(*width),
+                    _ => None,
+                }));
+            }
+        }
+        out
+    };
+    for show in [true, false] {
+        let mut d = Document::from_text("");
+        d.insert_object(&Pos::body(0, 0), canvas(show), &Default::default()).unwrap();
+        let screen = clip_items(&d, true);
+        if show {
+            // 21 lines across and 11 down; the member last.
+            assert_eq!(screen.len(), 21 + 11 + 1, "{screen:?}");
+            assert_eq!(screen.last(), Some(&None));
+            let widths: Vec<f32> = screen.iter().flatten().copied().collect();
+            assert_eq!(widths.iter().filter(|w| **w == 0.6).count(), 3 + 2, "x 0, 10, 20 and y 0, 10 mm");
+            assert_eq!(widths.iter().filter(|w| **w == 0.4).count(), 2 + 1, "x 5, 15 and y 5 mm");
+            // The faint ones first, the strong ones over them.
+            let first_strong = widths.iter().position(|w| *w > 0.25).unwrap();
+            assert!(widths[first_strong..].iter().all(|w| *w > 0.25), "{widths:?}");
+        } else {
+            assert_eq!(screen, [None]);
+        }
+        assert_eq!(clip_items(&d, false), [None], "printed: the member alone");
     }
 }
 

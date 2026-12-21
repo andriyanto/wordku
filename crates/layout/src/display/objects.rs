@@ -450,7 +450,15 @@ pub(super) fn object_draws(o: &InlineObject, rect: Rect, outer: Spin, alpha: f32
             match o.canvas_style() {
                 // A Drawing Canvas: its background and outline, then its members clipped to its
                 // frame, all inside its turn.
-                Some(c) => spun(own, rect, vec![canvas_background(rect, c), Draw::Clip { rect, items: members }], out),
+                Some(c) => {
+                    // A WordKu canvas's millimetre paper, on screen only, behind its drawing.
+                    let mut items = match c.grid.filter(|g| g.show && opts.placeholders) {
+                        Some(g) => canvas_grid(rect, &g),
+                        None => Vec::new(),
+                    };
+                    items.extend(members);
+                    spun(own, rect, vec![canvas_background(rect, c), Draw::Clip { rect, items }], out)
+                }
                 None => spun(own, rect, members, out),
             }
         }
@@ -519,6 +527,43 @@ pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f
     let k = if bw > 0.0 { room.w / bw } else { 1.0 };
     let (fw, fh) = (w * k, h * k);
     Rect::new(room.x + (room.w - fw) / 2.0, room.y + (room.h - fh) / 2.0, fw, fh)
+}
+
+/// Most lines of millimetre paper drawn each way (a 1 mm step over a 2 m canvas).
+const MAX_GRID_LINES: usize = 2000;
+
+/// Millimetre paper over `rect`: a thin line every step, a stronger one every 5 steps and the
+/// strongest every 10, counted from the top-left corner, like printed graph paper.
+fn canvas_grid(rect: Rect, g: &wordcraft_doc::para::CanvasGrid) -> Vec<Draw> {
+    let step = g.step_pt();
+    let mut out = Vec::new();
+    if step.is_nan() || step <= 0.0 || !rect.w.is_finite() || !rect.h.is_finite() {
+        return out;
+    }
+    let line = |x0: f32, y0: f32, x1: f32, y1: f32, k: usize| {
+        let (width, color) = match k {
+            _ if k.is_multiple_of(10) => (0.6, Rgb(0x7F, 0xBF, 0xC4)),
+            _ if k.is_multiple_of(5) => (0.4, Rgb(0xA9, 0xD6, 0xD9)),
+            _ => (0.25, Rgb(0xD4, 0xEB, 0xEC)),
+        };
+        (!k.is_multiple_of(5), Draw::Line { x0, y0, x1, y1, width, color, stroke: super::Stroke::Solid, alpha: 1.0, text_bg: None })
+    };
+    // The faint lines first, so the stronger ones are drawn over them where they cross.
+    let mut strong = Vec::new();
+    let nx = ((rect.w / step + 1e-3).floor() as usize).min(MAX_GRID_LINES);
+    let ny = ((rect.h / step + 1e-3).floor() as usize).min(MAX_GRID_LINES);
+    for k in 0..=nx {
+        let x = rect.x + k as f32 * step;
+        let (faint, d) = line(x, rect.y, x, rect.y + rect.h, k);
+        if faint { out.push(d) } else { strong.push(d) }
+    }
+    for k in 0..=ny {
+        let y = rect.y + k as f32 * step;
+        let (faint, d) = line(rect.x, y, rect.x + rect.w, y, k);
+        if faint { out.push(d) } else { strong.push(d) }
+    }
+    out.extend(strong);
+    out
 }
 
 /// A Drawing Canvas's background and outline over its frame `rect`.

@@ -681,3 +681,32 @@ decimal comma, `log(8, 2)` with a decimal point), not `|`: a formula's brackets 
 when a structure is inserted and again whenever the line is built up from its linear text, which
 writes every separator as `│` (`formula::argument_separators`).
 
+
+## 38. Canvas, part 1: a drawing block on millimetre paper (21 December 2026)
+
+**Insert › Canvas** (`insert.canvasBlock`) puts a canvas for sketches and diagrams in the text:
+a Drawing Canvas as wide as the section's text, 60 mm tall, alone in its paragraph, with a
+caption below it, centred: the label ("Gambar" where the region is Indonesian, else "Figure")
+and a `SEQ` number, made by the same code as References › Insert Caption, so the numbers follow
+the document's order and Table of Figures and cross-references find them. The caption is
+ordinary text: a description is typed after the number ("Gambar 3 – Denah balok").
+
+The canvas is an ordinary `wpc:wpc` with one addition, its millimetre paper
+(`CanvasStyle::grid`, a `CanvasGrid` of step, show and snap). The paper is drawn only on screen
+(`DisplayOptions::placeholders`), inside the canvas's clip and behind its members: a line every
+step (1 mm by default), stronger ones every 5 and 10 steps, at most 2000 lines each way. Printed,
+exported to PDF, or opened in Word, the canvas is a plain canvas. In DOCX the paper rides in our
+`wpc:extLst` extension `urn:wordku:canvas-grid` as `<wku:grid step show snap/>`, beside the
+turn's extension; a hostile step is clamped to 0.5–10 mm.
+
+While a canvas is selected (or a member of it) the contextual **Canvas** tab comes up, and goes
+away when the selection leaves it: Shapes (the shape gallery), Lines (lines, arrows and
+connectors), Text Box, Grid (Show Grid, Snap to Grid, Grid Step: `canvas.grid`) and Size (its
+height in millimetres). A shape drawn on the canvas goes where it was drawn, its corners on the
+lines when the paper snaps (`canvas::add_member_at`); one inserted without a place is centred, on
+the lines too. The canvas isn't moved or turned with the mouse, and it shows one handle, in the
+middle of its bottom edge, which makes it taller or shorter; its drawing keeps its place and size.
+
+A canvas goes in the body, not in a table, header, footer or text box. Labels on shapes,
+dimension lines, the civil-engineering shapes and the Canvas pane are the next parts
+([`canvas-roadmap.md`](canvas-roadmap.md)).
