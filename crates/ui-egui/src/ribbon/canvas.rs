@@ -179,7 +179,7 @@ fn arrange_group(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// The symbols by group, as `docs/canvas-symbols.md` lists them.
-const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 6] = [
+pub(crate) const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 6] = [
     (
         "Supports",
         &[

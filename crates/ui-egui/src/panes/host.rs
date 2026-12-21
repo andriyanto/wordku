@@ -156,6 +156,7 @@ fn close(app: &mut WordApp, pane: Pane) {
         }
         None if pane == Pane::Proofing => app.spelling_review = None,
         None if pane == Pane::Formula => crate::formula_pane::close(app),
+        None if pane == Pane::Canvas => crate::canvas_pane::close(app),
         None => app.restrict.open = false,
     }
 }

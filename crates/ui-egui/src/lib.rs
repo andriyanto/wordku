@@ -53,6 +53,7 @@ pub mod async_saves;
 pub mod autoscroll;
 pub mod backstage;
 pub mod canvas;
+pub mod canvas_pane;
 pub mod caret_glide;
 pub mod chrome;
 pub mod colors;

@@ -18,7 +18,7 @@ mod symbol;
 
 pub use dimension::picked_dimension;
 pub use label::{is_label, picked_label};
-pub use paper::{add_member_at, selected_paper, snap_frame};
+pub use paper::{CanvasEntry, add_member_at, canvases, selected_paper, snap_frame};
 pub use symbol::{anchor as symbol_anchor, default_size as symbol_size, geometry as symbol_geometry, picked_section};
 
 use serde_json::{Value, json};
@@ -95,6 +95,8 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.canvasBlock", "Canvas", "Insert › Illustrations", paper::insert)
             .params(r#"{"height"?: mm (default 60), "label"?: caption label (default "Gambar" in an Indonesian region, else "Figure")}  (a canvas on millimetre paper as wide as the text, alone in its paragraph, with a numbered caption below it; the paper shows on screen only; the canvas stays selected, so shapes drawn on it go inside it)"#)
             .when(paper::insertable),
+        CommandSpec::new("canvas.goto", "Go to Canvas", "Canvas", paper::goto)
+            .params(r#"{"index": n (from 0, in document order, as the Canvas pane lists them)}  (selects that canvas)"#),
         CommandSpec::new("canvas.grid", "Grid", "Canvas › Grid", paper::grid)
             .params(r#"{"show"?: bool, "snap"?: bool, "step"?: mm (0.5–10), "snapStep"?: mm (0.5–50; the menu offers 1, 5 and 10; turns snapping on)}  (the selected canvas's millimetre paper and its snap points; with nothing to change, returns it)"#)
             .when(paper::no_paper),

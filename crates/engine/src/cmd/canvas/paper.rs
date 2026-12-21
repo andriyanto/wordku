@@ -83,6 +83,15 @@ pub(super) fn insert(s: &mut Session, v: &Value) -> CmdResult {
         para.props.align = Some(wordcraft_doc::props::Align::Center);
         para.touch();
     }
+    // At the end of the document, a plain paragraph after the caption to go on writing in.
+    let last = cap.path.0.first().is_some_and(|i| *i as usize + 1 >= s.doc.body.len());
+    if last && let Some(end) = s.doc.para(cap.story, &cap.path).map(|p| Pos { off: p.len(), ..cap.clone() }) {
+        let next = split_para(s, &end)?;
+        if let Ok(para) = s.doc.para_mut(next.story, &next.path) {
+            para.props = Default::default();
+            para.touch();
+        }
+    }
     s.sel = Selection { anchor: at, focus: end };
     sel_result(s)
 }
@@ -180,6 +189,62 @@ pub fn add_member_at(s: &mut Session, obj: &InlineObject, page: usize, x: f32, y
     Ok(Some(n))
 }
 
+/// A canvas in the document (the Canvas pane): where it is and its name, the caption below it
+/// with its number ("Gambar 2 – Denah"), or empty if it has none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CanvasEntry {
+    pub at: Pos,
+    pub name: String,
+}
+
+/// The text of paragraph `p` as it shows: its fields' results in place of the fields.
+fn shown_text(p: &wordcraft_doc::Paragraph) -> String {
+    let mut out = String::new();
+    let mut objects = p.objects_with_offsets().peekable();
+    for (i, c) in p.text.char_indices() {
+        if c == wordcraft_doc::para::OBJ {
+            if let Some((_, InlineObject::Field { result, .. })) = objects.find(|(o, _)| *o == i) {
+                out.push_str(result);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.trim().to_string()
+}
+
+/// The canvases on millimetre paper in the body of the document, in order, with their names.
+pub fn canvases(s: &Session) -> Vec<CanvasEntry> {
+    let body = &s.doc.body;
+    let mut out = Vec::new();
+    for (i, block) in body.iter().enumerate() {
+        let wordcraft_doc::Block::Para(p) = &**block else { continue };
+        for (off, o) in p.objects_with_offsets() {
+            if o.canvas_grid().is_none() {
+                continue;
+            }
+            let caption = body.get(i + 1).and_then(|b| match &**b {
+                wordcraft_doc::Block::Para(c) if c.props.style.as_deref() == Some("Caption") => Some(shown_text(c)),
+                _ => None,
+            });
+            out.push(CanvasEntry { at: Pos { story: StoryRef::Body, path: wordcraft_doc::Path::top(i), off }, name: caption.unwrap_or_default() });
+        }
+    }
+    out
+}
+
+/// `canvas.goto`: select canvas `index` (from 0, in document order, as the Canvas pane lists them).
+pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
+    let n = p::u64(v, "index").ok_or_else(|| CmdError::Params("`index`: the canvas's number, from 0".into()))?;
+    let list = canvases(s);
+    let at = usize::try_from(n).ok().and_then(|n| list.get(n)).map(|e| e.at.clone()).ok_or_else(|| CmdError::Params(format!("no canvas {n}")))?;
+    s.math = None;
+    s.member = None;
+    let end = Pos { off: at.off + wordcraft_doc::para::OBJ.len_utf8(), ..at.clone() };
+    s.sel = Selection { anchor: at, focus: end };
+    sel_result(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,6 +304,31 @@ mod tests {
             .map(|i| shown(&s, &Path::top(i)))
             .collect();
         assert_eq!(captions, ["Gambar 1", "Gambar 2"]);
+    }
+
+    /// The Canvas pane's list: each canvas with its caption as it shows; Go to selects it.
+    #[test]
+    fn canvases_are_listed_by_their_captions() {
+        let mut s = session();
+        s.run("insert.canvasBlock", &json!({})).unwrap();
+        // At the end of the document: some text, then another canvas.
+        let last = s.doc.body.len() - 1;
+        s.sel = Selection::caret(Pos::body(last, s.doc.para(StoryRef::Body, &Path::top(last)).unwrap().len()));
+        s.run("text.insert", &json!({"text": "Teks"})).unwrap();
+        s.run("insert.canvasBlock", &json!({})).unwrap();
+        // A description after the second number.
+        let list = canvases(&s);
+        let cap = Pos {
+            off: s.doc.para(StoryRef::Body, &Path::top(list[1].at.path.0[0] as usize + 1)).unwrap().len(),
+            ..Pos::body(list[1].at.path.0[0] as usize + 1, 0)
+        };
+        s.sel = Selection::caret(cap);
+        s.run("text.insert", &json!({"text": " – Denah"})).unwrap();
+        let names: Vec<String> = canvases(&s).into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["Gambar 1", "Gambar 2 – Denah"]);
+        s.run("canvas.goto", &json!({"index": 0})).unwrap();
+        assert_eq!(selected_paper(&s).map(|(p, _, _)| p), Some(canvases(&s)[0].at.clone()));
+        assert!(s.run("canvas.goto", &json!({"index": 5})).is_err());
     }
 
     /// Elsewhere than Indonesia the label is Figure.
