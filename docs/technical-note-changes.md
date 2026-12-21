@@ -777,3 +777,16 @@ hatching, wheels and arrowheads keep their size. Outlines are open paths that co
 start, so only arrowheads and joints are filled. Rotate 90° and Flip in the same group turn and
 mirror the picked symbol. In DOCX a symbol is a freeform named "Symbol <code>", which Word draws
 as it is and reading makes the same symbol again.
+
+Civil-engineering symbols, part 2 (21 December 2026). The gallery gains groups E and F of
+`docs/canvas-symbols.md`: a grid axis (a chain line with a bubble whose name is its label,
+centred in the bubble however the axis is turned or flipped), a centre line (labelled CL), and
+sections: rectangle, steel I/WF, channel, angle and pipe (filled; the pipe a single ring
+outline), a reinforced section (the concrete outline, a stirrup with a 135° hook at the cover,
+and bars along the top and the bottom), a single bar and a stirrup. A section's anchor is its
+centre. **Canvas › Section**, shown while a section is picked, sets the sizes its frame doesn't
+give, in millimetres on the page (`canvas.section`): the web and flange of an I or a channel, the
+wall of an angle or a pipe, and the cover, bar diameter and bars along the top and the bottom of
+a reinforced section (at most 20 in a row). They are kept in `ShapeExtra::symbol_params` (boxed,
+only the ones changed from the usual) and, in DOCX, after the code in the shape's name
+("Symbol section.i t1=3 t2=4"), clamped to 0.1–100 mm when read.

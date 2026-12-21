@@ -11,7 +11,7 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use wordcraft_doc::connector::{LabelPos, ShapeExtra, SymbolKind};
+use wordcraft_doc::connector::{LabelPos, ShapeExtra, SymbolKind, SymbolParams};
 use wordcraft_doc::freeform::{FreePath, Freeform};
 use wordcraft_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
 use wordcraft_doc::props::Rgb;
@@ -39,6 +39,15 @@ pub fn default_size(kind: SymbolKind) -> (f32, f32) {
         LoadMoment => (14.0, 14.0),
         HatchGround => (40.0, 3.0),
         HatchSoil => (40.0, 16.0),
+        AxisGrid => (8.0, 40.0),
+        AxisCenter => (44.0, 2.0),
+        SectionRect | SectionStirrup => (16.0, 24.0),
+        SectionI => (14.0, 24.0),
+        SectionChannel => (9.0, 24.0),
+        SectionAngle => (16.0, 16.0),
+        SectionPipe => (20.0, 20.0),
+        SectionRebar => (20.0, 28.0),
+        SectionBar => (1.6, 1.6),
     }
 }
 
@@ -47,6 +56,8 @@ fn stroke_width(kind: SymbolKind) -> f32 {
     match kind {
         SymbolKind::MemberBeam | SymbolKind::MemberColumn => 2.5,
         SymbolKind::MemberTruss => 1.2,
+        SymbolKind::AxisGrid | SymbolKind::AxisCenter => 0.5,
+        SymbolKind::SectionRect | SymbolKind::SectionRebar => 1.2,
         _ => 0.75,
     }
 }
@@ -64,7 +75,16 @@ pub fn anchor(kind: SymbolKind, w: f32, h: f32) -> (f32, f32) {
         MemberColumn | LoadPoint => (w / 2.0, h),
         MemberTruss | LoadUniform | LoadTriangular | LoadTrapezoidal => (0.0, h),
         HatchGround | HatchSoil => (0.0, 0.0),
+        AxisGrid => (w / 2.0, w / 2.0),
+        AxisCenter => (0.0, h / 2.0),
+        SectionRect | SectionI | SectionChannel | SectionAngle | SectionPipe | SectionRebar | SectionBar | SectionStirrup => (w / 2.0, h / 2.0),
     }
+}
+
+/// Where the name of a grid axis goes: in its bubble, at the top of its frame (the label is
+/// centred there rather than on the frame).
+pub(super) fn bubble(w: f32) -> (f32, f32) {
+    (w / 2.0, w / 2.0)
 }
 
 /// The label a symbol gets when it is placed, and where.
@@ -73,6 +93,8 @@ fn default_label(kind: SymbolKind) -> Option<(&'static str, LabelPos)> {
         SymbolKind::LoadPoint => Some(("P", LabelPos::Right)),
         SymbolKind::LoadUniform | SymbolKind::LoadTriangular | SymbolKind::LoadTrapezoidal => Some(("q", LabelPos::Top)),
         SymbolKind::LoadMoment => Some(("M", LabelPos::Top)),
+        SymbolKind::AxisGrid => Some(("A", LabelPos::Center)),
+        SymbolKind::AxisCenter => Some(("CL", LabelPos::Right)),
         _ => None,
     }
 }
@@ -113,6 +135,49 @@ impl Pen {
             x += step;
         }
     }
+    /// A thin chain line (long dash, gap, dot, gap) from (`x0`, `y0`) to (`x1`, `y1`).
+    fn dash_dot(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 0.01 {
+            return;
+        }
+        let (ux, uy) = (dx / len, dy / len);
+        let at = |d: f32| [x0 + ux * d, y0 + uy * d];
+        let mut d = 0.0;
+        let mut guard = 0;
+        while d < len && guard < 2000 {
+            self.line(&[at(d), at((d + mm(6.0)).min(len))]);
+            let dot = d + mm(7.5);
+            if dot < len {
+                self.line(&[at(dot), at((dot + mm(0.6)).min(len))]);
+            }
+            d += mm(9.6);
+            guard += 1;
+        }
+    }
+    /// A stirrup over (`x0`, `y0`)–(`x1`, `y1`): rounded corners and a 135° hook at the top left.
+    fn stirrup(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
+        let r = mm(1.5).min((x1 - x0) / 3.0).min((y1 - y0) / 3.0).max(0.1);
+        let mut pts = Vec::new();
+        let corner = |cx: f32, cy: f32, a0: f32, pts: &mut Vec<[f32; 2]>| {
+            for k in 0..=6 {
+                let a = a0 + std::f32::consts::FRAC_PI_2 * k as f32 / 6.0;
+                pts.push([cx + r * a.cos(), cy + r * a.sin()]);
+            }
+        };
+        use std::f32::consts::PI;
+        corner(x0 + r, y0 + r, PI, &mut pts);
+        corner(x1 - r, y0 + r, 1.5 * PI, &mut pts);
+        corner(x1 - r, y1 - r, 0.0, &mut pts);
+        corner(x0 + r, y1 - r, 0.5 * PI, &mut pts);
+        self.outline(&pts);
+        // The hook: two ends bent in at 135°, side by side.
+        let l = mm(3.5).min((x1 - x0) / 2.0);
+        let (hx, hy) = (x0 + r * 0.3, y0 + r * 0.3);
+        self.line(&[[hx, hy + mm(0.6)], [hx + l * 0.7, hy + mm(0.6) + l * 0.7]]);
+        self.line(&[[hx + mm(0.6), hy], [hx + mm(0.6) + l * 0.7, hy + l * 0.7]]);
+    }
     /// An arrow from (`x0`, `y0`) with its filled head at (`x1`, `y1`).
     fn arrow(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
         let (dx, dy) = (x1 - x0, y1 - y0);
@@ -127,8 +192,25 @@ impl Pen {
     }
 }
 
-/// The geometry of symbol `kind` in a `w` × `h` frame.
-pub fn geometry(kind: SymbolKind, w: f32, h: f32) -> Freeform {
+/// The usual sizes of a section, mm: a web's and a flange's thickness (or a wall's), the cover,
+/// the bars along the top and the bottom, a bar's diameter.
+pub fn usual(kind: SymbolKind) -> SymbolParams {
+    use SymbolKind::*;
+    match kind {
+        SectionI => SymbolParams { t1: Some(1.2), t2: Some(1.8), ..Default::default() },
+        SectionChannel => SymbolParams { t1: Some(1.4), t2: Some(1.8), ..Default::default() },
+        SectionAngle => SymbolParams { t1: Some(1.8), ..Default::default() },
+        SectionPipe => SymbolParams { t1: Some(1.4), ..Default::default() },
+        SectionRebar => SymbolParams { cover: Some(2.5), top: Some(3), bottom: Some(3), bar: Some(1.6), ..Default::default() },
+        _ => SymbolParams::default(),
+    }
+}
+
+/// The geometry of symbol `kind` with sizes `params` (unset: the usual) in a `w` × `h` frame.
+pub fn geometry(kind: SymbolKind, w: f32, h: f32, params: &SymbolParams) -> Freeform {
+    let u = usual(kind);
+    let t1 = mm(params.t1.or(u.t1).unwrap_or(1.0));
+    let t2 = mm(params.t2.or(u.t2).unwrap_or(1.0));
     use SymbolKind::*;
     let mut p = Pen(Vec::new());
     let (w, h) = (w.max(1.0), h.max(1.0));
@@ -238,6 +320,65 @@ pub fn geometry(kind: SymbolKind, w: f32, h: f32) -> Freeform {
             p.arrow(ex - tx * mm(2.2), ey - ty * mm(2.2), ex + tx * mm(0.4), ey + ty * mm(0.4));
             p.dot(cx, cy, mm(0.5));
         }
+        AxisGrid => {
+            let r = w / 2.0;
+            p.circle(cx, r, (r - 0.5).max(1.0));
+            p.dash_dot(cx, 2.0 * r, cx, h);
+        }
+        AxisCenter => p.dash_dot(0.0, h / 2.0, w, h / 2.0),
+        SectionRect => p.outline(&[[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]]),
+        SectionI => {
+            let (tw, tf) = (t1.min(w), t2.min(h / 2.0));
+            let (a, b) = (cx - tw / 2.0, cx + tw / 2.0);
+            p.filled(&[
+                [0.0, 0.0],
+                [w, 0.0],
+                [w, tf],
+                [b, tf],
+                [b, h - tf],
+                [w, h - tf],
+                [w, h],
+                [0.0, h],
+                [0.0, h - tf],
+                [a, h - tf],
+                [a, tf],
+                [0.0, tf],
+            ]);
+        }
+        SectionChannel => {
+            let (tw, tf) = (t1.min(w), t2.min(h / 2.0));
+            p.filled(&[[0.0, 0.0], [w, 0.0], [w, tf], [tw, tf], [tw, h - tf], [w, h - tf], [w, h], [0.0, h]]);
+        }
+        SectionAngle => {
+            let t = t1.min(w).min(h);
+            p.filled(&[[0.0, 0.0], [t, 0.0], [t, h - t], [w, h - t], [w, h], [0.0, h]]);
+        }
+        SectionPipe => {
+            // One ring: round the outside, across, back round the inside.
+            let (r0, cy) = (w.min(h) / 2.0, h / 2.0);
+            let r1 = (r0 - t1).max(0.0);
+            let n = 48;
+            let mut pts: Vec<[f32; 2]> = (0..=n).map(|k| k as f32 * TAU / n as f32).map(|a| [cx + r0 * a.cos(), cy + r0 * a.sin()]).collect();
+            pts.extend((0..=n).rev().map(|k| k as f32 * TAU / n as f32).map(|a| [cx + r1 * a.cos(), cy + r1 * a.sin()]));
+            p.filled(&pts);
+        }
+        SectionBar => p.dot(cx, h / 2.0, w.min(h) / 2.0),
+        SectionStirrup => p.stirrup(0.0, 0.0, w, h),
+        SectionRebar => {
+            p.outline(&[[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]]);
+            let c = mm(params.cover.or(u.cover).unwrap_or(2.5)).min(w / 3.0).min(h / 3.0);
+            p.stirrup(c, c, w - c, h - c);
+            let r = (mm(params.bar.or(u.bar).unwrap_or(1.6)) / 2.0).min((w - 2.0 * c) / 4.0).max(0.5);
+            // Bars inside the stirrup, touching it, spread across.
+            let inset = c + mm(0.4) + r;
+            for (count, y) in [(params.top.or(u.top).unwrap_or(3), inset), (params.bottom.or(u.bottom).unwrap_or(3), h - inset)] {
+                let n = count.min(SymbolParams::MAX_BARS) as usize;
+                for k in 0..n {
+                    let x = if n == 1 { cx } else { inset + (w - 2.0 * inset) * k as f32 / (n - 1) as f32 };
+                    p.dot(x, y, r);
+                }
+            }
+        }
         HatchGround => p.ground(0.0, w, 0.0, h.min(mm(2.5)), mm(2.5)),
         HatchSoil => {
             p.line(&[[0.0, 0.0], [w, 0.0]]);
@@ -264,8 +405,8 @@ pub fn geometry(kind: SymbolKind, w: f32, h: f32) -> Freeform {
 /// Draw every symbol again for its frame.
 pub(super) fn refresh(children: &mut [GroupChild]) {
     for c in children {
-        if let InlineObject::Shape { w, h, freeform, extra: ShapeExtra { symbol: Some(kind), .. }, .. } = &mut c.obj {
-            let g = geometry(*kind, *w, *h);
+        if let InlineObject::Shape { w, h, freeform, extra: ShapeExtra { symbol: Some(kind), symbol_params, .. }, .. } = &mut c.obj {
+            let g = geometry(*kind, *w, *h, &symbol_params.as_deref().copied().unwrap_or_default());
             if freeform.as_deref() != Some(&g) {
                 *freeform = Some(Arc::new(g));
             }
@@ -346,7 +487,7 @@ pub(super) fn symbol(s: &mut Session, v: &Value) -> CmdResult {
         stroke_width: stroke_width(kind),
         float: Float::default(),
         story: None,
-        freeform: Some(Arc::new(geometry(kind, w, h))),
+        freeform: Some(Arc::new(geometry(kind, w, h, &SymbolParams::default()))),
         effects: Default::default(),
         extra: ShapeExtra { symbol: Some(kind), ..Default::default() },
     };
@@ -368,6 +509,69 @@ pub(super) fn symbol(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"index": index, "kind": kind.code()}))
 }
 
+/// The section picked in the canvas, its sizes with the usual ones filled in.
+pub fn picked_section(s: &Session) -> Option<(SymbolKind, SymbolParams)> {
+    let (_, _, obj) = super::selected_member(s)?;
+    let InlineObject::Shape { extra: e @ ShapeExtra { symbol: Some(kind), .. }, .. } = obj else { return None };
+    let u = usual(*kind);
+    if u.is_empty() {
+        return None;
+    }
+    let p = e.params();
+    Some((
+        *kind,
+        SymbolParams {
+            t1: p.t1.or(u.t1),
+            t2: p.t2.or(u.t2),
+            cover: p.cover.or(u.cover),
+            top: p.top.or(u.top),
+            bottom: p.bottom.or(u.bottom),
+            bar: p.bar.or(u.bar),
+        },
+    ))
+}
+
+pub(super) fn no_section(s: &Session) -> Option<&'static str> {
+    if picked_section(s).is_some() { None } else { Some("pick a steel or reinforced section in the canvas first") }
+}
+
+/// `canvas.section`: the picked section's sizes, mm on the page: `web` and `flange` (I, channel),
+/// `wall` (angle, pipe), `cover`, `top`, `bottom` and `bar` (reinforced section). Its width and
+/// height are its frame's.
+pub(super) fn section(s: &mut Session, v: &Value) -> CmdResult {
+    let (kind, _) = picked_section(s).ok_or_else(|| CmdError::Disabled("pick a steel or reinforced section in the canvas first".into()))?;
+    let (pos, index, _) = super::selected_member(s).ok_or_else(|| CmdError::Disabled("pick a section first".into()))?;
+    let size = |k: &str| -> Result<Option<f32>, CmdError> {
+        match p::f32(v, k) {
+            Some(x) if x.is_finite() && x > 0.0 => Ok(Some(x.clamp(0.1, 100.0))),
+            Some(_) => Err(CmdError::Params(format!("`{k}`: millimetres, more than 0"))),
+            None => Ok(None),
+        }
+    };
+    let count = |k: &str| p::u64(v, k).map(|n| n.min(u64::from(SymbolParams::MAX_BARS)) as u8);
+    let (web, flange, wall, cover, bar) = (size("web")?, size("flange")?, size("wall")?, size("cover")?, size("bar")?);
+    let (top, bottom) = (count("top"), count("bottom"));
+    edit_canvas(s, &pos, |_, _, children| {
+        let Some(InlineObject::Shape { extra, .. }) = children.get_mut(index).map(|c| &mut c.obj) else { return };
+        let p = extra.symbol_params.get_or_insert_with(Default::default);
+        match kind {
+            SymbolKind::SectionI | SymbolKind::SectionChannel => {
+                p.t1 = web.or(p.t1);
+                p.t2 = flange.or(p.t2);
+            }
+            SymbolKind::SectionAngle | SymbolKind::SectionPipe => p.t1 = wall.or(p.t1),
+            _ => {
+                p.cover = cover.or(p.cover);
+                p.bar = bar.or(p.bar);
+                p.top = top.or(p.top);
+                p.bottom = bottom.or(p.bottom);
+            }
+        }
+    })?;
+    let (_, now) = picked_section(s).ok_or_else(|| CmdError::Failed("the section is gone".into()))?;
+    Ok(json!({"kind": kind.code(), "web": now.t1, "flange": now.t2, "cover": now.cover, "top": now.top, "bottom": now.bottom, "bar": now.bar}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -376,7 +580,7 @@ mod tests {
 
     fn canvas() -> (Session, wordcraft_geom::Rect) {
         let mut s = Session::new(wordcraft_doc::Document::new());
-        s.run("insert.canvasBlock", &json!({"height": 80})).unwrap();
+        s.run("insert.canvasBlock", &json!({"height": 140})).unwrap();
         let (pos, _, _) = selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;
         (s, f)
@@ -477,6 +681,71 @@ mod tests {
         let m = members(&s);
         let (_, _, f2) = m[0].obj.frame().unwrap();
         assert_eq!((f2.rot, f2.flip_h), (270.0, true));
+    }
+
+    /// A grid axis's name sits in its bubble, also when the axis is turned to run across.
+    #[test]
+    fn a_grid_axis_is_named_in_its_bubble() {
+        let (mut s, f) = canvas();
+        s.run("canvas.symbol", &json!({"kind": "axis.grid", "x": f.x + 30.0 * MM, "y": f.y + 20.0 * MM, "page": 0})).unwrap();
+        let centre = |s: &Session| {
+            let m = members(s);
+            let l = m.iter().find(|c| crate::cmd::canvas::is_label(c).is_some()).unwrap();
+            let (w, h, _) = l.obj.frame().unwrap();
+            (((l.x + w / 2.0) / MM * 100.0).round() / 100.0, ((l.y + h / 2.0) / MM * 100.0).round() / 100.0)
+        };
+        assert_eq!(centre(&s), (30.0, 20.0), "the bubble is its anchor");
+        s.run("canvas.label", &json!({"text": "B"})).unwrap();
+        assert_eq!(crate::cmd::canvas::picked_label(&s), Some(("B".into(), LabelPos::Center)));
+        // Turned a quarter right: the bubble goes to the right-hand end of the line.
+        s.run("arrange.rotate", &json!({"direction": "right"})).unwrap();
+        let c = &members(&s)[0];
+        let (w, h, _) = c.obj.frame().unwrap();
+        let want = (((c.x + w / 2.0 + (h / 2.0 - w / 2.0)) / MM * 100.0).round() / 100.0, ((c.y + h / 2.0) / MM * 100.0).round() / 100.0);
+        assert_eq!(centre(&s), want);
+    }
+
+    /// Canvas › Section: a steel section's thicknesses and a reinforced section's cover and bars
+    /// change its drawing, and come back from a file.
+    #[test]
+    fn a_section_has_its_sizes() {
+        let (mut s, f) = canvas();
+        s.run("canvas.symbol", &json!({"kind": "section.rebar", "x": f.x + 30.0 * MM, "y": f.y + 30.0 * MM, "page": 0})).unwrap();
+        let bars = |s: &Session| {
+            let InlineObject::Shape { freeform: Some(ff), .. } = &members(s)[0].obj else { panic!() };
+            ff.paths.iter().filter(|p| p.closed).count()
+        };
+        assert_eq!(bars(&s), 6, "three along the top, three along the bottom");
+        let r = s.run("canvas.section", &json!({"top": 2, "bottom": 4, "cover": 3})).unwrap();
+        assert_eq!((r["top"].clone(), r["bottom"].clone(), r["cover"].clone()), (json!(2), json!(4), json!(3.0)));
+        assert_eq!(bars(&s), 6);
+        s.run("canvas.section", &json!({"bottom": 99})).unwrap();
+        assert_eq!(bars(&s), 2 + SymbolParams::MAX_BARS as usize, "at most 20 in a row");
+        assert!(s.run("canvas.section", &json!({"cover": -1})).is_err());
+        // A steel I: its web.
+        s.run("canvas.symbol", &json!({"kind": "section.i", "x": f.x + 80.0 * MM, "y": f.y + 30.0 * MM, "page": 0})).unwrap();
+        s.run("canvas.section", &json!({"web": 3, "flange": 4})).unwrap();
+        let web = |s: &Session| {
+            let m = members(s);
+            let c = m.iter().find(|c| symbol_of(&c.obj) == Some(SymbolKind::SectionI)).unwrap();
+            let InlineObject::Shape { freeform: Some(ff), .. } = &c.obj else { panic!() };
+            ((ff.paths[0].pts[3][0] - ff.paths[0].pts[10][0]) / MM * 100.0).round() / 100.0
+        };
+        assert_eq!(web(&s), 3.0);
+        // Saved and read: the same sizes.
+        let bytes = wordcraft_docx::write(&s.doc).unwrap();
+        let doc = wordcraft_docx::read(&bytes).unwrap();
+        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let InlineObject::Group { children, .. } = canvas else { panic!() };
+        let params: Vec<SymbolParams> = children
+            .iter()
+            .filter_map(|c| match &c.obj {
+                InlineObject::Shape { extra: e @ ShapeExtra { symbol: Some(_), .. }, .. } => Some(e.params()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(params[0], SymbolParams { cover: Some(3.0), top: Some(2), bottom: Some(SymbolParams::MAX_BARS), ..Default::default() });
+        assert_eq!(params[1], SymbolParams { t1: Some(3.0), t2: Some(4.0), ..Default::default() });
     }
 
     /// Saved as DOCX: a freeform named "Symbol <code>", read back as the same symbol.

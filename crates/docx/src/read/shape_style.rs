@@ -126,16 +126,19 @@ pub(crate) fn dimension_of(name: &str) -> Option<wordcraft_doc::connector::DimEn
 /// "Symbol support.pin".
 pub(crate) const SYMBOL_NAME: &str = "Symbol ";
 
-/// The symbol named `name`.
-pub(crate) fn symbol_of(name: &str) -> Option<wordcraft_doc::connector::SymbolKind> {
-    wordcraft_doc::connector::SymbolKind::parse(name.strip_prefix(SYMBOL_NAME)?)
+/// The symbol named `name`, and its sizes ("Symbol section.i t1=1.2 t2=1.8").
+pub(crate) fn symbol_of(name: &str) -> Option<(wordcraft_doc::connector::SymbolKind, wordcraft_doc::connector::SymbolParams)> {
+    let rest = name.strip_prefix(SYMBOL_NAME)?;
+    let (code, words) = rest.split_once(' ').unwrap_or((rest, ""));
+    Some((wordcraft_doc::connector::SymbolKind::parse(code)?, wordcraft_doc::connector::SymbolParams::parse(words)))
 }
 
 /// The name a label text box, a dimension line or a symbol is written with, if it is one: a
 /// connector's or a shape's label names its shape, a dimension line its ends, a symbol its code.
 pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option<String> {
     if let Some(kind) = extra.symbol {
-        return Some(format!("{SYMBOL_NAME}{}", kind.code()));
+        let words = extra.params().words();
+        return Some(if words.is_empty() { format!("{SYMBOL_NAME}{}", kind.code()) } else { format!("{SYMBOL_NAME}{} {words}", kind.code()) });
     }
     if let Some(end) = extra.dimension {
         return Some(format!("{DIMENSION_NAME}{}", end.name()));

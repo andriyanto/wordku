@@ -103,7 +103,10 @@ impl Reader<'_> {
             if let InlineObject::Shape { freeform: Some(_), extra, .. } = &mut obj {
                 let name = c.child("wp:docPr").and_then(|p| p.attr("name"));
                 extra.dimension = name.and_then(crate::read::shape_style::dimension_of);
-                extra.symbol = name.and_then(crate::read::shape_style::symbol_of);
+                if let Some((kind, params)) = name.and_then(crate::read::shape_style::symbol_of) {
+                    extra.symbol = Some(kind);
+                    extra.symbol_params = (!params.is_empty()).then(|| Box::new(params));
+                }
             }
             // A text box named as a connector's label is one.
             if let InlineObject::Shape { story: Some(_), extra, .. } = &mut obj
@@ -460,7 +463,10 @@ impl Reader<'_> {
                     let name = e.child("wps:cNvPr").and_then(|p| p.attr("name"));
                     extra.dimension = name.and_then(crate::read::shape_style::dimension_of);
                     // And one named as a symbol is one.
-                    extra.symbol = name.and_then(crate::read::shape_style::symbol_of);
+                    if let Some((kind, params)) = name.and_then(crate::read::shape_style::symbol_of) {
+                        extra.symbol = Some(kind);
+                        extra.symbol_params = (!params.is_empty()).then(|| Box::new(params));
+                    }
                 }
                 Some(o)
             };
