@@ -10,8 +10,10 @@
 //! Format, Size, Rotate, Alt Text, Delete, Cut and Copy then act on that member, and Move or
 //! Resize and Nudge move it inside the canvas. The canvas stays the selection in the text.
 
+mod label;
 mod paper;
 
+pub use label::picked_label;
 pub use paper::{add_member_at, selected_paper, snap_frame};
 
 use serde_json::{Value, json};
@@ -75,6 +77,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("canvas.grid", "Grid", "Canvas › Grid", paper::grid)
             .params(r#"{"show"?: bool, "snap"?: bool, "step"?: mm (0.5–10), "snapStep"?: mm (0.5–50; the menu offers 1, 5 and 10; turns snapping on)}  (the selected canvas's millimetre paper and its snap points; with nothing to change, returns it)"#)
             .when(paper::no_paper),
+        CommandSpec::new("canvas.label", "Label", "Canvas › Label", label::label)
+            .params(r#"{"text"?: string (empty: no label), "position"?: "center|top|bottom|left|right"}  (the label of the shape picked in the canvas: a text box by it that follows it; with nothing to change, returns it)"#)
+            .when(label::no_shape_picked),
         CommandSpec::new("canvas.fit", "Fit", "Shape Format › Drawing Canvas", fit)
             .params(r#"{}  (shrinks the selected canvas's frame to its drawing: the members move to its top-left corner)"#)
             .when(has_canvas),
@@ -151,11 +156,16 @@ fn edit_canvas(s: &mut Session, pos: &Pos, f: impl FnOnce(&mut f32, &mut f32, &m
         return Err(CmdError::Disabled("select a drawing canvas first".into()));
     };
     f(w, h, children);
+    // Shapes' labels follow their shapes, and go with them.
+    let gone = label::place_labels(children);
     *w = clean(*w).clamp(MIN_SIDE, MAX_SIDE);
     *h = clean(*h).clamp(MIN_SIDE, MAX_SIDE);
     (*ch_w, *ch_h) = (*w, *h);
     let o = o.clone();
     para.touch();
+    for story in gone {
+        s.doc.parts.remove(&story);
+    }
     s.touch();
     Ok(o)
 }

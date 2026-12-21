@@ -71,6 +71,7 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             });
         });
     });
+    group(ui, "Label", None, app, label_group);
     group(ui, "Size", None, app, |ui, app| {
         ui.horizontal(|ui| {
             ui.label(crate::tl!("Height:"));
@@ -78,6 +79,40 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             let resp = ui.add(egui::DragValue::new(&mut mm).range(5.0..=1000.0).speed(1.0).suffix(" mm").max_decimals(1));
             if resp.changed() {
                 let _ = app.run("picture.size", json!({"height": mm * 72.0 / 25.4, "lockAspect": false}));
+            }
+        });
+    });
+}
+
+/// Where a label can sit, and its name in the menu.
+const POSITIONS: [(&str, &str); 5] = [("center", "On the Shape"), ("top", "Above"), ("bottom", "Below"), ("left", "Left"), ("right", "Right")];
+
+/// Label: the picked shape's label text (Enter or leaving the box sets it; empty takes it away)
+/// and where it sits.
+fn label_group(ui: &mut Ui, app: &mut WordApp) {
+    let enabled = crate::widgets::enabled(app, "canvas.label");
+    let current = wordcraft_engine::cmd::canvas::picked_label(&app.session);
+    let (text, pos) = current.clone().map_or((String::new(), None), |(t, p)| (t, Some(p.name())));
+    stack(ui, |ui| {
+        ui.add_enabled_ui(enabled, |ui| {
+            // What is being typed lives here until it is set.
+            let id = egui::Id::unique("canvas_label_text");
+            let mut buf = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| text.clone());
+            let resp = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(130.0).hint_text(crate::tl!("Label text")));
+            if resp.has_focus() {
+                ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+            }
+            if resp.lost_focus() {
+                ui.data_mut(|d| d.remove_temp::<String>(id));
+                if buf != text {
+                    let _ = app.run("canvas.label", json!({"text": buf}));
+                }
+            }
+        });
+        let menu = crate::widgets::MenuButtonOptions::new("alignText", Some("Position"), "Label Position", false, "canvas.label");
+        menu_button(ui, app, menu, |ui, app| {
+            for (name, label) in POSITIONS {
+                mi_check(ui, app, label, pos == Some(name), "canvas.label", json!({"position": name}));
             }
         });
     });

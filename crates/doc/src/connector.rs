@@ -241,6 +241,39 @@ pub struct ShapeExtra {
     /// a label is a text box of its own, told apart in a file by its name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label_of: Option<u32>,
+    /// On a text box that is a shape's label in a canvas (Canvas › Label): where it sits by the
+    /// shape [`Self::label_of`] names. `None` for a connector's label (on its middle).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_pos: Option<LabelPos>,
+}
+
+/// Where a shape's label sits: on it, or beside it on one side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LabelPos {
+    #[default]
+    Center,
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl LabelPos {
+    pub const ALL: [LabelPos; 5] = [LabelPos::Center, LabelPos::Top, LabelPos::Bottom, LabelPos::Left, LabelPos::Right];
+    /// Its name in commands and files.
+    pub fn name(self) -> &'static str {
+        match self {
+            LabelPos::Center => "center",
+            LabelPos::Top => "top",
+            LabelPos::Bottom => "bottom",
+            LabelPos::Left => "left",
+            LabelPos::Right => "right",
+        }
+    }
+    pub fn parse(s: &str) -> Option<LabelPos> {
+        LabelPos::ALL.into_iter().find(|p| p.name() == s)
+    }
 }
 
 /// A DrawingML preset geometry (`a:prstGeom`, ECMA-376 §20.1.9.18): the preset's name
