@@ -71,6 +71,16 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             });
         });
     });
+    group(ui, "Civil Engineering", None, app, |ui, app| {
+        let menu = crate::widgets::MenuButtonOptions::new("support", Some("Symbols"), "Civil Engineering Symbols", true, "canvas.symbol");
+        menu_button(ui, app, menu, symbol_gallery);
+        stack(ui, |ui| {
+            let right = crate::widgets::ButtonAction::new("arrange.rotate", json!({"direction": "right"}), false);
+            small(ui, app, "rotate", Some("Rotate 90°"), "Rotate the picked shape 90°", right);
+            let flip = crate::widgets::ButtonAction::new("arrange.rotate", json!({"direction": "flipH"}), false);
+            small(ui, app, "flipH", Some("Flip"), "Flip the picked shape left to right", flip);
+        });
+    });
     group(ui, "Dimension", None, app, |ui, app| {
         // A dimension line drawn on the canvas, its measure typed in Label; picked, its ends change.
         let picked = wordcraft_engine::cmd::canvas::picked_dimension(&app.session);
@@ -163,4 +173,76 @@ fn arrange_group(ui: &mut Ui, app: &mut WordApp) {
             super::common::mi(ui, app, "Send to Back", "canvas.order", json!({"to": "back"}));
         });
     });
+}
+
+/// The symbols by group, as `docs/canvas-symbols.md` lists them.
+const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 4] = [
+    (
+        "Supports",
+        &[
+            ("support.pin", "Pin"),
+            ("support.roller", "Roller"),
+            ("support.fixed", "Fixed"),
+            ("support.hinge", "Internal Hinge"),
+            ("support.spring", "Spring"),
+        ],
+    ),
+    ("Members", &[("member.beam", "Beam"), ("member.column", "Column"), ("member.truss", "Truss")]),
+    (
+        "Loads",
+        &[
+            ("load.point", "Point Load"),
+            ("load.uniform", "Uniform Load"),
+            ("load.triangular", "Triangular Load"),
+            ("load.trapezoidal", "Trapezoidal Load"),
+            ("load.moment", "Moment"),
+        ],
+    ),
+    ("Hatching", &[("hatch.ground", "Ground"), ("hatch.soil", "Soil")]),
+];
+
+/// Civil Engineering › Symbols: the symbols as tiles drawn from their own geometry; a click picks
+/// one up to be placed on the canvas.
+fn symbol_gallery(ui: &mut Ui, app: &mut WordApp) {
+    use egui::{Rect, Sense, vec2};
+    let t = crate::theme::Tokens::get(ui.ctx());
+    ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+    for (group, symbols) in SYMBOL_GROUPS {
+        ui.label(egui::RichText::new(crate::tl!(group)).small().color(t.text_dim));
+        ui.horizontal(|ui| {
+            for (code, name) in symbols.iter() {
+                let Some(kind) = wordcraft_doc::connector::SymbolKind::parse(code) else { continue };
+                let (r, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
+                let name = crate::tl!(name);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
+                crate::widgets::bg(ui, r, &resp, false, &t);
+                if ui.is_rect_visible(r) {
+                    paint_symbol(ui.painter(), Rect::from_center_size(r.center(), vec2(30.0, 30.0)), kind, t.icon);
+                }
+                if resp.on_hover_text(name).clicked() {
+                    crate::widgets::run_from_ribbon(app, "ui.drawShape", json!({"kind": format!("{}{code}", crate::shape_pen::SYMBOL)}));
+                    ui.close();
+                }
+            }
+        });
+    }
+}
+
+/// Symbol `kind` drawn in `r` from its geometry at its usual size, kept in proportion.
+fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::connector::SymbolKind, color: egui::Color32) {
+    let (wmm, hmm) = wordcraft_engine::cmd::canvas::symbol_size(kind);
+    let pt = 72.0 / 25.4;
+    let (w, h) = (wmm * pt, hmm * pt);
+    let g = wordcraft_engine::cmd::canvas::symbol_geometry(kind, w, h);
+    let k = (r.width() / w.max(1.0)).min(r.height() / h.max(1.0));
+    let origin = r.center() - egui::vec2(w * k / 2.0, h * k / 2.0);
+    let at = |p: &[f32; 2]| origin + egui::vec2(p[0] * k, p[1] * k);
+    for path in &g.paths {
+        let pts: Vec<egui::Pos2> = path.pts.iter().map(at).collect();
+        if path.closed {
+            painter.add(egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE));
+        } else {
+            painter.add(egui::Shape::line(pts, egui::Stroke::new(1.0, color)));
+        }
+    }
 }

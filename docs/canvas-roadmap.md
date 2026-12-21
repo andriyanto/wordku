@@ -41,10 +41,11 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 - Garis ukur (Canvas › Dimension): garis, batang pendek melintang di tiap ujung, ujung panah, tick, atau titik, dan ukurannya diketik sebagai label. Ujung menempel ke titik snap; lurus mendatar atau tegak bila hampir. Saat dipanjangkan, ujungnya tidak ikut melar.
 
-### Tahap 4. Civil Engineering ⏳
+### Tahap 4. Civil Engineering 🔄
 
-Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas-symbols.md`](canvas-symbols.md), untuk ditinjau sebelum dikerjakan.
+Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas-symbols.md`](canvas-symbols.md). Pemilik menyetujui daftarnya, termasuk tiga simbol usulan.
 
+- ✅ 4a: tumpuan (sendi, rol, jepit, sendi dalam, pegas), elemen (balok, kolom, rangka batang Pratt), beban (terpusat, merata, segitiga, trapesium, momen), arsiran (permukaan tanah, tanah). Tab Canvas › Civil Engineering › Symbols; klik menaruh titik acuan simbol, drag menggambar ukurannya; Rotate 90° dan Flip.
 - Tumpuan: sendi, rol, jepit.
 - Elemen: balok, kolom, rangka batang.
 - Beban: terpusat, merata, segitiga, momen.

@@ -122,9 +122,21 @@ pub(crate) fn dimension_of(name: &str) -> Option<wordcraft_doc::connector::DimEn
     wordcraft_doc::connector::DimEnd::parse(name.strip_prefix(DIMENSION_NAME)?)
 }
 
-/// The name a label text box or a dimension line is written with, if it is one: a connector's
-/// or a shape's label names its shape, a dimension line its ends.
+/// What a civil-engineering symbol (Canvas › Civil Engineering) is named, before its code:
+/// "Symbol support.pin".
+pub(crate) const SYMBOL_NAME: &str = "Symbol ";
+
+/// The symbol named `name`.
+pub(crate) fn symbol_of(name: &str) -> Option<wordcraft_doc::connector::SymbolKind> {
+    wordcraft_doc::connector::SymbolKind::parse(name.strip_prefix(SYMBOL_NAME)?)
+}
+
+/// The name a label text box, a dimension line or a symbol is written with, if it is one: a
+/// connector's or a shape's label names its shape, a dimension line its ends, a symbol its code.
 pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option<String> {
+    if let Some(kind) = extra.symbol {
+        return Some(format!("{SYMBOL_NAME}{}", kind.code()));
+    }
     if let Some(end) = extra.dimension {
         return Some(format!("{DIMENSION_NAME}{}", end.name()));
     }

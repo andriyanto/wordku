@@ -14,10 +14,12 @@ mod arrange;
 mod dimension;
 mod label;
 mod paper;
+mod symbol;
 
 pub use dimension::picked_dimension;
 pub use label::{is_label, picked_label};
 pub use paper::{add_member_at, selected_paper, snap_frame};
+pub use symbol::{anchor as symbol_anchor, default_size as symbol_size, geometry as symbol_geometry};
 
 use serde_json::{Value, json};
 use wordcraft_doc::para::{CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
@@ -101,6 +103,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(label::no_shape_picked),
         CommandSpec::new("canvas.dimension", "Dimension", "Canvas › Dimension", dimension::dimension)
             .params(r#"{"x": pt, "y": pt, "x1": pt, "y1": pt, "page"?: n, "ends"?: "arrow|tick|dot" (default arrow), "text"?: its measure, typed as its label}  (a dimension line on the selected canvas between two page points, its ends on the snap points and straight when nearly so; with no points and a dimension line picked, changes its `ends`)"#)
+            .when(paper::no_paper),
+        CommandSpec::new("canvas.symbol", "Civil Engineering", "Canvas › Civil Engineering", symbol::symbol)
+            .params(r#"{"kind": "support.pin|support.roller|support.fixed|support.hinge|support.spring|member.beam|member.column|member.truss|load.point|load.uniform|load.triangular|load.trapezoidal|load.moment|hatch.ground|hatch.soil", "x": pt, "y": pt, "page"?: n, "width"?: pt, "height"?: pt, "label"?: text (empty: none)}  (a civil-engineering symbol on the selected canvas: its anchor at the page point at its usual size, or drawn over the box given; then picked, with its usual label)"#)
             .when(paper::no_paper),
         CommandSpec::new("canvas.align", "Align", "Canvas › Arrange", arrange::align)
             .params(r#"{"to": "left|center|right|top|middle|bottom"}  (lines up the shapes picked in the canvas (Shift+click picks more) along the box around them; one shape alone, along the canvas)"#)
@@ -189,6 +194,7 @@ fn edit_canvas(s: &mut Session, pos: &Pos, f: impl FnOnce(&mut f32, &mut f32, &m
     f(w, h, children);
     // Dimension lines drawn for their frames; shapes' labels follow their shapes, and go with them.
     dimension::refresh(children);
+    symbol::refresh(children);
     let gone = label::place_labels(children);
     *w = clean(*w).clamp(MIN_SIDE, MAX_SIDE);
     *h = clean(*h).clamp(MIN_SIDE, MAX_SIDE);
@@ -459,6 +465,11 @@ pub(crate) fn member_bounds(s: &mut Session, v: &Value) -> Option<CmdResult> {
                 let inset = |[x, y, w, h]: [f32; 4]| [x + m, y + m, (w - 2.0 * m).max(0.0), (h - 2.0 * m).max(0.0)];
                 let [x, y, w, h] = paper::snap_frame(&g, inset(old), inset([c.x, c.y, w, h]), 0.0);
                 [x - m, y - m, w + 2.0 * m, h + 2.0 * m]
+            }
+            // A symbol moved: its anchor (a support's joint, a load's point) on the points.
+            Some(g) if (w - w0).abs() < 0.01 && (h - h0).abs() < 0.01 && symbol::symbol_of(&c.obj).is_some() => {
+                let (x, y) = symbol::snapped_move(&c.obj, &g, c.x, c.y).unwrap_or((c.x, c.y));
+                [x, y, w, h]
             }
             Some(g) => paper::snap_frame(&g, old, [c.x, c.y, w, h], min),
             None => [c.x, c.y, w, h],

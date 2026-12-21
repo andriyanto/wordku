@@ -250,6 +250,88 @@ pub struct ShapeExtra {
     /// its frame changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dimension: Option<DimEnd>,
+    /// A civil-engineering symbol (Canvas › Civil Engineering): a freeform whose geometry is the
+    /// symbol drawn for its frame, drawn again whenever its frame changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<SymbolKind>,
+}
+
+/// The civil-engineering symbols of a canvas (`docs/canvas-symbols.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SymbolKind {
+    #[serde(rename = "support.pin")]
+    SupportPin,
+    #[serde(rename = "support.roller")]
+    SupportRoller,
+    #[serde(rename = "support.fixed")]
+    SupportFixed,
+    #[serde(rename = "support.hinge")]
+    SupportHinge,
+    #[serde(rename = "support.spring")]
+    SupportSpring,
+    #[serde(rename = "member.beam")]
+    MemberBeam,
+    #[serde(rename = "member.column")]
+    MemberColumn,
+    #[serde(rename = "member.truss")]
+    MemberTruss,
+    #[serde(rename = "load.point")]
+    LoadPoint,
+    #[serde(rename = "load.uniform")]
+    LoadUniform,
+    #[serde(rename = "load.triangular")]
+    LoadTriangular,
+    #[serde(rename = "load.trapezoidal")]
+    LoadTrapezoidal,
+    #[serde(rename = "load.moment")]
+    LoadMoment,
+    #[serde(rename = "hatch.ground")]
+    HatchGround,
+    #[serde(rename = "hatch.soil")]
+    HatchSoil,
+}
+
+impl SymbolKind {
+    pub const ALL: [SymbolKind; 15] = [
+        SymbolKind::SupportPin,
+        SymbolKind::SupportRoller,
+        SymbolKind::SupportFixed,
+        SymbolKind::SupportHinge,
+        SymbolKind::SupportSpring,
+        SymbolKind::MemberBeam,
+        SymbolKind::MemberColumn,
+        SymbolKind::MemberTruss,
+        SymbolKind::LoadPoint,
+        SymbolKind::LoadUniform,
+        SymbolKind::LoadTriangular,
+        SymbolKind::LoadTrapezoidal,
+        SymbolKind::LoadMoment,
+        SymbolKind::HatchGround,
+        SymbolKind::HatchSoil,
+    ];
+    /// Its code, in commands and files (`support.pin`).
+    pub fn code(self) -> &'static str {
+        match self {
+            SymbolKind::SupportPin => "support.pin",
+            SymbolKind::SupportRoller => "support.roller",
+            SymbolKind::SupportFixed => "support.fixed",
+            SymbolKind::SupportHinge => "support.hinge",
+            SymbolKind::SupportSpring => "support.spring",
+            SymbolKind::MemberBeam => "member.beam",
+            SymbolKind::MemberColumn => "member.column",
+            SymbolKind::MemberTruss => "member.truss",
+            SymbolKind::LoadPoint => "load.point",
+            SymbolKind::LoadUniform => "load.uniform",
+            SymbolKind::LoadTriangular => "load.triangular",
+            SymbolKind::LoadTrapezoidal => "load.trapezoidal",
+            SymbolKind::LoadMoment => "load.moment",
+            SymbolKind::HatchGround => "hatch.ground",
+            SymbolKind::HatchSoil => "hatch.soil",
+        }
+    }
+    pub fn parse(code: &str) -> Option<SymbolKind> {
+        SymbolKind::ALL.into_iter().find(|k| k.code() == code)
+    }
 }
 
 /// The ends of a dimension line.
