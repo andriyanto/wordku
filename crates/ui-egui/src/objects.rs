@@ -531,6 +531,15 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     if let Some(index) = object.member.filter(|_| pressed && !adding) {
         return press_member(app, layout, pages, scale, at, object, index, grab);
     }
+    // Shift+click on another member of the canvas whose member is picked: picks it too (or takes
+    // it out), for Canvas › Arrange.
+    if let Some(index) = object.member.filter(|_| pressed && adding && grab == Grab::Move)
+        && !wordcraft_engine::cmd::canvas::picked_members(&app.session).is_empty()
+        && wordcraft_engine::cmd::canvas::selected_canvas(&app.session).is_some_and(|(p, _)| p == object.pos())
+    {
+        let _ = app.run("select.member", json!({"index": index, "add": true}));
+        return true;
+    }
     // Adding to the selection takes the whole canvas.
     let object = match object.member {
         Some(_) => match layout.object(&object.pos(), object.page) {
@@ -1094,12 +1103,24 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
     if let Some((o, editing)) = active(app, layout)
         && let Some(f) = screen(pages, scale, o.page, o.rect)
     {
-        // A picked canvas member: the canvas's frame around it, without handles.
+        // A picked canvas member: the canvas's frame around it, without handles, and the
+        // members picked along with it outlined.
         if o.member.is_some()
             && let Some(c) = layout.object(&o.pos(), o.page)
             && let Some(cf) = screen(pages, scale, c.page, c.rect)
         {
             frame::paint(painter, t, cf, c.spin.deg, false, false, false);
+            let canvas = app.session.doc.para_at(&o.pos()).and_then(|p| p.object_at(o.pos().off));
+            if let Some(canvas) = canvas {
+                let rects = canvas.member_rects(c.rect.x, c.rect.y, c.rect.w, c.rect.h);
+                for i in wordcraft_engine::cmd::canvas::picked_members(&app.session).into_iter().skip(1) {
+                    if let Some((_, [x, y, w, h])) = rects.iter().find(|(k, _)| *k == i)
+                        && let Some(mf) = screen(pages, scale, c.page, wordcraft_geom::Rect::new(*x, *y, *w, *h))
+                    {
+                        frame::paint(painter, t, mf, 0.0, false, false, false);
+                    }
+                }
+            }
         }
         // Handles where it can be resized and turned (body and header/footer objects,
         // not charts): else a plain frame.

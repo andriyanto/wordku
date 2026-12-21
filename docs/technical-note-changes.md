@@ -735,3 +735,14 @@ toward the shape when beside it. An empty text takes the label away. In DOCX the
 ordinary text box named "Shape Label <id> <position>", which reading makes a label again, its
 shape keeping its drawing id; Word shows the text where it was. A connector's label (on its
 middle, "Connector Label <id>") is unchanged.
+
+Arrange in a canvas (21 December 2026). A Shift+click on another member of the canvas whose
+member is picked picks it too, or takes it out (`select.member` with `add`; `CanvasMember::also`,
+`canvas::picked_members`); the members picked along with the first are outlined. **Canvas ›
+Arrange** acts on the picked shapes (labels never: they follow their shapes):
+`canvas.align` lines them up left, centre, right, top, middle or bottom along the box around
+them, or one shape alone along the canvas; `canvas.distribute` spaces three or more evenly
+between the outermost two, across or down; `canvas.order` brings them in front of the others or
+sends them behind, all the way or one step, keeps the labels in front of every shape, and keeps
+the same shapes picked where they now are. Grouping shapes inside a canvas is left out: a group
+in a canvas can't yet be picked, labelled or moved on its own.

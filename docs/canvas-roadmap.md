@@ -30,12 +30,12 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - Canvas tidak bisa digeser atau diputar dengan mouse. Satu pegangan di tengah tepi bawah untuk mengubah tinggi.
 - Uji: engine (sisip, caption bernomor, label menurut region, gambar di tempat dan snap, tinggi, grid), layout (grid hanya di layar), DOCX (round trip, nilai langkah yang tidak wajar), ribbon (tab kontekstual).
 
-### Tahap 2. Snap, label, dan Arrange 🔄
+### Tahap 2. Snap, label, dan Arrange ✅ (PR #98, #99, dan PR Arrange)
 
 - ✅ Titik snap terpisah dari langkah grid: setiap 1, 5, atau 10 mm (Canvas › Grid › Snap Every), tampil sebagai titik di kertas selama snap aktif, hanya di layar.
 - ✅ Shape yang digeser atau diubah ukurannya di canvas menempel ke titik snap, juga selama di-drag.
 - ✅ Label per shape dengan pilihan posisi (Canvas › Label): kotak teks yang ikut bergerak bersama shape-nya dan ikut terhapus bersamanya.
-- Arrange: rata, sebar, kelompokkan, urutan depan/belakang.
+- ✅ Arrange: rata, sebar, urutan depan/belakang untuk shape yang dipilih (Shift+klik menambah pilihan). Mengelompokkan shape di dalam canvas belum: grup di dalam canvas belum bisa dipilih, diberi label, atau digeser sendiri.
 
 ### Tahap 3. Dimensi ⏳
 

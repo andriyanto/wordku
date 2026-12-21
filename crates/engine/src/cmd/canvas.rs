@@ -10,10 +10,11 @@
 //! Format, Size, Rotate, Alt Text, Delete, Cut and Copy then act on that member, and Move or
 //! Resize and Nudge move it inside the canvas. The canvas stays the selection in the text.
 
+mod arrange;
 mod label;
 mod paper;
 
-pub use label::picked_label;
+pub use label::{is_label, picked_label};
 pub use paper::{add_member_at, selected_paper, snap_frame};
 
 use serde_json::{Value, json};
@@ -30,6 +31,22 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 pub struct CanvasMember {
     sel: Selection,
     pub index: usize,
+    /// Members picked along with it (Shift+click), for Canvas › Arrange.
+    pub also: Vec<usize>,
+}
+
+/// The members of the selected canvas picked (the first one picked first; Shift+click adds),
+/// those still there and pickable.
+pub fn picked_members(s: &Session) -> Vec<usize> {
+    let Some(m) = s.member.as_ref().filter(|m| m.sel == s.sel) else { return Vec::new() };
+    let Some((_, InlineObject::Group { children, .. })) = selected_canvas(s) else { return Vec::new() };
+    let mut out: Vec<usize> = Vec::new();
+    for i in std::iter::once(m.index).chain(m.also.iter().copied()) {
+        if children.get(i).is_some_and(pickable) && !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out
 }
 
 /// The canvas member picked on its own: the canvas's position, the member's index and the member.
@@ -80,6 +97,15 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("canvas.label", "Label", "Canvas › Label", label::label)
             .params(r#"{"text"?: string (empty: no label), "position"?: "center|top|bottom|left|right"}  (the label of the shape picked in the canvas: a text box by it that follows it; with nothing to change, returns it)"#)
             .when(label::no_shape_picked),
+        CommandSpec::new("canvas.align", "Align", "Canvas › Arrange", arrange::align)
+            .params(r#"{"to": "left|center|right|top|middle|bottom"}  (lines up the shapes picked in the canvas (Shift+click picks more) along the box around them; one shape alone, along the canvas)"#)
+            .when(arrange::no_pick),
+        CommandSpec::new("canvas.distribute", "Distribute", "Canvas › Arrange", arrange::distribute)
+            .params(r#"{"axis": "horizontal|vertical"}  (spaces three or more picked shapes evenly between the outermost two)"#)
+            .when(arrange::no_pick),
+        CommandSpec::new("canvas.order", "Order", "Canvas › Arrange", arrange::order)
+            .params(r#"{"to": "front|back|forward|backward"}  (brings the picked shapes in front of the others or sends them behind, all the way or one step; labels stay in front)"#)
+            .when(arrange::no_pick),
         CommandSpec::new("canvas.fit", "Fit", "Shape Format › Drawing Canvas", fit)
             .params(r#"{}  (shrinks the selected canvas's frame to its drawing: the members move to its top-left corner)"#)
             .when(has_canvas),
@@ -311,7 +337,24 @@ fn select_member(s: &mut Session, v: &Value) -> CmdResult {
     }
     let (w, h) = c.obj.frame().map(|(w, h, _)| (w, h)).unwrap_or((0.0, 0.0));
     let out = json!({"index": i, "x": c.x, "y": c.y, "width": w, "height": h, "object": serde_json::to_value(&c.obj).unwrap_or(Value::Null)});
-    s.member = Some(CanvasMember { sel: s.sel.clone(), index: i });
+    // Shift+click: one more picked along with those picked (or taken out of them).
+    if p::bool(v, "add").unwrap_or(false)
+        && let Some(m) = s.member.as_mut().filter(|m| m.sel == s.sel)
+    {
+        if m.index == i {
+            if let Some(next) = m.also.first().copied() {
+                m.also.remove(0);
+                m.index = next;
+            }
+        } else if let Some(k) = m.also.iter().position(|j| *j == i) {
+            m.also.remove(k);
+        } else {
+            m.also.push(i);
+        }
+        let picked = picked_members(s);
+        return Ok(json!({"index": i, "picked": picked}));
+    }
+    s.member = Some(CanvasMember { sel: s.sel.clone(), index: i, also: Vec::new() });
     Ok(out)
 }
 
