@@ -12,7 +12,7 @@
 
 mod paper;
 
-pub use paper::{add_member_at, selected_paper};
+pub use paper::{add_member_at, selected_paper, snap_frame};
 
 use serde_json::{Value, json};
 use wordcraft_doc::para::{CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
@@ -73,7 +73,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"height"?: mm (default 60), "label"?: caption label (default "Gambar" in an Indonesian region, else "Figure")}  (a canvas on millimetre paper as wide as the text, alone in its paragraph, with a numbered caption below it; the paper shows on screen only; the canvas stays selected, so shapes drawn on it go inside it)"#)
             .when(paper::insertable),
         CommandSpec::new("canvas.grid", "Grid", "Canvas › Grid", paper::grid)
-            .params(r#"{"show"?: bool, "snap"?: bool, "step"?: mm (0.5–10)}  (the selected canvas's millimetre paper; with nothing to change, returns it)"#)
+            .params(r#"{"show"?: bool, "snap"?: bool, "step"?: mm (0.5–10), "snapStep"?: mm (0.5–50; the menu offers 1, 5 and 10; turns snapping on)}  (the selected canvas's millimetre paper and its snap points; with nothing to change, returns it)"#)
             .when(paper::no_paper),
         CommandSpec::new("canvas.fit", "Fit", "Shape Format › Drawing Canvas", fit)
             .params(r#"{}  (shrinks the selected canvas's frame to its drawing: the members move to its top-left corner)"#)
@@ -383,13 +383,21 @@ pub(crate) fn member_bounds(s: &mut Session, v: &Value) -> Option<CmdResult> {
         return Some(Err(CmdError::Disabled("a shape can't leave its drawing canvas".into())));
     }
     let (nw, nh) = (p::f32(v, "width"), p::f32(v, "height"));
+    // On millimetre paper that snaps, what moved goes to the snap points.
+    let grid = selected_paper(s).map(|(_, _, g)| g);
     Some(edit_member(s, &pos, index, |frame, (sx, sy), c| {
+        let old = [c.x, c.y, w0, h0];
         if let Some((x, y)) = to {
             c.x = ((x - frame.x) / sx).clamp(-MAX_SIDE, MAX_SIDE);
             c.y = ((y - frame.y) / sy).clamp(-MAX_SIDE, MAX_SIDE);
         }
         let w = nw.map_or(w0, |w| w / sx).clamp(min, MAX_SIDE);
         let h = nh.map_or(h0, |h| h / sy).clamp(min, MAX_SIDE);
+        let [x, y, w, h] = match grid {
+            Some(g) => paper::snap_frame(&g, old, [c.x, c.y, w, h], min),
+            None => [c.x, c.y, w, h],
+        };
+        (c.x, c.y) = (x, y);
         if (w, h) != (w0, h0) {
             c.obj.set_size(w, h);
         }

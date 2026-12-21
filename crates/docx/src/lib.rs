@@ -89,7 +89,7 @@ pub const WRONG_PASSWORD: &str = "the password is incorrect";
 /// transform, so this rides in the extension list Word and other readers skip.
 pub(crate) const CANVAS_SPIN_EXT: &str = "urn:wordcraft:canvas-xfrm";
 /// Our `wpc:extLst` extension that makes a Drawing Canvas a WordKu canvas with millimetre paper
-/// (`<wku:grid step show snap/>`). Word ignores it and shows an ordinary canvas.
+/// (`<wku:grid step show snap snapStep/>`). Word ignores it and shows an ordinary canvas.
 pub(crate) const CANVAS_GRID_EXT: &str = "urn:wordku:canvas-grid";
 /// The namespace of the element inside [`CANVAS_GRID_EXT`].
 pub(crate) const WORDKU_CANVAS_NS: &str = "urn:wordku:canvas";

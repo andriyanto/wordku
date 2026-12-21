@@ -1491,7 +1491,7 @@ fn wordku_canvas_paper_round_trips() {
         children: Vec::new(),
         canvas: Some(CanvasStyle { fill: None, stroke: None, stroke_width: 0.0, grid }),
     };
-    let paper = CanvasGrid { step: 2.5, show: false, snap: true };
+    let paper = CanvasGrid { step: 2.5, show: false, snap: true, snap_step: 5.0 };
     let mut p = Paragraph::with_text("", CharProps::default());
     p.insert_object(0, canvas(Some(paper), 0.0), &CharProps::default()).unwrap();
     let end = p.len();
@@ -1503,7 +1503,9 @@ fn wordku_canvas_paper_round_trips() {
     let mut xml = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
     assert!(
-        xml.contains(r#"<a:ext uri="urn:wordku:canvas-grid"><wku:grid xmlns:wku="urn:wordku:canvas" step="2.5" show="0" snap="1"/></a:ext>"#),
+        xml.contains(
+            r#"<a:ext uri="urn:wordku:canvas-grid"><wku:grid xmlns:wku="urn:wordku:canvas" step="2.5" show="0" snap="1" snapStep="5"/></a:ext>"#
+        ),
         "{xml}"
     );
     assert_eq!(xml.matches("<wpc:extLst>").count(), 2, "{xml}");

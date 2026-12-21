@@ -842,7 +842,7 @@ fn group_xfrm(sppr: Option<&El>) -> Xfrm {
 }
 
 /// A WordKu canvas's millimetre paper, kept in our `wpc:extLst` extension ([`crate::CANVAS_GRID_EXT`]):
-/// `<wku:grid step="1" show="1" snap="1"/>`. `None` for any other canvas.
+/// `<wku:grid step="1" show="1" snap="1" snapStep="1"/>`. `None` for any other canvas.
 fn canvas_grid(c: &El) -> Option<wordcraft_doc::para::CanvasGrid> {
     let ext = c.child("wpc:extLst")?.els().find(|e| e.name == "a:ext" && e.attr("uri") == Some(crate::CANVAS_GRID_EXT))?;
     let g = ext.els().find(|e| e.name.ends_with(":grid") || e.name == "grid");
@@ -853,6 +853,9 @@ fn canvas_grid(c: &El) -> Option<wordcraft_doc::para::CanvasGrid> {
         }
         grid.show = g.attr("show") != Some("0");
         grid.snap = g.attr("snap") != Some("0");
+        if let Some(step) = g.attr("snapStep").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()) {
+            grid.snap_step = step.clamp(wordcraft_doc::para::CanvasGrid::SNAP_STEPS.0, wordcraft_doc::para::CanvasGrid::SNAP_STEPS.1);
+        }
     }
     Some(grid)
 }

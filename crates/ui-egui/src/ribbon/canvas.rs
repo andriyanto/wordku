@@ -12,6 +12,8 @@ pub(crate) fn canvas_selected(s: &wordcraft_engine::Session) -> bool {
 
 /// Steps the paper offers, millimetres.
 const STEPS: [f32; 5] = [0.5, 1.0, 2.0, 5.0, 10.0];
+/// Snap points it offers, millimetres apart.
+const SNAP_STEPS: [f32; 3] = [1.0, 5.0, 10.0];
 
 pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
     let Some((_, obj, grid)) = wordcraft_engine::cmd::canvas::selected_paper(&app.session) else { return };
@@ -46,35 +48,27 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
         small(ui, app, "textBox", Some("Text Box"), "Text Box", crate::widgets::ButtonAction::new("insert.textBox", json!({}), false));
     });
     group(ui, "Grid", None, app, |ui, app| {
+        let (step, snap) = (grid.step_mm(), grid.snap_mm());
         stack(ui, |ui| {
-            small(
-                ui,
-                app,
-                "gridlines",
-                Some("Show Grid"),
-                "Show Grid",
-                crate::widgets::ButtonAction::new("canvas.grid", json!({"show": !grid.show}), grid.show),
-            );
-            small(
-                ui,
-                app,
-                "snapGrid",
-                Some("Snap to Grid"),
-                "Snap to Grid",
-                crate::widgets::ButtonAction::new("canvas.grid", json!({"snap": !grid.snap}), grid.snap),
-            );
-            let step = grid.step_mm();
-            menu_button(
-                ui,
-                app,
-                crate::widgets::MenuButtonOptions::new("gridStep", Some("Grid Step"), "Grid Step", false, "canvas.grid"),
-                |ui, app| {
-                    for s in STEPS {
-                        let label = format!("{s} mm");
-                        mi_check(ui, app, &label, (step - s).abs() < 1e-3, "canvas.grid", json!({"step": s}));
-                    }
-                },
-            );
+            let show = crate::widgets::ButtonAction::new("canvas.grid", json!({"show": !grid.show}), grid.show);
+            small(ui, app, "gridlines", Some("Show Grid"), "Show Grid", show);
+            let menu = crate::widgets::MenuButtonOptions::new("gridStep", Some("Grid Step"), "Grid Step", false, "canvas.grid");
+            menu_button(ui, app, menu, |ui, app| {
+                for s in STEPS {
+                    mi_check(ui, app, &format!("{s} mm"), (step - s).abs() < 1e-3, "canvas.grid", json!({"step": s}));
+                }
+            });
+        });
+        stack(ui, |ui| {
+            let toggle = crate::widgets::ButtonAction::new("canvas.grid", json!({"snap": !grid.snap}), grid.snap);
+            small(ui, app, "snapGrid", Some("Snap to Grid"), "Snap to Grid", toggle);
+            // Where it snaps: every 1, 5 or 10 mm, shown as dots on the paper.
+            let menu = crate::widgets::MenuButtonOptions::new("snapGrid", Some("Snap Every"), "Snap Every", false, "canvas.grid");
+            menu_button(ui, app, menu, |ui, app| {
+                for s in SNAP_STEPS {
+                    mi_check(ui, app, &format!("{s} mm"), grid.snap && (snap - s).abs() < 1e-3, "canvas.grid", json!({"snapStep": s}));
+                }
+            });
         });
     });
     group(ui, "Size", None, app, |ui, app| {

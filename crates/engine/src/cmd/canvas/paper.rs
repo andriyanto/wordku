@@ -102,21 +102,50 @@ pub(super) fn grid(s: &mut Session, v: &Value) -> CmdResult {
         }
         g.step = step.clamp(CanvasGrid::STEPS.0, CanvasGrid::STEPS.1);
     }
+    if let Some(step) = p::f32(v, "snapStep") {
+        if !step.is_finite() {
+            return Err(CmdError::Params("`snapStep`: millimetres, 0.5 to 50".into()));
+        }
+        g.snap_step = step.clamp(CanvasGrid::SNAP_STEPS.0, CanvasGrid::SNAP_STEPS.1);
+        // Choosing where to snap turns snapping on.
+        g.snap = true;
+    }
     let para = s.doc.para_mut(pos.story, &pos.path)?;
     if let Some(InlineObject::Group { canvas: Some(c), .. }) = para.object_at_mut(pos.off) {
         c.grid = Some(g);
         para.touch();
     }
-    Ok(json!({"show": g.show, "snap": g.snap, "step": g.step_mm()}))
+    Ok(json!({"show": g.show, "snap": g.snap, "step": g.step_mm(), "snapStep": g.snap_mm()}))
 }
 
-/// `v` on the paper's lines when it snaps.
+/// `v` on the paper's snap points when it snaps.
 pub(super) fn snap(g: &CanvasGrid, v: f32) -> f32 {
     if !g.snap {
         return v;
     }
-    let step = g.step_pt();
+    let step = g.snap_pt();
     (v / step).round() * step
+}
+
+/// A member's frame (`x`, `y`, `w`, `h` in the canvas) moved or resized from `old` to `new`, on
+/// the snap points: moved, its top-left corner goes to the nearest point and it keeps its size;
+/// resized, each edge that moved goes to the nearest point (never smaller than `min`).
+pub fn snap_frame(g: &CanvasGrid, old: [f32; 4], new: [f32; 4], min: f32) -> [f32; 4] {
+    if !g.snap {
+        return new;
+    }
+    let [ox, oy, ow, oh] = old;
+    let [x, y, w, h] = new;
+    let same = |a: f32, b: f32| (a - b).abs() < 0.01;
+    if same(w, ow) && same(h, oh) {
+        return [snap(g, x), snap(g, y), w, h];
+    }
+    let edge = |now: f32, was: f32| if same(now, was) { now } else { snap(g, now) };
+    let (l, t) = (edge(x, ox), edge(y, oy));
+    let (r, b) = (edge(x + w, ox + ow), edge(y + h, oy + oh));
+    // A line keeps no width (or height) of its own.
+    let least = |was: f32| if was == 0.0 { 0.0 } else { min };
+    [l, t, (r - l).max(least(ow)), (b - t).max(least(oh))]
 }
 
 /// With a WordKu canvas selected, put `obj` (already sized as drawn) where it was drawn: at page
@@ -141,7 +170,7 @@ pub fn add_member_at(s: &mut Session, obj: &InlineObject, page: usize, x: f32, y
     let (x0, y0) = (snap(&g, cx).clamp(0.0, r.w), snap(&g, cy).clamp(0.0, r.h));
     let (x1, y1) = (snap(&g, cx + ow).clamp(0.0, r.w), snap(&g, cy + oh).clamp(0.0, r.h));
     // A line keeps no height (or width) of its own; any other shape at least one step.
-    let least = if obj.frame().is_some_and(|(w, h, _)| w == 0.0 || h == 0.0) { 0.0 } else { g.step_pt().min(ow).min(oh).max(1.0) };
+    let least = if obj.frame().is_some_and(|(w, h, _)| w == 0.0 || h == 0.0) { 0.0 } else { g.snap_pt().min(ow).min(oh).max(1.0) };
     obj.set_size((x1 - x0).max(least.min(ow)), (y1 - y0).max(least.min(oh)));
     if let Some(f) = obj.float_mut() {
         let (flip_h, flip_v) = (f.flip_h, f.flip_v);
@@ -268,6 +297,47 @@ mod tests {
         assert_eq!(grid, CanvasGrid::default());
     }
 
+    /// Snap every 5 mm: a shape drawn, moved or resized on the paper lands on the 5 mm points.
+    /// Moved, it keeps its size; resized, the edges that moved go to the points.
+    #[test]
+    fn shapes_snap_to_the_chosen_step_when_drawn_moved_and_resized() {
+        let mut s = session();
+        s.run("insert.canvasBlock", &json!({})).unwrap();
+        let r = s.run("canvas.grid", &json!({"snap": false, "snapStep": 5})).unwrap();
+        assert_eq!((r["snap"].clone(), r["snapStep"].clone()), (json!(true), json!(5.0)), "choosing a step turns snapping on");
+        let (pos, _, _) = selected_paper(&s).unwrap();
+        let f = s.layout().object(&pos, 0).unwrap().rect;
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        let member = |s: &Session| {
+            let (_, c, _) = selected_paper(s).unwrap();
+            let InlineObject::Group { children, .. } = c else { panic!() };
+            let (w, h, _) = children[0].obj.frame().unwrap();
+            [children[0].x, children[0].y, w, h]
+        };
+        s.run(
+            "insert.shape",
+            &json!({"kind": "rectangle", "x": f.x + mm(12.0), "y": f.y + mm(3.0), "width": mm(21.0), "height": mm(8.0), "page": 0}),
+        )
+        .unwrap();
+        let [x, y, w, h] = member(&s);
+        assert!(near(x, mm(10.0)) && near(y, mm(5.0)) && near(w, mm(25.0)) && near(h, mm(5.0)), "{:?}", [x, y, w, h].map(|v| v / mm(1.0)));
+        // Moved: its corner to the nearest point, its size kept.
+        s.run("select.member", &json!({"index": 0})).unwrap();
+        s.run("arrange.bounds", &json!({"page": 0, "x": f.x + mm(33.0), "y": f.y + mm(18.0)})).unwrap();
+        let [x, y, w2, h2] = member(&s);
+        assert!(near(x, mm(35.0)) && near(y, mm(20.0)) && near(w2, w) && near(h2, h), "{:?}", [x, y, w2, h2].map(|v| v / mm(1.0)));
+        // Resized from its right edge: that edge to a point, the left one stays.
+        s.run("arrange.bounds", &json!({"page": 0, "x": f.x + x, "y": f.y + y, "width": mm(31.0), "height": h})).unwrap();
+        let [x2, _, w3, h3] = member(&s);
+        assert!(near(x2, x) && near(w3, mm(30.0)) && near(h3, h), "{:?}", [x2, w3, h3].map(|v| v / mm(1.0)));
+        // Snapping off: exactly where it is put.
+        s.run("canvas.grid", &json!({"snap": false})).unwrap();
+        s.run("select.member", &json!({"index": 0})).unwrap();
+        s.run("arrange.bounds", &json!({"page": 0, "x": f.x + 40.5, "y": f.y + 20.25})).unwrap();
+        let [x, y, ..] = member(&s);
+        assert!(near(x, 40.5) && near(y, 20.25));
+    }
+
     /// Canvas › Grid: show, snap and step, kept on the canvas; an ordinary Drawing Canvas has no paper.
     #[test]
     fn the_grid_is_set_on_the_selected_canvas() {
@@ -276,8 +346,8 @@ mod tests {
         assert!(s.run("canvas.grid", &json!({"show": false})).is_err(), "a Drawing Canvas has no paper");
         s.run("insert.canvasBlock", &json!({})).unwrap();
         let r = s.run("canvas.grid", &json!({"show": false, "step": 5})).unwrap();
-        assert_eq!(r, json!({"show": false, "snap": true, "step": 5.0}));
-        assert_eq!(selected_paper(&s).unwrap().2, CanvasGrid { step: 5.0, show: false, snap: true });
+        assert_eq!(r, json!({"show": false, "snap": true, "step": 5.0, "snapStep": 1.0}));
+        assert_eq!(selected_paper(&s).unwrap().2, CanvasGrid { step: 5.0, show: false, snap: true, snap_step: 1.0 });
         s.run("canvas.grid", &json!({"step": 1000})).unwrap();
         assert_eq!(selected_paper(&s).unwrap().2.step, 10.0);
     }
