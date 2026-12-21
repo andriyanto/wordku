@@ -254,6 +254,88 @@ pub struct ShapeExtra {
     /// symbol drawn for its frame, drawn again whenever its frame changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbol: Option<SymbolKind>,
+    /// A section symbol's sizes (Canvas › Section), where they differ from its usual ones.
+    /// Boxed: most shapes have none, and the shape stays small.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub symbol_params: Option<Box<SymbolParams>>,
+}
+
+/// The sizes of a section symbol that its frame doesn't give, millimetres on the page (`None`:
+/// the usual one). Which mean what depends on the section: `t1` is a web's or a wall's
+/// thickness, `t2` a flange's; `cover`, `top`, `bottom` and `bar` lay out a reinforced section.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SymbolParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t1: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t2: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar: Option<f32>,
+}
+
+impl ShapeExtra {
+    /// A section symbol's sizes (none set: all usual).
+    pub fn params(&self) -> SymbolParams {
+        self.symbol_params.as_deref().copied().unwrap_or_default()
+    }
+}
+
+impl SymbolParams {
+    pub fn is_empty(&self) -> bool {
+        *self == SymbolParams::default()
+    }
+    /// Its sizes as `key=value` words (in a file's shape name), the set ones only.
+    pub fn words(&self) -> String {
+        let mut out = Vec::new();
+        let num = |v: f32| format!("{}", (v * 100.0).round() / 100.0);
+        if let Some(v) = self.t1 {
+            out.push(format!("t1={}", num(v)));
+        }
+        if let Some(v) = self.t2 {
+            out.push(format!("t2={}", num(v)));
+        }
+        if let Some(v) = self.cover {
+            out.push(format!("cover={}", num(v)));
+        }
+        if let Some(v) = self.top {
+            out.push(format!("top={v}"));
+        }
+        if let Some(v) = self.bottom {
+            out.push(format!("bottom={v}"));
+        }
+        if let Some(v) = self.bar {
+            out.push(format!("bar={}", num(v)));
+        }
+        out.join(" ")
+    }
+    /// Sizes read back from [`Self::words`]; hostile values are kept in range.
+    pub fn parse(words: &str) -> SymbolParams {
+        let mut p = SymbolParams::default();
+        for w in words.split_whitespace() {
+            let Some((k, v)) = w.split_once('=') else { continue };
+            let mm = || v.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.1, 100.0));
+            let count = || v.parse::<u8>().ok().map(|n| n.clamp(0, Self::MAX_BARS));
+            match k {
+                "t1" => p.t1 = mm(),
+                "t2" => p.t2 = mm(),
+                "cover" => p.cover = mm(),
+                "top" => p.top = count(),
+                "bottom" => p.bottom = count(),
+                "bar" => p.bar = mm(),
+                _ => {}
+            }
+        }
+        p
+    }
+    /// Most bars in a row of a reinforced section.
+    pub const MAX_BARS: u8 = 20;
 }
 
 /// The civil-engineering symbols of a canvas (`docs/canvas-symbols.md`).
@@ -289,10 +371,30 @@ pub enum SymbolKind {
     HatchGround,
     #[serde(rename = "hatch.soil")]
     HatchSoil,
+    #[serde(rename = "axis.grid")]
+    AxisGrid,
+    #[serde(rename = "axis.center")]
+    AxisCenter,
+    #[serde(rename = "section.rect")]
+    SectionRect,
+    #[serde(rename = "section.i")]
+    SectionI,
+    #[serde(rename = "section.channel")]
+    SectionChannel,
+    #[serde(rename = "section.angle")]
+    SectionAngle,
+    #[serde(rename = "section.pipe")]
+    SectionPipe,
+    #[serde(rename = "section.rebar")]
+    SectionRebar,
+    #[serde(rename = "section.bar")]
+    SectionBar,
+    #[serde(rename = "section.stirrup")]
+    SectionStirrup,
 }
 
 impl SymbolKind {
-    pub const ALL: [SymbolKind; 15] = [
+    pub const ALL: [SymbolKind; 25] = [
         SymbolKind::SupportPin,
         SymbolKind::SupportRoller,
         SymbolKind::SupportFixed,
@@ -308,6 +410,16 @@ impl SymbolKind {
         SymbolKind::LoadMoment,
         SymbolKind::HatchGround,
         SymbolKind::HatchSoil,
+        SymbolKind::AxisGrid,
+        SymbolKind::AxisCenter,
+        SymbolKind::SectionRect,
+        SymbolKind::SectionI,
+        SymbolKind::SectionChannel,
+        SymbolKind::SectionAngle,
+        SymbolKind::SectionPipe,
+        SymbolKind::SectionRebar,
+        SymbolKind::SectionBar,
+        SymbolKind::SectionStirrup,
     ];
     /// Its code, in commands and files (`support.pin`).
     pub fn code(self) -> &'static str {
@@ -327,6 +439,16 @@ impl SymbolKind {
             SymbolKind::LoadMoment => "load.moment",
             SymbolKind::HatchGround => "hatch.ground",
             SymbolKind::HatchSoil => "hatch.soil",
+            SymbolKind::AxisGrid => "axis.grid",
+            SymbolKind::AxisCenter => "axis.center",
+            SymbolKind::SectionRect => "section.rect",
+            SymbolKind::SectionI => "section.i",
+            SymbolKind::SectionChannel => "section.channel",
+            SymbolKind::SectionAngle => "section.angle",
+            SymbolKind::SectionPipe => "section.pipe",
+            SymbolKind::SectionRebar => "section.rebar",
+            SymbolKind::SectionBar => "section.bar",
+            SymbolKind::SectionStirrup => "section.stirrup",
         }
     }
     pub fn parse(code: &str) -> Option<SymbolKind> {

@@ -81,6 +81,9 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "flipH", Some("Flip"), "Flip the picked shape left to right", flip);
         });
     });
+    if let Some((kind, sizes)) = wordcraft_engine::cmd::canvas::picked_section(&app.session) {
+        group(ui, "Section", None, app, |ui, app| section_group(ui, app, kind, sizes));
+    }
     group(ui, "Dimension", None, app, |ui, app| {
         // A dimension line drawn on the canvas, its measure typed in Label; picked, its ends change.
         let picked = wordcraft_engine::cmd::canvas::picked_dimension(&app.session);
@@ -176,7 +179,7 @@ fn arrange_group(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// The symbols by group, as `docs/canvas-symbols.md` lists them.
-const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 4] = [
+const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 6] = [
     (
         "Supports",
         &[
@@ -199,6 +202,20 @@ const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 4] = [
         ],
     ),
     ("Hatching", &[("hatch.ground", "Ground"), ("hatch.soil", "Soil")]),
+    ("Axes", &[("axis.grid", "Grid Axis"), ("axis.center", "Centre Line")]),
+    (
+        "Sections",
+        &[
+            ("section.rect", "Rectangle"),
+            ("section.i", "I / WF"),
+            ("section.channel", "Channel"),
+            ("section.angle", "Angle"),
+            ("section.pipe", "Pipe"),
+            ("section.rebar", "Reinforced"),
+            ("section.bar", "Bar"),
+            ("section.stirrup", "Stirrup"),
+        ],
+    ),
 ];
 
 /// Civil Engineering › Symbols: the symbols as tiles drawn from their own geometry; a click picks
@@ -233,7 +250,7 @@ fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::con
     let (wmm, hmm) = wordcraft_engine::cmd::canvas::symbol_size(kind);
     let pt = 72.0 / 25.4;
     let (w, h) = (wmm * pt, hmm * pt);
-    let g = wordcraft_engine::cmd::canvas::symbol_geometry(kind, w, h);
+    let g = wordcraft_engine::cmd::canvas::symbol_geometry(kind, w, h, &Default::default());
     let k = (r.width() / w.max(1.0)).min(r.height() / h.max(1.0));
     let origin = r.center() - egui::vec2(w * k / 2.0, h * k / 2.0);
     let at = |p: &[f32; 2]| origin + egui::vec2(p[0] * k, p[1] * k);
@@ -245,4 +262,38 @@ fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::con
             painter.add(egui::Shape::line(pts, egui::Stroke::new(1.0, color)));
         }
     }
+}
+
+/// Section: the picked section's sizes on the page (its width and height are its frame's).
+fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector::SymbolKind, p: wordcraft_doc::connector::SymbolParams) {
+    use wordcraft_doc::connector::SymbolKind::*;
+    let size = |ui: &mut Ui, app: &mut WordApp, label: &str, key: &str, now: Option<f32>| {
+        ui.horizontal(|ui| {
+            ui.label(crate::tl!(label));
+            let mut v = now.unwrap_or(1.0);
+            if ui.add(egui::DragValue::new(&mut v).range(0.1..=100.0).speed(0.1).suffix(" mm").max_decimals(1)).changed() {
+                let _ = app.run("canvas.section", json!({key: v}));
+            }
+        });
+    };
+    stack(ui, |ui| match kind {
+        SectionI | SectionChannel => {
+            size(ui, app, "Web:", "web", p.t1);
+            size(ui, app, "Flange:", "flange", p.t2);
+        }
+        SectionAngle | SectionPipe => size(ui, app, "Wall:", "wall", p.t1),
+        _ => {
+            size(ui, app, "Cover:", "cover", p.cover);
+            size(ui, app, "Bar:", "bar", p.bar);
+            ui.horizontal(|ui| {
+                for (label, key, now) in [("Top:", "top", p.top), ("Bottom:", "bottom", p.bottom)] {
+                    ui.label(crate::tl!(label));
+                    let mut n = now.unwrap_or(0);
+                    if ui.add(egui::DragValue::new(&mut n).range(0..=wordcraft_doc::connector::SymbolParams::MAX_BARS)).changed() {
+                        let _ = app.run("canvas.section", json!({key: n}));
+                    }
+                }
+            });
+        }
+    });
 }

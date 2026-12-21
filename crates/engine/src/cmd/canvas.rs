@@ -19,7 +19,7 @@ mod symbol;
 pub use dimension::picked_dimension;
 pub use label::{is_label, picked_label};
 pub use paper::{add_member_at, selected_paper, snap_frame};
-pub use symbol::{anchor as symbol_anchor, default_size as symbol_size, geometry as symbol_geometry};
+pub use symbol::{anchor as symbol_anchor, default_size as symbol_size, geometry as symbol_geometry, picked_section};
 
 use serde_json::{Value, json};
 use wordcraft_doc::para::{CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
@@ -107,6 +107,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("canvas.symbol", "Civil Engineering", "Canvas › Civil Engineering", symbol::symbol)
             .params(r#"{"kind": "support.pin|support.roller|support.fixed|support.hinge|support.spring|member.beam|member.column|member.truss|load.point|load.uniform|load.triangular|load.trapezoidal|load.moment|hatch.ground|hatch.soil", "x": pt, "y": pt, "page"?: n, "width"?: pt, "height"?: pt, "label"?: text (empty: none)}  (a civil-engineering symbol on the selected canvas: its anchor at the page point at its usual size, or drawn over the box given; then picked, with its usual label)"#)
             .when(paper::no_paper),
+        CommandSpec::new("canvas.section", "Section", "Canvas › Civil Engineering", symbol::section)
+            .params(r#"{"web"?: mm, "flange"?: mm (I, channel), "wall"?: mm (angle, pipe), "cover"?: mm, "top"?: bars, "bottom"?: bars, "bar"?: mm (reinforced section)}  (the picked section's sizes on the page; its width and height are its frame's; returns them)"#)
+            .when(symbol::no_section),
         CommandSpec::new("canvas.align", "Align", "Canvas › Arrange", arrange::align)
             .params(r#"{"to": "left|center|right|top|middle|bottom"}  (lines up the shapes picked in the canvas (Shift+click picks more) along the box around them; one shape alone, along the canvas)"#)
             .when(arrange::no_pick),

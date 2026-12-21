@@ -48,6 +48,16 @@ fn place(pos: LabelPos, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
     [lx, ly, lw, lh]
 }
 
+/// Point (`px`, `py`) of a `w` × `h` frame at (`x`, `y`), mirrored and turned with it, in the canvas.
+fn on_page(x: f32, y: f32, w: f32, h: f32, f: &Float, (px, py): (f32, f32)) -> (f32, f32) {
+    let px = if f.flip_h { w - px } else { px };
+    let py = if f.flip_v { h - py } else { py };
+    let (dx, dy) = (px - w / 2.0, py - h / 2.0);
+    let a = f.rot.to_radians();
+    let (sin, cos) = a.sin_cos();
+    (x + w / 2.0 + dx * cos - dy * sin, y + h / 2.0 + dx * sin + dy * cos)
+}
+
 /// Whether `c` is a shape's label (not a connector's).
 pub fn is_label(c: &GroupChild) -> Option<(u32, LabelPos)> {
     match &c.obj {
@@ -66,18 +76,24 @@ fn shape_id(c: &GroupChild) -> u32 {
 /// Put each label by its shape, and take out the labels whose shape is gone. Returns the text
 /// box stories of the labels taken out.
 pub(super) fn place_labels(children: &mut Vec<GroupChild>) -> Vec<u32> {
-    let shapes: Vec<(u32, [f32; 4])> = children
+    // Each shape's frame, and where a label on it is centred when that isn't the frame's middle
+    // (a grid axis's bubble).
+    let shapes: Vec<(u32, [f32; 4], Option<(f32, f32)>)> = children
         .iter()
         .filter(|c| is_label(c).is_none())
         .filter_map(|c| {
             let id = shape_id(c);
-            let (w, h, _) = c.obj.frame()?;
-            (id != 0).then_some((id, [c.x, c.y, w, h]))
+            let (w, h, f) = c.obj.frame()?;
+            let centre = match super::symbol::symbol_of(&c.obj) {
+                Some(wordcraft_doc::connector::SymbolKind::AxisGrid) => Some(on_page(c.x, c.y, w, h, f, super::symbol::bubble(w))),
+                _ => None,
+            };
+            (id != 0).then_some((id, [c.x, c.y, w, h], centre))
         })
         .collect();
     let mut gone = Vec::new();
     children.retain(|c| match is_label(c) {
-        Some((id, _)) if !shapes.iter().any(|(s, _)| *s == id) => {
+        Some((id, _)) if !shapes.iter().any(|(s, ..)| *s == id) => {
             if let InlineObject::Shape { story: Some(story), .. } = &c.obj {
                 gone.push(*story);
             }
@@ -87,8 +103,11 @@ pub(super) fn place_labels(children: &mut Vec<GroupChild>) -> Vec<u32> {
     });
     for c in children.iter_mut() {
         let Some((id, pos)) = is_label(c) else { continue };
-        let Some((_, frame)) = shapes.iter().find(|(s, _)| *s == id) else { continue };
-        let [x, y, w, h] = place(pos, *frame);
+        let Some((_, frame, centre)) = shapes.iter().find(|(s, ..)| *s == id) else { continue };
+        let [x, y, w, h] = match (pos, centre) {
+            (LabelPos::Center, Some((cx, cy))) => [cx - LABEL_W / 2.0, cy - LABEL_H / 2.0, LABEL_W, LABEL_H],
+            _ => place(pos, *frame),
+        };
         (c.x, c.y) = (x, y);
         c.obj.set_size(w, h);
     }
