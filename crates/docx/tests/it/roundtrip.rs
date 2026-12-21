@@ -1394,6 +1394,7 @@ fn drawing_canvas_round_trips() {
         fill: Some(Fill::Solid { color: Rgb(0xF0, 0xF4, 0xFF), transparency: 25.0 }),
         stroke: Some(Rgb(0x20, 0x40, 0x80)),
         stroke_width: 1.5,
+        grid: None,
     };
     let canvas = InlineObject::Group {
         w: 432.0,
@@ -1449,7 +1450,7 @@ fn rotated_drawing_canvas_round_trips() {
         ch_w: 200.0,
         ch_h: 100.0,
         children: vec![GroupChild { x: 10.0, y: 20.0, obj: member.clone() }],
-        canvas: Some(CanvasStyle { fill: Some(Fill::solid(Rgb(0xF0, 0xF4, 0xFF))), stroke: None, stroke_width: 0.0 }),
+        canvas: Some(CanvasStyle { fill: Some(Fill::solid(Rgb(0xF0, 0xF4, 0xFF))), stroke: None, stroke_width: 0.0, grid: None }),
     };
     let square = Float { wrap: Wrap::Square, ..Default::default() };
     let mut p = Paragraph::with_text("c", CharProps::default());
@@ -1473,6 +1474,48 @@ fn rotated_drawing_canvas_round_trips() {
     assert!(canvas.is_some());
     assert_eq!(children.len(), 1);
     assert_eq!(children[0].obj.frame().unwrap().2.rot, 15.0);
+}
+
+/// A WordKu canvas (Insert › Canvas): its millimetre paper rides in our `wpc:extLst`
+/// extension, next to a turn's, and comes back; an ordinary canvas gets none. A file whose
+/// extension has a hostile step gets one within range.
+#[test]
+fn wordku_canvas_paper_round_trips() {
+    use wordcraft_doc::para::{CanvasGrid, CanvasStyle};
+    let canvas = |grid: Option<CanvasGrid>, rot: f32| InlineObject::Group {
+        w: 300.0,
+        h: 170.0,
+        float: Float { rot, ..Default::default() },
+        ch_w: 300.0,
+        ch_h: 170.0,
+        children: Vec::new(),
+        canvas: Some(CanvasStyle { fill: None, stroke: None, stroke_width: 0.0, grid }),
+    };
+    let paper = CanvasGrid { step: 2.5, show: false, snap: true };
+    let mut p = Paragraph::with_text("", CharProps::default());
+    p.insert_object(0, canvas(Some(paper), 0.0), &CharProps::default()).unwrap();
+    let end = p.len();
+    p.insert_object(end, canvas(Some(CanvasGrid::default()), 90.0), &CharProps::default()).unwrap();
+    let end = p.len();
+    p.insert_object(end, canvas(None, 0.0), &CharProps::default()).unwrap();
+    let bytes = wordcraft_docx::write(&doc_with(vec![p])).expect("write");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+    assert!(
+        xml.contains(r#"<a:ext uri="urn:wordku:canvas-grid"><wku:grid xmlns:wku="urn:wordku:canvas" step="2.5" show="0" snap="1"/></a:ext>"#),
+        "{xml}"
+    );
+    assert_eq!(xml.matches("<wpc:extLst>").count(), 2, "{xml}");
+    let r = wordcraft_docx::read(&bytes).expect("read");
+    let grids: Vec<Option<CanvasGrid>> = paras(&r)[0].objects.iter().map(|o| o.canvas_grid().copied()).collect();
+    assert_eq!(grids, [Some(paper), Some(CanvasGrid::default()), None]);
+    assert_eq!(paras(&r)[0].objects[1].frame().unwrap().2.rot, 90.0);
+    // A hostile step comes back within range.
+    let hostile = xml.replace(r#"step="2.5""#, r#"step="1e30""#);
+    let bytes = replace_part(&bytes, "word/document.xml", hostile.as_bytes());
+    let r = wordcraft_docx::read(&bytes).expect("read");
+    assert_eq!(paras(&r)[0].objects[0].canvas_grid().map(|g| g.step), Some(10.0));
 }
 
 #[test]

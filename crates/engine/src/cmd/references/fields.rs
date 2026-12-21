@@ -26,7 +26,7 @@ pub const CHAPTER_SEPARATORS: [&str; 5] = ["-", ".", ":", "\u{2014}", "\u{2013}"
 /// Insert a caption paragraph below (or above) the caret's paragraph, table or object: the label,
 /// a chapter number (`STYLEREF n \s` and a separator) and a `SEQ label \* format \s n` number
 /// (ECMA-376 §17.16.5.56, §17.16.5.59).
-pub(super) fn caption(s: &mut Session, v: &Value) -> CmdResult {
+pub(crate) fn caption(s: &mut Session, v: &Value) -> CmdResult {
     let label: String = p::str(v, "label").unwrap_or("Figure").chars().filter(|c| !matches!(c, '"' | '\\') && !c.is_control()).take(40).collect();
     let label = if label.trim().is_empty() { "Figure".to_string() } else { label.trim().to_string() };
     // SEQ identifiers are one word: Word joins a multi-word label with underscores.

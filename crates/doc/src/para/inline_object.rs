@@ -231,6 +231,44 @@ pub struct CanvasStyle {
     pub stroke: Option<crate::props::Rgb>,
     /// Outline width, points.
     pub stroke_width: f32,
+    /// A WordKu canvas (Insert › Canvas): millimetre paper behind the drawing, on screen only.
+    /// `None` for an ordinary Drawing Canvas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<CanvasGrid>,
+}
+
+/// The millimetre paper of a WordKu canvas ([`CanvasStyle::grid`]): drawn on screen behind the
+/// drawing, never printed or exported. A line every `step` millimetres, a stronger one every
+/// 5 and every 10 steps.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CanvasGrid {
+    /// Millimetres between lines (0.5–10).
+    pub step: f32,
+    /// Shows the paper (Canvas › Grid › Show Grid).
+    pub show: bool,
+    /// Moving and drawing snap to the lines.
+    pub snap: bool,
+}
+
+impl Default for CanvasGrid {
+    fn default() -> Self {
+        CanvasGrid { step: 1.0, show: true, snap: true }
+    }
+}
+
+impl CanvasGrid {
+    /// Smallest and largest step, millimetres.
+    pub const STEPS: (f32, f32) = (0.5, 10.0);
+    /// The step, clamped to [`Self::STEPS`] (hostile files).
+    pub fn step_mm(&self) -> f32 {
+        let s = if self.step.is_finite() { self.step } else { 1.0 };
+        s.clamp(Self::STEPS.0, Self::STEPS.1)
+    }
+    /// The step in points.
+    pub fn step_pt(&self) -> f32 {
+        self.step_mm() * 72.0 / 25.4
+    }
 }
 
 impl InlineObject {
@@ -283,6 +321,10 @@ impl InlineObject {
     /// Whether this is a Drawing Canvas.
     pub fn is_canvas(&self) -> bool {
         self.canvas_style().is_some()
+    }
+    /// A WordKu canvas's millimetre paper (`None` for anything else).
+    pub fn canvas_grid(&self) -> Option<&CanvasGrid> {
+        self.canvas_style()?.grid.as_ref()
     }
     /// The text box story this object shows, if it is a text box.
     pub fn text_box(&self) -> Option<u32> {

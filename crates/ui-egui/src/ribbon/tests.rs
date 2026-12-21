@@ -584,6 +584,23 @@ fn picture_format_tab_appears_when_picture_selected() {
     assert!(!has_picture_selected(&s));
 }
 
+/// Insert › Canvas brings up the Canvas tab while the canvas (or a member of it) is selected;
+/// an ordinary Drawing Canvas doesn't.
+#[test]
+fn canvas_tab_appears_while_a_canvas_is_selected() {
+    let mut s = Session::new(wordcraft_doc::Document::new());
+    s.run("insert.canvas", &json!({})).unwrap();
+    assert!(!contextual_tabs(&s).contains(&"Canvas"));
+    s.run("select.collapse", &json!({"end": true})).unwrap();
+    s.run("insert.canvasBlock", &json!({})).unwrap();
+    assert!(contextual_tabs(&s).contains(&"Canvas"));
+    s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
+    s.run("select.member", &json!({"index": 0})).unwrap();
+    assert!(contextual_tabs(&s).contains(&"Canvas"), "a member picked: still the canvas's tab");
+    s.run("select.collapse", &json!({"end": true})).unwrap();
+    assert!(!contextual_tabs(&s).contains(&"Canvas"));
+}
+
 #[test]
 fn shape_format_tab_appears_when_shape_selected() {
     let mut s = Session::new(wordcraft_doc::Document::new());

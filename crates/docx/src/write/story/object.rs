@@ -499,13 +499,27 @@ impl Writer<'_> {
                 _ => {}
             }
         }
-        if canvas.is_some() && float.spin() != wordcraft_geom::Spin::default() {
-            // The canvas schema has no transform of its own: keep its turn in our
-            // extension (Word draws it unturned, as it can't turn a canvas).
+        let spun = canvas.is_some() && float.spin() != wordcraft_geom::Spin::default();
+        let grid = canvas.as_ref().and_then(|c| c.grid);
+        if spun || grid.is_some() {
             w.open("wpc:extLst", &[]);
-            w.open("a:ext", &[("uri", crate::CANVAS_SPIN_EXT)]);
-            xfrm_spin_only(w, float.spin());
-            w.close("a:ext");
+            if spun {
+                // The canvas schema has no transform of its own: keep its turn in our
+                // extension (Word draws it unturned, as it can't turn a canvas).
+                w.open("a:ext", &[("uri", crate::CANVAS_SPIN_EXT)]);
+                xfrm_spin_only(w, float.spin());
+                w.close("a:ext");
+            }
+            if let Some(g) = grid {
+                // A WordKu canvas: its millimetre paper (Word shows an ordinary canvas).
+                w.open("a:ext", &[("uri", crate::CANVAS_GRID_EXT)]);
+                let flag = |b: bool| if b { "1" } else { "0" };
+                w.empty(
+                    "wku:grid",
+                    &[("xmlns:wku", crate::WORDKU_CANVAS_NS), ("step", &g.step_mm().to_string()), ("show", flag(g.show)), ("snap", flag(g.snap))],
+                );
+                w.close("a:ext");
+            }
             w.close("wpc:extLst");
         }
         w.close(outer);

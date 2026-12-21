@@ -255,6 +255,14 @@ pub(super) fn shape(s: &mut Session, v: &Value) -> CmdResult {
         effects: Default::default(),
         extra,
     };
+    // Drawn on a WordKu canvas: it goes where it was drawn, on the grid.
+    if let Some(start) = place {
+        let page = p::u64(v, "page").map_or(s.page_hint, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        let (x, y) = drawn.map_or(start, |f| (f.x, f.y));
+        if crate::cmd::canvas::add_member_at(s, &obj, page, x, y)?.is_some() {
+            return sel_result(s);
+        }
+    }
     // A selected Drawing Canvas takes it in (and stays selected for the next one).
     if crate::cmd::canvas::add_member(s, obj.clone())?.is_some() {
         return sel_result(s);

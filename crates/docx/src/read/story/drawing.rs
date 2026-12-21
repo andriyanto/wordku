@@ -347,6 +347,7 @@ impl Reader<'_> {
             fill: own_fill(c.child("wpc:bg"), &self.doc.settings.theme_colors, None).flatten(),
             stroke: solid(ln),
             stroke_width: ln.and_then(|l| l.attr("w")).and_then(|v| measure(v, 12_700.0)).unwrap_or(0.0).clamp(0.0, 100.0),
+            grid: canvas_grid(c),
         };
         let mut children = Vec::new();
         self.group_members(sc, c, rels, (0.0, 0.0, 1.0, 1.0), 0, &mut children);
@@ -838,4 +839,20 @@ fn group_xfrm(sppr: Option<&El>) -> Xfrm {
         ch_off: pair("a:chOff", "x", "y", max),
         ch_ext: pos(pair("a:chExt", "cx", "cy", max)),
     }
+}
+
+/// A WordKu canvas's millimetre paper, kept in our `wpc:extLst` extension ([`crate::CANVAS_GRID_EXT`]):
+/// `<wku:grid step="1" show="1" snap="1"/>`. `None` for any other canvas.
+fn canvas_grid(c: &El) -> Option<wordcraft_doc::para::CanvasGrid> {
+    let ext = c.child("wpc:extLst")?.els().find(|e| e.name == "a:ext" && e.attr("uri") == Some(crate::CANVAS_GRID_EXT))?;
+    let g = ext.els().find(|e| e.name.ends_with(":grid") || e.name == "grid");
+    let mut grid = wordcraft_doc::para::CanvasGrid::default();
+    if let Some(g) = g {
+        if let Some(step) = g.attr("step").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()) {
+            grid.step = step.clamp(wordcraft_doc::para::CanvasGrid::STEPS.0, wordcraft_doc::para::CanvasGrid::STEPS.1);
+        }
+        grid.show = g.attr("show") != Some("0");
+        grid.snap = g.attr("snap") != Some("0");
+    }
+    Some(grid)
 }
