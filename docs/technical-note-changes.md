@@ -801,3 +801,14 @@ members of the selected canvas (labels apart) by what they are and their labels,
 one, Shift+click one more; **Grid** sets the paper and the snap points (`canvas.grid`). A canvas
 inserted at the end of the document now gets a plain paragraph after its caption, so writing goes
 on in the text rather than in the caption.
+
+Open channels (21 December 2026). The gallery gains **Open Channels** (`docs/canvas-symbols.md`,
+group G) for sketches in hydrology and hydraulics: rectangular, trapezoidal, triangular,
+compound (a main channel between two flood plains), parabolic channels and a culvert, and a
+water-level mark. A channel's bed is a line with short 45° soil strokes on its outer side
+(`Pen::soil_along`), and its water is a surface line across it where the level meets the bed
+(`crossing`) with the ▽ mark over its middle and two short lines under it. Its anchor is its
+invert. **Canvas › Channel** (the Section group, named for what is picked) sets the water depth in
+percent of the channel's depth and, for trapezoidal and compound channels, the side slope 1 : m
+(`canvas.section` `water`, `slope`; kept as `water=` and `slope=` in the DOCX shape name, clamped to
+0–100 % and 1 : 0 to 1 : 10).

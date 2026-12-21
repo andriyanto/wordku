@@ -82,7 +82,8 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     if let Some((kind, sizes)) = wordcraft_engine::cmd::canvas::picked_section(&app.session) {
-        group(ui, "Section", None, app, |ui, app| section_group(ui, app, kind, sizes));
+        let name = if wordcraft_engine::cmd::canvas::is_channel(kind) { "Channel" } else { "Section" };
+        group(ui, name, None, app, |ui, app| section_group(ui, app, kind, sizes));
     }
     group(ui, "Dimension", None, app, |ui, app| {
         // A dimension line drawn on the canvas, its measure typed in Label; picked, its ends change.
@@ -179,7 +180,7 @@ fn arrange_group(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// The symbols by group, as `docs/canvas-symbols.md` lists them.
-pub(crate) const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 6] = [
+pub(crate) const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 7] = [
     (
         "Supports",
         &[
@@ -214,6 +215,18 @@ pub(crate) const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 6] = [
             ("section.rebar", "Reinforced"),
             ("section.bar", "Bar"),
             ("section.stirrup", "Stirrup"),
+        ],
+    ),
+    (
+        "Open Channels",
+        &[
+            ("channel.rect", "Rectangular Channel"),
+            ("channel.trapezoid", "Trapezoidal Channel"),
+            ("channel.triangle", "Triangular Channel"),
+            ("channel.compound", "Compound Channel"),
+            ("channel.parabolic", "Parabolic Channel"),
+            ("channel.culvert", "Culvert"),
+            ("water.level", "Water Level"),
         ],
     ),
 ];
@@ -282,6 +295,26 @@ fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector:
             size(ui, app, "Flange:", "flange", p.t2);
         }
         SectionAngle | SectionPipe => size(ui, app, "Wall:", "wall", p.t1),
+        k if wordcraft_engine::cmd::canvas::is_channel(k) => {
+            // How full, and how steep its banks are.
+            ui.horizontal(|ui| {
+                ui.label(crate::tl!("Water depth:"));
+                let mut w = p.water.unwrap_or(60.0);
+                if ui.add(egui::DragValue::new(&mut w).range(0.0..=100.0).speed(1.0).suffix(" %").max_decimals(0)).changed() {
+                    let _ = app.run("canvas.section", json!({"water": w}));
+                }
+            });
+            if matches!(k, ChannelTrapezoid | ChannelCompound) {
+                ui.horizontal(|ui| {
+                    ui.label(crate::tl!("Side slope 1 :"));
+                    let mut m = p.slope.unwrap_or(1.0);
+                    let max = wordcraft_doc::connector::SymbolParams::MAX_SLOPE;
+                    if ui.add(egui::DragValue::new(&mut m).range(0.0..=max).speed(0.05).max_decimals(2)).changed() {
+                        let _ = app.run("canvas.section", json!({"slope": m}));
+                    }
+                });
+            }
+        }
         _ => {
             size(ui, app, "Cover:", "cover", p.cover);
             size(ui, app, "Bar:", "bar", p.bar);

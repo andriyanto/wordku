@@ -48,6 +48,12 @@ pub fn default_size(kind: SymbolKind) -> (f32, f32) {
         SectionPipe => (20.0, 20.0),
         SectionRebar => (20.0, 28.0),
         SectionBar => (1.6, 1.6),
+        ChannelRect | ChannelTriangle => (30.0, 15.0),
+        ChannelTrapezoid => (40.0, 15.0),
+        ChannelCompound => (60.0, 16.0),
+        ChannelParabolic => (36.0, 14.0),
+        ChannelCulvert => (20.0, 20.0),
+        WaterLevel => (6.0, 5.0),
     }
 }
 
@@ -58,6 +64,12 @@ fn stroke_width(kind: SymbolKind) -> f32 {
         SymbolKind::MemberTruss => 1.2,
         SymbolKind::AxisGrid | SymbolKind::AxisCenter => 0.5,
         SymbolKind::SectionRect | SymbolKind::SectionRebar => 1.2,
+        SymbolKind::ChannelRect
+        | SymbolKind::ChannelTrapezoid
+        | SymbolKind::ChannelTriangle
+        | SymbolKind::ChannelCompound
+        | SymbolKind::ChannelParabolic
+        | SymbolKind::ChannelCulvert => 1.0,
         _ => 0.75,
     }
 }
@@ -78,6 +90,9 @@ pub fn anchor(kind: SymbolKind, w: f32, h: f32) -> (f32, f32) {
         AxisGrid => (w / 2.0, w / 2.0),
         AxisCenter => (0.0, h / 2.0),
         SectionRect | SectionI | SectionChannel | SectionAngle | SectionPipe | SectionRebar | SectionBar | SectionStirrup => (w / 2.0, h / 2.0),
+        // A channel's invert (the lowest point of its bed); the water level's surface point.
+        ChannelRect | ChannelTrapezoid | ChannelTriangle | ChannelCompound | ChannelParabolic | ChannelCulvert => (w / 2.0, h),
+        WaterLevel => (w / 2.0, mm(2.2)),
     }
 }
 
@@ -178,6 +193,44 @@ impl Pen {
         self.line(&[[hx, hy + mm(0.6)], [hx + l * 0.7, hy + mm(0.6) + l * 0.7]]);
         self.line(&[[hx + mm(0.6), hy], [hx + mm(0.6) + l * 0.7, hy + l * 0.7]]);
     }
+    /// Short 45° strokes on the soil side of a channel's bed, drawn from its left bank to its right.
+    fn soil_along(&mut self, bed: &[[f32; 2]]) {
+        let (step, len) = (mm(2.0), mm(1.6));
+        let mut carry = 0.0;
+        for seg in bed.windows(2) {
+            let ([x0, y0], [x1, y1]) = (seg[0], seg[1]);
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let l = (dx * dx + dy * dy).sqrt();
+            if l < 0.01 {
+                continue;
+            }
+            let (ux, uy) = (dx / l, dy / l);
+            // Outward (the soil): to the left of the way along, on the page.
+            let (nx, ny) = (-uy, ux);
+            let (sx, sy) = ((nx - ux) * std::f32::consts::FRAC_1_SQRT_2, (ny - uy) * std::f32::consts::FRAC_1_SQRT_2);
+            let mut d = carry;
+            while d <= l {
+                let (x, y) = (x0 + ux * d, y0 + uy * d);
+                self.line(&[[x, y], [x + sx * len, y + sy * len]]);
+                d += step;
+            }
+            carry = d - l;
+        }
+    }
+    /// The water's surface across `x0`..`x1` at `y`, marked with ▽ above its middle and two short
+    /// lines under it.
+    fn water(&mut self, x0: f32, x1: f32, y: f32) {
+        self.line(&[[x0, y], [x1, y]]);
+        self.water_mark((x0 + x1) / 2.0, y);
+    }
+    /// The water-level mark on a surface at (`x`, `y`): a triangle pointing down onto it, and two
+    /// short lines under it.
+    fn water_mark(&mut self, x: f32, y: f32) {
+        let (hw, ht) = (mm(1.4), mm(2.2));
+        self.outline(&[[x, y], [x - hw, y - ht], [x + hw, y - ht]]);
+        self.line(&[[x - mm(1.6), y + mm(0.9)], [x + mm(1.6), y + mm(0.9)]]);
+        self.line(&[[x - mm(0.8), y + mm(1.8)], [x + mm(0.8), y + mm(1.8)]]);
+    }
     /// An arrow from (`x0`, `y0`) with its filled head at (`x1`, `y1`).
     fn arrow(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
         let (dx, dy) = (x1 - x0, y1 - y0);
@@ -202,6 +255,8 @@ pub fn usual(kind: SymbolKind) -> SymbolParams {
         SectionAngle => SymbolParams { t1: Some(1.8), ..Default::default() },
         SectionPipe => SymbolParams { t1: Some(1.4), ..Default::default() },
         SectionRebar => SymbolParams { cover: Some(2.5), top: Some(3), bottom: Some(3), bar: Some(1.6), ..Default::default() },
+        ChannelRect | ChannelTriangle | ChannelParabolic | ChannelCulvert => SymbolParams { water: Some(60.0), ..Default::default() },
+        ChannelTrapezoid | ChannelCompound => SymbolParams { water: Some(60.0), slope: Some(1.0), ..Default::default() },
         _ => SymbolParams::default(),
     }
 }
@@ -379,6 +434,50 @@ pub fn geometry(kind: SymbolKind, w: f32, h: f32, params: &SymbolParams) -> Free
                 }
             }
         }
+        ChannelRect | ChannelTrapezoid | ChannelTriangle | ChannelCompound | ChannelParabolic => {
+            let m = params.slope.or(u.slope).unwrap_or(1.0).clamp(0.0, SymbolParams::MAX_SLOPE);
+            let bed: Vec<[f32; 2]> = match kind {
+                ChannelRect => vec![[0.0, 0.0], [0.0, h], [w, h], [w, 0.0]],
+                ChannelTriangle => vec![[0.0, 0.0], [cx, h], [w, 0.0]],
+                ChannelTrapezoid => {
+                    // Its bed at least a fifth of its top width.
+                    let run = (m * h).min(w * 0.4);
+                    vec![[0.0, 0.0], [run, h], [w - run, h], [w, 0.0]]
+                }
+                ChannelCompound => {
+                    // A main channel half the depth deep and two fifths of the width wide,
+                    // between two flood plains (berms), every bank at 1 : m.
+                    let berm = h * 0.5;
+                    let bank = (m * berm).min(w * 0.12);
+                    let (m0, m1) = (cx - w * 0.2, cx + w * 0.2);
+                    let inner = (m * (h - berm)).min(w * 0.08);
+                    vec![[0.0, 0.0], [bank, berm], [m0, berm], [m0 + inner, h], [m1 - inner, h], [m1, berm], [w - bank, berm], [w, 0.0]]
+                }
+                _ => (0..=24)
+                    .map(|k| {
+                        let x = w * k as f32 / 24.0;
+                        let u = (x - cx) / cx.max(0.01);
+                        [x, h * (1.0 - u * u)]
+                    })
+                    .collect(),
+            };
+            p.line(&bed);
+            p.soil_along(&bed);
+            let level = h * (1.0 - params.water.or(u.water).unwrap_or(60.0).clamp(0.0, 100.0) / 100.0);
+            if let Some((x0, x1)) = crossing(&bed, level) {
+                p.water(x0, x1, level);
+            }
+        }
+        ChannelCulvert => {
+            let (r, cy) = (w.min(h) / 2.0, h / 2.0);
+            p.circle(cx, cy, r);
+            let level = h * (1.0 - params.water.or(u.water).unwrap_or(60.0).clamp(0.0, 100.0) / 100.0);
+            let half = (r * r - (level - cy) * (level - cy)).max(0.0).sqrt();
+            if half > 0.01 {
+                p.water(cx - half, cx + half, level);
+            }
+        }
+        WaterLevel => p.water_mark(cx, mm(2.2)),
         HatchGround => p.ground(0.0, w, 0.0, h.min(mm(2.5)), mm(2.5)),
         HatchSoil => {
             p.line(&[[0.0, 0.0], [w, 0.0]]);
@@ -400,6 +499,28 @@ pub fn geometry(kind: SymbolKind, w: f32, h: f32, params: &SymbolParams) -> Free
         }
     }
     Freeform { w, h, paths: p.0, ..Default::default() }.sanitized()
+}
+
+/// Where the level `y` meets a channel's bed, leftmost and rightmost (`None`: above its banks or
+/// below its bed).
+fn crossing(bed: &[[f32; 2]], y: f32) -> Option<(f32, f32)> {
+    let mut xs = Vec::new();
+    for seg in bed.windows(2) {
+        let ([x0, y0], [x1, y1]) = (seg[0], seg[1]);
+        if (y0 - y1).abs() < 1e-4 {
+            if (y0 - y).abs() < 1e-4 {
+                xs.extend([x0, x1]);
+            }
+            continue;
+        }
+        let t = (y - y0) / (y1 - y0);
+        if (0.0..=1.0).contains(&t) {
+            xs.push(x0 + (x1 - x0) * t);
+        }
+    }
+    let lo = xs.iter().copied().fold(f32::MAX, f32::min);
+    let hi = xs.iter().copied().fold(f32::MIN, f32::max);
+    (hi - lo > 0.01).then_some((lo, hi))
 }
 
 /// Draw every symbol again for its frame.
@@ -509,6 +630,12 @@ pub(super) fn symbol(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"index": index, "kind": kind.code()}))
 }
 
+/// Whether `kind` is an open channel (or a culvert), with a water level.
+pub fn is_channel(kind: SymbolKind) -> bool {
+    use SymbolKind::*;
+    matches!(kind, ChannelRect | ChannelTrapezoid | ChannelTriangle | ChannelCompound | ChannelParabolic | ChannelCulvert)
+}
+
 /// The section picked in the canvas, its sizes with the usual ones filled in.
 pub fn picked_section(s: &Session) -> Option<(SymbolKind, SymbolParams)> {
     let (_, _, obj) = super::selected_member(s)?;
@@ -527,19 +654,21 @@ pub fn picked_section(s: &Session) -> Option<(SymbolKind, SymbolParams)> {
             top: p.top.or(u.top),
             bottom: p.bottom.or(u.bottom),
             bar: p.bar.or(u.bar),
+            water: p.water.or(u.water),
+            slope: p.slope.or(u.slope),
         },
     ))
 }
 
 pub(super) fn no_section(s: &Session) -> Option<&'static str> {
-    if picked_section(s).is_some() { None } else { Some("pick a steel or reinforced section in the canvas first") }
+    if picked_section(s).is_some() { None } else { Some("pick a section or an open channel in the canvas first") }
 }
 
 /// `canvas.section`: the picked section's sizes, mm on the page: `web` and `flange` (I, channel),
 /// `wall` (angle, pipe), `cover`, `top`, `bottom` and `bar` (reinforced section). Its width and
 /// height are its frame's.
 pub(super) fn section(s: &mut Session, v: &Value) -> CmdResult {
-    let (kind, _) = picked_section(s).ok_or_else(|| CmdError::Disabled("pick a steel or reinforced section in the canvas first".into()))?;
+    let (kind, _) = picked_section(s).ok_or_else(|| CmdError::Disabled("pick a section or an open channel in the canvas first".into()))?;
     let (pos, index, _) = super::selected_member(s).ok_or_else(|| CmdError::Disabled("pick a section first".into()))?;
     let size = |k: &str| -> Result<Option<f32>, CmdError> {
         match p::f32(v, k) {
@@ -551,6 +680,14 @@ pub(super) fn section(s: &mut Session, v: &Value) -> CmdResult {
     let count = |k: &str| p::u64(v, k).map(|n| n.min(u64::from(SymbolParams::MAX_BARS)) as u8);
     let (web, flange, wall, cover, bar) = (size("web")?, size("flange")?, size("wall")?, size("cover")?, size("bar")?);
     let (top, bottom) = (count("top"), count("bottom"));
+    let ratio = |k: &str, hi: f32| -> Result<Option<f32>, CmdError> {
+        match p::f32(v, k) {
+            Some(x) if x.is_finite() && x >= 0.0 => Ok(Some(x.min(hi))),
+            Some(_) => Err(CmdError::Params(format!("`{k}`: 0 or more"))),
+            None => Ok(None),
+        }
+    };
+    let (water, slope) = (ratio("water", 100.0)?, ratio("slope", SymbolParams::MAX_SLOPE)?);
     edit_canvas(s, &pos, |_, _, children| {
         let Some(InlineObject::Shape { extra, .. }) = children.get_mut(index).map(|c| &mut c.obj) else { return };
         let p = extra.symbol_params.get_or_insert_with(Default::default);
@@ -560,6 +697,10 @@ pub(super) fn section(s: &mut Session, v: &Value) -> CmdResult {
                 p.t2 = flange.or(p.t2);
             }
             SymbolKind::SectionAngle | SymbolKind::SectionPipe => p.t1 = wall.or(p.t1),
+            k if is_channel(k) => {
+                p.water = water.or(p.water);
+                p.slope = slope.or(p.slope);
+            }
             _ => {
                 p.cover = cover.or(p.cover);
                 p.bar = bar.or(p.bar);
@@ -569,7 +710,9 @@ pub(super) fn section(s: &mut Session, v: &Value) -> CmdResult {
         }
     })?;
     let (_, now) = picked_section(s).ok_or_else(|| CmdError::Failed("the section is gone".into()))?;
-    Ok(json!({"kind": kind.code(), "web": now.t1, "flange": now.t2, "cover": now.cover, "top": now.top, "bottom": now.bottom, "bar": now.bar}))
+    Ok(
+        json!({"kind": kind.code(), "web": now.t1, "flange": now.t2, "cover": now.cover, "top": now.top, "bottom": now.bottom, "bar": now.bar, "water": now.water, "slope": now.slope}),
+    )
 }
 
 #[cfg(test)]
@@ -580,7 +723,7 @@ mod tests {
 
     fn canvas() -> (Session, wordcraft_geom::Rect) {
         let mut s = Session::new(wordcraft_doc::Document::new());
-        s.run("insert.canvasBlock", &json!({"height": 140})).unwrap();
+        s.run("insert.canvasBlock", &json!({"height": 190})).unwrap();
         let (pos, _, _) = selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;
         (s, f)
@@ -623,6 +766,12 @@ mod tests {
             assert_eq!(crate::cmd::canvas::picked_label(&s), want, "{}", kind.code());
         }
         assert!(s.run("canvas.symbol", &json!({"kind": "support.wheel", "x": f.x, "y": f.y, "page": 0})).is_err());
+        // The command's help names every symbol.
+        let registry = crate::cmd::registry();
+        let spec = registry.get("canvas.symbol").unwrap();
+        for kind in SymbolKind::ALL {
+            assert!(spec.params.contains(kind.code()), "{} missing from canvas.symbol's params", kind.code());
+        }
     }
 
     /// Made larger, its small parts keep their size: a longer truss gets more panels, a wider
@@ -746,6 +895,68 @@ mod tests {
             .collect();
         assert_eq!(params[0], SymbolParams { cover: Some(3.0), top: Some(2), bottom: Some(SymbolParams::MAX_BARS), ..Default::default() });
         assert_eq!(params[1], SymbolParams { t1: Some(3.0), t2: Some(4.0), ..Default::default() });
+    }
+
+    /// An open channel: its bed with soil strokes outside it, and the water's surface across it
+    /// at the depth set (percent), marked ▽; a trapezoid's banks follow its side slope.
+    #[test]
+    fn an_open_channel_has_its_water_and_banks() {
+        let (mut s, f) = canvas();
+        s.run("canvas.symbol", &json!({"kind": "channel.trapezoid", "x": f.x + 50.0 * MM, "y": f.y + 40.0 * MM, "page": 0})).unwrap();
+        assert_eq!(anchored(&members(&s)[0]), (50.0, 40.0), "its invert where it was put");
+        // The surface: the longest straight line across, at 60 % of 15 mm deep, banks at 1 : 1.
+        let surface = |s: &Session| {
+            let InlineObject::Shape { freeform: Some(ff), .. } = &members(s)[0].obj else { panic!() };
+            let mut best = (0.0f32, 0.0f32, 0.0f32);
+            for p in &ff.paths {
+                if let [a, b] = p.pts.as_slice()
+                    && (a[1] - b[1]).abs() < 0.01
+                    && (b[0] - a[0]).abs() > best.1 - best.0
+                {
+                    best = (a[0].min(b[0]), a[0].max(b[0]), a[1]);
+                }
+            }
+            let r = |v: f32| (v / MM * 100.0).round() / 100.0;
+            (r(best.0), r(best.1), r(best.2))
+        };
+        // 40 mm wide at the top, 15 mm deep, 1 : 1: the water 9 mm deep, 6 mm below the top.
+        assert_eq!(surface(&s), (6.0, 34.0, 6.0));
+        s.run("select.member", &json!({"index": 0})).unwrap();
+        let r = s.run("canvas.section", &json!({"water": 100, "slope": 0.5})).unwrap();
+        assert_eq!((r["water"].clone(), r["slope"].clone()), (json!(100.0), json!(0.5)));
+        assert_eq!(surface(&s), (0.0, 40.0, 0.0), "full to the brim: right across the top");
+        s.run("canvas.section", &json!({"water": 40})).unwrap();
+        // Banks at 1 : 0.5: 7.5 mm in at the bed, 6 mm deep water 9 mm below the top.
+        assert_eq!(surface(&s), (4.5, 35.5, 9.0));
+        assert!(s.run("canvas.section", &json!({"water": -5})).is_err());
+        // Saved and read back.
+        let bytes = wordcraft_docx::write(&s.doc).unwrap();
+        let doc = wordcraft_docx::read(&bytes).unwrap();
+        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let InlineObject::Group { children, .. } = canvas else { panic!() };
+        let InlineObject::Shape { extra, .. } = &children[0].obj else { panic!() };
+        assert_eq!((extra.symbol, extra.params().water, extra.params().slope), (Some(SymbolKind::ChannelTrapezoid), Some(40.0), Some(0.5)));
+    }
+
+    /// A culvert's water is a chord across it; a compound channel's water fills the main channel
+    /// up onto the flood plains.
+    #[test]
+    fn culverts_and_compound_channels_hold_water() {
+        assert!(crossing(&[[0.0, 0.0], [10.0, 10.0], [20.0, 0.0]], 5.0) == Some((5.0, 15.0)));
+        assert!(crossing(&[[0.0, 0.0], [10.0, 10.0], [20.0, 0.0]], 12.0).is_none(), "below the bed");
+        let g = geometry(SymbolKind::ChannelCulvert, 20.0 * MM, 20.0 * MM, &SymbolParams { water: Some(50.0), ..Default::default() });
+        let chord = g.paths.iter().find(|p| p.pts.len() == 2 && (p.pts[1][0] - p.pts[0][0]).abs() > 19.0 * MM).map(|p| p.pts[0][1] / MM);
+        assert!(chord.is_some_and(|y| (y - 10.0).abs() < 0.01), "half full: across the middle {chord:?}");
+        // Water at 75 %: above the berms (half the depth), across both flood plains to the outer
+        // banks (1 : 1, but at most 12 % of the width, 7.2 mm, in: 3.6 mm in at 4 mm down).
+        let g = geometry(SymbolKind::ChannelCompound, 60.0 * MM, 16.0 * MM, &SymbolParams { water: Some(75.0), ..Default::default() });
+        let widest = g
+            .paths
+            .iter()
+            .filter(|p| p.pts.len() == 2 && (p.pts[0][1] - p.pts[1][1]).abs() < 0.01 && p.pts[0][1] > 0.1)
+            .map(|p| (p.pts[1][0] - p.pts[0][0]).abs() / MM)
+            .fold(0.0f32, f32::max);
+        assert!((widest - (60.0 - 2.0 * 3.6)).abs() < 0.05, "{widest}");
     }
 
     /// Saved as DOCX: a freeform named "Symbol <code>", read back as the same symbol.

@@ -278,6 +278,12 @@ pub struct SymbolParams {
     pub bottom: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar: Option<f32>,
+    /// An open channel's water depth, percent of its depth (0–100).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub water: Option<f32>,
+    /// An open channel's side slope, horizontal per vertical (1 : m).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slope: Option<f32>,
 }
 
 impl ShapeExtra {
@@ -313,6 +319,12 @@ impl SymbolParams {
         if let Some(v) = self.bar {
             out.push(format!("bar={}", num(v)));
         }
+        if let Some(v) = self.water {
+            out.push(format!("water={}", num(v)));
+        }
+        if let Some(v) = self.slope {
+            out.push(format!("slope={}", num(v)));
+        }
         out.join(" ")
     }
     /// Sizes read back from [`Self::words`]; hostile values are kept in range.
@@ -329,6 +341,8 @@ impl SymbolParams {
                 "top" => p.top = count(),
                 "bottom" => p.bottom = count(),
                 "bar" => p.bar = mm(),
+                "water" => p.water = v.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0)),
+                "slope" => p.slope = v.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, Self::MAX_SLOPE)),
                 _ => {}
             }
         }
@@ -336,6 +350,8 @@ impl SymbolParams {
     }
     /// Most bars in a row of a reinforced section.
     pub const MAX_BARS: u8 = 20;
+    /// Gentlest side slope of an open channel (1 : 10).
+    pub const MAX_SLOPE: f32 = 10.0;
 }
 
 /// The civil-engineering symbols of a canvas (`docs/canvas-symbols.md`).
@@ -391,10 +407,24 @@ pub enum SymbolKind {
     SectionBar,
     #[serde(rename = "section.stirrup")]
     SectionStirrup,
+    #[serde(rename = "channel.rect")]
+    ChannelRect,
+    #[serde(rename = "channel.trapezoid")]
+    ChannelTrapezoid,
+    #[serde(rename = "channel.triangle")]
+    ChannelTriangle,
+    #[serde(rename = "channel.compound")]
+    ChannelCompound,
+    #[serde(rename = "channel.parabolic")]
+    ChannelParabolic,
+    #[serde(rename = "channel.culvert")]
+    ChannelCulvert,
+    #[serde(rename = "water.level")]
+    WaterLevel,
 }
 
 impl SymbolKind {
-    pub const ALL: [SymbolKind; 25] = [
+    pub const ALL: [SymbolKind; 32] = [
         SymbolKind::SupportPin,
         SymbolKind::SupportRoller,
         SymbolKind::SupportFixed,
@@ -420,6 +450,13 @@ impl SymbolKind {
         SymbolKind::SectionRebar,
         SymbolKind::SectionBar,
         SymbolKind::SectionStirrup,
+        SymbolKind::ChannelRect,
+        SymbolKind::ChannelTrapezoid,
+        SymbolKind::ChannelTriangle,
+        SymbolKind::ChannelCompound,
+        SymbolKind::ChannelParabolic,
+        SymbolKind::ChannelCulvert,
+        SymbolKind::WaterLevel,
     ];
     /// Its code, in commands and files (`support.pin`).
     pub fn code(self) -> &'static str {
@@ -449,6 +486,13 @@ impl SymbolKind {
             SymbolKind::SectionRebar => "section.rebar",
             SymbolKind::SectionBar => "section.bar",
             SymbolKind::SectionStirrup => "section.stirrup",
+            SymbolKind::ChannelRect => "channel.rect",
+            SymbolKind::ChannelTrapezoid => "channel.trapezoid",
+            SymbolKind::ChannelTriangle => "channel.triangle",
+            SymbolKind::ChannelCompound => "channel.compound",
+            SymbolKind::ChannelParabolic => "channel.parabolic",
+            SymbolKind::ChannelCulvert => "channel.culvert",
+            SymbolKind::WaterLevel => "water.level",
         }
     }
     pub fn parse(code: &str) -> Option<SymbolKind> {

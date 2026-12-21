@@ -47,6 +47,7 @@ Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas
 
 - ✅ 4a: tumpuan (sendi, rol, jepit, sendi dalam, pegas), elemen (balok, kolom, rangka batang Pratt), beban (terpusat, merata, segitiga, trapesium, momen), arsiran (permukaan tanah, tanah). Tab Canvas › Civil Engineering › Symbols; klik menaruh titik acuan simbol, drag menggambar ukurannya; Rotate 90° dan Flip.
 - ✅ 4b: garis as dengan bulatan nama (nama di dalam bulatan, juga saat diputar), garis sumbu (CL), penampang persegi, I/WF, kanal, siku, pipa, penampang bertulang, tulangan, sengkang. Canvas › Section mengatur tebal badan dan sayap, tebal dinding, selimut, diameter tulangan, dan jumlah tulangan atas dan bawah (paling banyak 20).
+- ✅ 4c: saluran terbuka untuk sketsa hidrologi dan hidraulika (persegi, trapesium, segitiga, tampang ganda, parabola, gorong-gorong, tanda muka air). Canvas › Channel mengatur kedalaman air dan kemiringan tebing.
 
 ### Tahap 5. Panel Canvas ✅
 
