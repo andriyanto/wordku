@@ -441,6 +441,14 @@ impl Reader<'_> {
             } else {
                 let mut o = self.read_wsp(sc, e, rels, w, h, float);
                 self.set_shape_id(&mut o, e.child("wps:cNvPr").and_then(|p| p.attr("id")));
+                // A text box named as a shape's label in a canvas is one; its shape keeps its id.
+                if let InlineObject::Shape { story: Some(_), extra, .. } = &mut o
+                    && let Some((id, pos)) = e.child("wps:cNvPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::shape_label_of)
+                {
+                    extra.label_of = Some(id);
+                    extra.label_pos = Some(pos);
+                    self.glued.insert(id);
+                }
                 Some(o)
             };
             let obj = obj.map(|mut o| {

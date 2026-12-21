@@ -570,16 +570,13 @@ fn canvas_grid(rect: Rect, g: &wordcraft_doc::para::CanvasGrid) -> Vec<Draw> {
         let nx = (rect.w / snap + 1e-3).floor() as usize;
         let ny = (rect.h / snap + 1e-3).floor() as usize;
         if snap > 0.0 && nx.saturating_add(1).saturating_mul(ny.saturating_add(1)) <= MAX_SNAP_DOTS {
-            let d = SNAP_DOT;
+            // Close points get smaller, fainter dots, so the paper stays readable.
+            let d = (snap * 0.25).clamp(SNAP_DOT.0, SNAP_DOT.1);
+            let alpha = if snap < 5.0 { 0.55 } else { 1.0 };
             for i in 0..=nx {
                 for j in 0..=ny {
                     let (x, y) = (rect.x + i as f32 * snap, rect.y + j as f32 * snap);
-                    out.push(Draw::Fill {
-                        rect: Rect::new(x - d / 2.0, y - d / 2.0, d, d),
-                        color: Rgb(0x3E, 0x8E, 0x96),
-                        alpha: 1.0,
-                        text_bg: false,
-                    });
+                    out.push(Draw::Fill { rect: Rect::new(x - d / 2.0, y - d / 2.0, d, d), color: Rgb(0x3E, 0x8E, 0x96), alpha, text_bg: false });
                 }
             }
         }
@@ -590,8 +587,8 @@ fn canvas_grid(rect: Rect, g: &wordcraft_doc::para::CanvasGrid) -> Vec<Draw> {
 /// Most snap points drawn on one canvas (a 1 mm snap over a canvas about 400 × 250 mm); past
 /// that the dots are left out (the snapping still works).
 const MAX_SNAP_DOTS: usize = 100_000;
-/// A snap point's dot, points square.
-const SNAP_DOT: f32 = 1.4;
+/// A snap point's dot, points square: smallest (points 1 mm apart) and largest.
+const SNAP_DOT: (f32, f32) = (0.6, 1.5);
 
 /// A Drawing Canvas's background and outline over its frame `rect`.
 fn canvas_background(rect: Rect, c: &wordcraft_doc::para::CanvasStyle) -> Draw {

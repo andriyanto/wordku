@@ -719,3 +719,19 @@ or resized on the canvas (`arrange.bounds` with a member picked) lands on the po
 (`canvas::snap_frame`): moved, its top-left corner goes to the nearest point and it keeps its size;
 resized, each edge that moved goes to the nearest point. Dragging shows the frame on the points as
 it goes, so it lands where it is shown. Nudging with the arrow keys still moves by its usual step.
+
+Close snap points (1 mm) are drawn as smaller, fainter dots than far ones, so the paper stays
+readable.
+
+Shape labels (21 December 2026). **Canvas › Label** (`canvas.label`) gives the shape picked in a
+canvas a label: a text box of its own in the same canvas, with no fill or outline, that names its
+shape (`ShapeExtra::label_of`, the shape's drawing id, given one if it has none) and where it sits
+(`ShapeExtra::label_pos`: on the shape, above, below, left or right of it). Every change to a
+canvas's members puts each label back by its shape (`canvas::label::place_labels`, called from
+`edit_canvas`): moved or resized, the shape takes its label along; deleted, its label and the
+label's text go too. A label is one line high (6 mm), as wide as its shape above, below or on it
+(at least 30 mm) and 30 mm wide beside it, 1 mm from the shape, its text centred, or aligned
+toward the shape when beside it. An empty text takes the label away. In DOCX the label is an
+ordinary text box named "Shape Label <id> <position>", which reading makes a label again, its
+shape keeping its drawing id; Word shows the text where it was. A connector's label (on its
+middle, "Connector Label <id>") is unchanged.

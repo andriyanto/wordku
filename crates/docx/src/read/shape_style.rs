@@ -103,6 +103,26 @@ pub(crate) fn label_of(name: &str) -> Option<u32> {
     name.strip_prefix(LABEL_NAME)?.parse::<u32>().ok().filter(|id| *id != 0)
 }
 
+/// What a text box that is a shape's label in a canvas is named: "Shape Label 12 top", the
+/// shape's drawing id and where the label sits by it.
+pub(crate) const SHAPE_LABEL_NAME: &str = "Shape Label ";
+
+/// The shape a text box named `name` labels, and where.
+pub(crate) fn shape_label_of(name: &str) -> Option<(u32, wordcraft_doc::connector::LabelPos)> {
+    let (id, pos) = name.strip_prefix(SHAPE_LABEL_NAME)?.split_once(' ')?;
+    let id = id.parse::<u32>().ok().filter(|id| *id != 0)?;
+    Some((id, wordcraft_doc::connector::LabelPos::parse(pos)?))
+}
+
+/// The name a label text box is written with, if it is one (a connector's or a shape's).
+pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option<String> {
+    let id = extra.label_of?;
+    Some(match extra.label_pos {
+        Some(pos) => format!("{SHAPE_LABEL_NAME}{id} {}", pos.name()),
+        None => format!("{LABEL_NAME}{id}"),
+    })
+}
+
 /// The shape a DrawingML preset named `prst` is in a document: the kind it is drawn as when
 /// nothing draws the preset itself, and the preset to keep with it so it is saved as itself (none
 /// where the kind says it all). `None` for a name that can't stand in a file. What reading a

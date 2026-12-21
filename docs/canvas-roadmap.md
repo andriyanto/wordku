@@ -34,7 +34,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 - ✅ Titik snap terpisah dari langkah grid: setiap 1, 5, atau 10 mm (Canvas › Grid › Snap Every), tampil sebagai titik di kertas selama snap aktif, hanya di layar.
 - ✅ Shape yang digeser atau diubah ukurannya di canvas menempel ke titik snap, juga selama di-drag.
-- Label per shape dengan pilihan posisi.
+- ✅ Label per shape dengan pilihan posisi (Canvas › Label): kotak teks yang ikut bergerak bersama shape-nya dan ikut terhapus bersamanya.
 - Arrange: rata, sebar, kelompokkan, urutan depan/belakang.
 
 ### Tahap 3. Dimensi ⏳

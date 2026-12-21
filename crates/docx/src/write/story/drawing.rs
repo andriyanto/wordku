@@ -75,7 +75,8 @@ impl Writer<'_> {
         let geom = freeform.as_deref().filter(|_| *kind == ShapeKind::Freeform);
         w.open("wps:wsp", &[]);
         if let Some(id) = id {
-            let name = shape_name(*kind, freeform.as_deref(), id);
+            // A label in a canvas names the shape it labels.
+            let name = crate::read::shape_style::label_name(extra).unwrap_or_else(|| shape_name(*kind, freeform.as_deref(), id));
             nv_props(w, "wps:cNvPr", (id, &name), &float.alt.text, &float.alt, float.hidden, None);
         }
         if kind.is_connector() {
