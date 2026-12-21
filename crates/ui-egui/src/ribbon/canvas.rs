@@ -72,6 +72,7 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Label", None, app, label_group);
+    group(ui, "Arrange", None, app, arrange_group);
     group(ui, "Size", None, app, |ui, app| {
         ui.horizontal(|ui| {
             ui.label(crate::tl!("Height:"));
@@ -114,6 +115,39 @@ fn label_group(ui: &mut Ui, app: &mut WordApp) {
             for (name, label) in POSITIONS {
                 mi_check(ui, app, label, pos == Some(name), "canvas.label", json!({"position": name}));
             }
+        });
+    });
+}
+
+/// Arrange: the shapes picked in the canvas (Shift+click picks more) lined up, spaced out and
+/// stacked.
+fn arrange_group(ui: &mut Ui, app: &mut WordApp) {
+    stack(ui, |ui| {
+        let menu = crate::widgets::MenuButtonOptions::new("align", Some("Align"), "Align (Shift+click picks more shapes)", false, "canvas.align");
+        menu_button(ui, app, menu, |ui, app| {
+            for (to, label) in [
+                ("left", "Align Left"),
+                ("center", "Align Center"),
+                ("right", "Align Right"),
+                ("top", "Align Top"),
+                ("middle", "Align Middle"),
+                ("bottom", "Align Bottom"),
+            ] {
+                super::common::mi(ui, app, label, "canvas.align", json!({"to": to}));
+            }
+            ui.separator();
+            super::common::mi(ui, app, "Distribute Horizontally", "canvas.distribute", json!({"axis": "horizontal"}));
+            super::common::mi(ui, app, "Distribute Vertically", "canvas.distribute", json!({"axis": "vertical"}));
+        });
+        let fwd = crate::widgets::MenuButtonOptions::new("bringForward", Some("Bring Forward"), "Bring Forward", false, "canvas.order");
+        menu_button(ui, app, fwd, |ui, app| {
+            super::common::mi(ui, app, "Bring Forward", "canvas.order", json!({"to": "forward"}));
+            super::common::mi(ui, app, "Bring to Front", "canvas.order", json!({"to": "front"}));
+        });
+        let back = crate::widgets::MenuButtonOptions::new("sendBackward", Some("Send Backward"), "Send Backward", false, "canvas.order");
+        menu_button(ui, app, back, |ui, app| {
+            super::common::mi(ui, app, "Send Backward", "canvas.order", json!({"to": "backward"}));
+            super::common::mi(ui, app, "Send to Back", "canvas.order", json!({"to": "back"}));
         });
     });
 }

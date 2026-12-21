@@ -49,7 +49,7 @@ fn place(pos: LabelPos, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
 }
 
 /// Whether `c` is a shape's label (not a connector's).
-fn is_label(c: &GroupChild) -> Option<(u32, LabelPos)> {
+pub fn is_label(c: &GroupChild) -> Option<(u32, LabelPos)> {
     match &c.obj {
         InlineObject::Shape { extra: ShapeExtra { label_of: Some(id), label_pos: Some(pos), .. }, .. } => Some((*id, *pos)),
         _ => None,
