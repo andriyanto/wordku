@@ -165,7 +165,12 @@ pub(super) fn label(s: &mut Session, v: &Value) -> CmdResult {
             }
         }
         (None, _) => {
-            let pos = pos.unwrap_or(LabelPos::Center);
+            // A dimension line's measure above it (or left of an upright one); others on the shape.
+            let default = match selected_member(s) {
+                Some((_, _, obj)) if super::dimension::is_dimension(obj) => super::dimension::label_side(obj),
+                _ => LabelPos::Center,
+            };
+            let pos = pos.unwrap_or(default);
             new_label(s, &canvas_pos, index, text.as_deref().unwrap_or(""), pos)?;
         }
     }
