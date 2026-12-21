@@ -10,7 +10,7 @@ use crate::widgets::{CONTENT_H, LABEL_H, big, big_toggle, group, menu_button, sm
 use crate::{WordApp, icons};
 
 mod arrange;
-mod canvas;
+pub(crate) mod canvas;
 mod charts;
 mod common;
 mod design;

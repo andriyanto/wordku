@@ -65,6 +65,9 @@ pub enum Pane {
     /// The document's formula blocks and variables, while the caret is in a formula block or
     /// View › Show › Formula Pane keeps it open.
     Formula,
+    /// The document's canvases and the shapes on the selected one, while a canvas is selected or
+    /// View › Show › Canvas Pane keeps it open.
+    Canvas,
 }
 
 impl Pane {
@@ -82,6 +85,7 @@ impl Pane {
             Self::Proofing => "Proofing",
             Self::Comments => "Comments",
             Self::Formula => "Formula",
+            Self::Canvas => "Canvas",
         }
     }
 
@@ -99,6 +103,7 @@ impl Pane {
             Self::Proofing => (Edge::End, 400.0),
             Self::Comments => (Edge::End, 290.0),
             Self::Formula => (Edge::End, 270.0),
+            Self::Canvas => (Edge::End, 260.0),
         };
         PaneState::docked(edge, width)
     }
@@ -118,10 +123,11 @@ impl Pane {
             Self::Proofing => "proofing",
             Self::Comments => "comments",
             Self::Formula => "formula",
+            Self::Canvas => "canvas",
         }
     }
 
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::SmartArtText,
         Self::Navigation,
         Self::Clipboard,
@@ -134,6 +140,7 @@ impl Pane {
         Self::Proofing,
         Self::Comments,
         Self::Formula,
+        Self::Canvas,
     ];
 
     fn from_key(key: &str) -> Option<Self> {
@@ -153,7 +160,7 @@ impl Pane {
             Self::AltText => Some("view.altTextPane"),
             Self::FormatShape => Some("view.formatShapePane"),
             Self::Comments => Some("view.commentsPane"),
-            Self::RestrictEditing | Self::Proofing | Self::Formula => None,
+            Self::RestrictEditing | Self::Proofing | Self::Formula | Self::Canvas => None,
         }
     }
 }
@@ -180,6 +187,7 @@ impl PaneContent<Pane> for Content<'_> {
             Pane::Proofing => crate::proofing_pane::show(app, ui),
             Pane::Comments => comments(app, ui),
             Pane::Formula => crate::formula_pane::body(app, ui),
+            Pane::Canvas => crate::canvas_pane::body(app, ui),
         })
     }
 

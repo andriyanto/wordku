@@ -47,6 +47,10 @@ pub(super) fn view(app: &mut WordApp, ui: &mut Ui) {
             if ui.checkbox(&mut f, tl!("Formula Pane")).changed() {
                 let _ = app.run("view.formulaPane", json!({"value": f}));
             }
+            let mut c = v.canvas_pane;
+            if ui.checkbox(&mut c, tl!("Canvas Pane")).changed() {
+                let _ = app.run("view.canvasPane", json!({"value": c}));
+            }
         });
     });
     group(ui, "Zoom", None, app, |ui, app| {

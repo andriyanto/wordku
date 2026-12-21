@@ -50,6 +50,9 @@ pub struct ViewState {
     /// the caret is in a formula block and closes when it leaves.
     #[serde(default)]
     pub formula_pane: bool,
+    /// View › Show › Canvas Pane: the Canvas pane stays open (it also opens while a canvas is selected).
+    #[serde(default)]
+    pub canvas_pane: bool,
     pub multi_page: bool,
     /// One Page or Page Width was chosen last: keep one page per row when a typed or wheel zoom replaces the fit mode.
     #[serde(default)]
@@ -199,6 +202,7 @@ impl Default for ViewState {
             alt_text_pane: false,
             format_shape_pane: false,
             formula_pane: false,
+            canvas_pane: false,
             multi_page: false,
             single_column: false,
             fit: String::new(),

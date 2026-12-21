@@ -48,11 +48,12 @@ Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas
 - ✅ 4a: tumpuan (sendi, rol, jepit, sendi dalam, pegas), elemen (balok, kolom, rangka batang Pratt), beban (terpusat, merata, segitiga, trapesium, momen), arsiran (permukaan tanah, tanah). Tab Canvas › Civil Engineering › Symbols; klik menaruh titik acuan simbol, drag menggambar ukurannya; Rotate 90° dan Flip.
 - ✅ 4b: garis as dengan bulatan nama (nama di dalam bulatan, juga saat diputar), garis sumbu (CL), penampang persegi, I/WF, kanal, siku, pipa, penampang bertulang, tulangan, sengkang. Canvas › Section mengatur tebal badan dan sayap, tebal dinding, selimut, diameter tulangan, dan jumlah tulangan atas dan bawah (paling banyak 20).
 
-### Tahap 5. Panel Canvas ⏳
+### Tahap 5. Panel Canvas ✅
 
-- Daftar nama blok (caption), klik untuk menuju blok.
-- Daftar shape di canvas aktif, klik untuk memilih.
-- Pengaturan grid dan snap.
+- Panel kanan (View › Show › Canvas Pane), terbuka sendiri saat canvas dipilih, seperti panel Formula.
+- Tab Canvases: daftar blok menurut caption ("Gambar 2 – Denah") dan halamannya; klik untuk memilih blok.
+- Tab Shapes: daftar shape di canvas aktif beserta labelnya; klik untuk memilih, Shift+klik untuk menambah pilihan.
+- Tab Grid: tampil kertas, langkah grid, snap, dan jarak snap.
 
 ### Tahap 6. Manual ⏳
 

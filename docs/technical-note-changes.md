@@ -790,3 +790,14 @@ wall of an angle or a pipe, and the cover, bar diameter and bars along the top a
 a reinforced section (at most 20 in a row). They are kept in `ShapeExtra::symbol_params` (boxed,
 only the ones changed from the usual) and, in DOCX, after the code in the shape's name
 ("Symbol section.i t1=3 t2=4"), clamped to 0.1–100 mm when read.
+
+Canvas pane (21 December 2026). **View › Show › Canvas Pane** (`view.canvasPane`) opens a pane on
+the right, as the Formula pane does: it opens by itself while a canvas (or a shape on one) is
+selected and closes when the selection leaves it; the View check box keeps it open, and closing it
+while it opened by itself hides it until another canvas is selected. Its tabs:
+**Canvases** lists the document's canvases by their captions as they show ("Gambar 2 – Denah",
+`canvas::canvases`) with their pages, and a click selects one (`canvas.goto`); **Shapes** lists the
+members of the selected canvas (labels apart) by what they are and their labels, and a click picks
+one, Shift+click one more; **Grid** sets the paper and the snap points (`canvas.grid`). A canvas
+inserted at the end of the document now gets a plain paragraph after its caption, so writing goes
+on in the text rather than in the caption.
