@@ -114,8 +114,20 @@ pub(crate) fn shape_label_of(name: &str) -> Option<(u32, wordcraft_doc::connecto
     Some((id, wordcraft_doc::connector::LabelPos::parse(pos)?))
 }
 
-/// The name a label text box is written with, if it is one (a connector's or a shape's).
+/// What a dimension line (Canvas › Dimension) is named, before its ends: "Dimension tick".
+pub(crate) const DIMENSION_NAME: &str = "Dimension ";
+
+/// The ends of the dimension line named `name`.
+pub(crate) fn dimension_of(name: &str) -> Option<wordcraft_doc::connector::DimEnd> {
+    wordcraft_doc::connector::DimEnd::parse(name.strip_prefix(DIMENSION_NAME)?)
+}
+
+/// The name a label text box or a dimension line is written with, if it is one: a connector's
+/// or a shape's label names its shape, a dimension line its ends.
 pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option<String> {
+    if let Some(end) = extra.dimension {
+        return Some(format!("{DIMENSION_NAME}{}", end.name()));
+    }
     let id = extra.label_of?;
     Some(match extra.label_pos {
         Some(pos) => format!("{SHAPE_LABEL_NAME}{id} {}", pos.name()),

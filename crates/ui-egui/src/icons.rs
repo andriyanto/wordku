@@ -1083,6 +1083,16 @@ fn paint_view_and_tables(pen: &Pen, name: &str) -> bool {
             }
             pen.line_c(&[(4.5, 14.0), (8.5, 8.0), (11.5, 11.5), (15.5, 6.0)], a);
         }
+        // Dimension: a measure between two bars, with its value above it.
+        "dimension" => {
+            pen.line_c(&[(3.0, 10.0), (3.0, 17.0)], c);
+            pen.line_c(&[(17.0, 10.0), (17.0, 17.0)], c);
+            pen.line_c(&[(3.0, 13.5), (17.0, 13.5)], a);
+            pen.fill(&[(3.0, 13.5), (6.0, 12.0), (6.0, 15.0)], a);
+            pen.fill(&[(17.0, 13.5), (14.0, 12.0), (14.0, 15.0)], a);
+            pen.line_c(&[(7.0, 6.5), (13.0, 6.5)], c);
+            pen.line_c(&[(8.5, 4.0), (11.5, 4.0)], c);
+        }
         // Snap to Grid: a corner on a grid point, held by a magnet.
         "snapGrid" => {
             for k in [4.0, 10.0, 16.0] {

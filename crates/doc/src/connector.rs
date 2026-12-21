@@ -245,6 +245,35 @@ pub struct ShapeExtra {
     /// shape [`Self::label_of`] names. `None` for a connector's label (on its middle).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label_pos: Option<LabelPos>,
+    /// A dimension line (Canvas › Dimension): a freeform whose geometry is the line between two
+    /// corners of its frame (which ones, its flips say), with these ends, drawn again whenever
+    /// its frame changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dimension: Option<DimEnd>,
+}
+
+/// The ends of a dimension line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DimEnd {
+    #[default]
+    Arrow,
+    Tick,
+    Dot,
+}
+
+impl DimEnd {
+    pub const ALL: [DimEnd; 3] = [DimEnd::Arrow, DimEnd::Tick, DimEnd::Dot];
+    pub fn name(self) -> &'static str {
+        match self {
+            DimEnd::Arrow => "arrow",
+            DimEnd::Tick => "tick",
+            DimEnd::Dot => "dot",
+        }
+    }
+    pub fn parse(s: &str) -> Option<DimEnd> {
+        DimEnd::ALL.into_iter().find(|e| e.name() == s)
+    }
 }
 
 /// Where a shape's label sits: on it, or beside it on one side.

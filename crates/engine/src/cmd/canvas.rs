@@ -11,9 +11,11 @@
 //! Resize and Nudge move it inside the canvas. The canvas stays the selection in the text.
 
 mod arrange;
+mod dimension;
 mod label;
 mod paper;
 
+pub use dimension::picked_dimension;
 pub use label::{is_label, picked_label};
 pub use paper::{add_member_at, selected_paper, snap_frame};
 
@@ -97,6 +99,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("canvas.label", "Label", "Canvas › Label", label::label)
             .params(r#"{"text"?: string (empty: no label), "position"?: "center|top|bottom|left|right"}  (the label of the shape picked in the canvas: a text box by it that follows it; with nothing to change, returns it)"#)
             .when(label::no_shape_picked),
+        CommandSpec::new("canvas.dimension", "Dimension", "Canvas › Dimension", dimension::dimension)
+            .params(r#"{"x": pt, "y": pt, "x1": pt, "y1": pt, "page"?: n, "ends"?: "arrow|tick|dot" (default arrow), "text"?: its measure, typed as its label}  (a dimension line on the selected canvas between two page points, its ends on the snap points and straight when nearly so; with no points and a dimension line picked, changes its `ends`)"#)
+            .when(paper::no_paper),
         CommandSpec::new("canvas.align", "Align", "Canvas › Arrange", arrange::align)
             .params(r#"{"to": "left|center|right|top|middle|bottom"}  (lines up the shapes picked in the canvas (Shift+click picks more) along the box around them; one shape alone, along the canvas)"#)
             .when(arrange::no_pick),
@@ -182,7 +187,8 @@ fn edit_canvas(s: &mut Session, pos: &Pos, f: impl FnOnce(&mut f32, &mut f32, &m
         return Err(CmdError::Disabled("select a drawing canvas first".into()));
     };
     f(w, h, children);
-    // Shapes' labels follow their shapes, and go with them.
+    // Dimension lines drawn for their frames; shapes' labels follow their shapes, and go with them.
+    dimension::refresh(children);
     let gone = label::place_labels(children);
     *w = clean(*w).clamp(MIN_SIDE, MAX_SIDE);
     *h = clean(*h).clamp(MIN_SIDE, MAX_SIDE);
@@ -447,6 +453,13 @@ pub(crate) fn member_bounds(s: &mut Session, v: &Value) -> Option<CmdResult> {
         let w = nw.map_or(w0, |w| w / sx).clamp(min, MAX_SIDE);
         let h = nh.map_or(h0, |h| h / sy).clamp(min, MAX_SIDE);
         let [x, y, w, h] = match grid {
+            // A dimension line's ends, not its frame (which has room around them), on the points.
+            Some(g) if dimension::is_dimension(&c.obj) => {
+                let m = dimension::MARGIN;
+                let inset = |[x, y, w, h]: [f32; 4]| [x + m, y + m, (w - 2.0 * m).max(0.0), (h - 2.0 * m).max(0.0)];
+                let [x, y, w, h] = paper::snap_frame(&g, inset(old), inset([c.x, c.y, w, h]), 0.0);
+                [x - m, y - m, w + 2.0 * m, h + 2.0 * m]
+            }
             Some(g) => paper::snap_frame(&g, old, [c.x, c.y, w, h], min),
             None => [c.x, c.y, w, h],
         };

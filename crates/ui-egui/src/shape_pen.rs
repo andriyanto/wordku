@@ -22,11 +22,17 @@ pub struct ShapeTool {
 /// The kind of the tool that selects what is inside the box it draws, instead of drawing a shape
 /// (Home › Select › Select Objects).
 const SELECT: &str = "selectObjects";
+/// The kind of the tool that draws a dimension line on a canvas (`canvas.dimension`).
+pub const DIMENSION: &str = "dimension";
 
 impl ShapeTool {
     /// Drawn from one end to the other, not corner to corner.
     fn open(&self) -> bool {
-        self.kind == "line" || self.kind.ends_with("Connector")
+        self.kind == "line" || self.kind.ends_with("Connector") || self.dimension()
+    }
+    /// A dimension line on a canvas (Canvas › Dimension): `arrow` holds its ends.
+    fn dimension(&self) -> bool {
+        self.kind == DIMENSION
     }
     /// The box selects the pictures and shapes inside it.
     fn selects(&self) -> bool {
@@ -72,7 +78,9 @@ pub fn pick(app: &mut WordApp, p: &Value) -> Value {
     });
     if let Some(tool) = &app.canvas.shape_tool {
         app.canvas.want_focus = true;
-        app.status(if tool.open() {
+        app.status(if tool.dimension() {
+            tl!("Drag on the canvas from one end of the measure to the other, then type the measure in Label. Esc stops.")
+        } else if tool.open() {
             tl!("Drag on the page to draw the line; ends dropped on a shape stick to it. Esc stops.")
         } else {
             tl!("Drag on the page to draw the shape, or click to place it. Esc stops.")
@@ -163,6 +171,15 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             Ok(r) if r["selected"].as_array().is_some_and(Vec::is_empty) => app.status(tl!("No picture or shape lies wholly inside the box.")),
             Ok(_) => {}
             Err(e) => app.status(e),
+        }
+        return true;
+    }
+    if tool.dimension() {
+        // From the press to the release, its ends as chosen.
+        let v =
+            json!({"x": st.from.0, "y": st.from.1, "x1": st.to.0, "y1": st.to.1, "page": st.page, "ends": tool.arrow.as_deref().unwrap_or("arrow")});
+        if let Err(e) = app.run("canvas.dimension", v) {
+            app.status(e);
         }
         return true;
     }

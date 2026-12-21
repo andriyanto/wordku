@@ -99,6 +99,10 @@ impl Reader<'_> {
                 // its canonical model unchanged when reading the round cap the writer adds.
                 extra.cap = Default::default();
             }
+            // A freeform named as a dimension line is one.
+            if let InlineObject::Shape { freeform: Some(_), extra, .. } = &mut obj {
+                extra.dimension = c.child("wp:docPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::dimension_of);
+            }
             // A text box named as a connector's label is one.
             if let InlineObject::Shape { story: Some(_), extra, .. } = &mut obj
                 && let Some(id) = c.child("wp:docPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::label_of)
@@ -448,6 +452,10 @@ impl Reader<'_> {
                     extra.label_of = Some(id);
                     extra.label_pos = Some(pos);
                     self.glued.insert(id);
+                }
+                // A freeform named as a dimension line is one.
+                if let InlineObject::Shape { freeform: Some(_), extra, .. } = &mut o {
+                    extra.dimension = e.child("wps:cNvPr").and_then(|p| p.attr("name")).and_then(crate::read::shape_style::dimension_of);
                 }
                 Some(o)
             };

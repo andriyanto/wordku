@@ -71,6 +71,19 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             });
         });
     });
+    group(ui, "Dimension", None, app, |ui, app| {
+        // A dimension line drawn on the canvas, its measure typed in Label; picked, its ends change.
+        let picked = wordcraft_engine::cmd::canvas::picked_dimension(&app.session);
+        let menu = crate::widgets::MenuButtonOptions::new("dimension", Some("Dimension"), "Dimension", true, "canvas.dimension");
+        menu_button(ui, app, menu, |ui, app| {
+            for (end, label) in [("arrow", "Arrow Ends"), ("tick", "Tick Ends"), ("dot", "Dot Ends")] {
+                match picked {
+                    Some(now) => mi_check(ui, app, label, now.name() == end, "canvas.dimension", json!({"ends": end})),
+                    None => super::common::mi(ui, app, label, "ui.drawShape", json!({"kind": crate::shape_pen::DIMENSION, "arrow": end})),
+                }
+            }
+        });
+    });
     group(ui, "Label", None, app, label_group);
     group(ui, "Arrange", None, app, arrange_group);
     group(ui, "Size", None, app, |ui, app| {

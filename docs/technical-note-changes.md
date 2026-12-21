@@ -746,3 +746,18 @@ between the outermost two, across or down; `canvas.order` brings them in front o
 sends them behind, all the way or one step, keeps the labels in front of every shape, and keeps
 the same shapes picked where they now are. Grouping shapes inside a canvas is left out: a group
 in a canvas can't yet be picked, labelled or moved on its own.
+
+Dimension lines (21 December 2026). **Canvas › Dimension** draws a dimension line on a canvas:
+pick Arrow, Tick or Dot Ends, drag from one end of the measure to the other, and type the measure
+in Label. `canvas.dimension` puts its ends on the snap points and makes it straight across or
+down when it was drawn within 2 mm of that; its measure becomes its label (above it, or on the
+left of an upright one). It is a freeform (`ShapeExtra::dimension`, a `DimEnd`) whose geometry
+is made by `canvas::dimension::geometry`: the line, a 3 mm bar across each end, and the ends
+(a filled 2.5 mm arrowhead, a 45° tick, or a filled dot). The line runs between two corners of
+the frame inset by 2 mm (room for the ends), top-left to bottom-right or, flipped, bottom-left
+to top-right. Whenever the canvas's members change, each dimension line's geometry is made
+again for its frame (`refresh`, from `edit_canvas`), so its ends keep their size when it is
+made longer; moved or resized, its ends rather than its frame go to the snap points. With a
+dimension line picked, Dimension changes its ends. In DOCX it is an ordinary freeform
+(`a:custGeom`) named "Dimension <ends>", which Word draws as it is and reading makes a
+dimension line again.
