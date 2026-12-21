@@ -278,6 +278,21 @@ fn paper(app: &WordApp, hit: &ObjectHit) -> bool {
     hit.member.is_none() && hit_object(app, hit).is_some_and(|o| o.canvas_grid().is_some())
 }
 
+/// A member of a canvas on millimetre paper that snaps, being moved or resized: its frame on the
+/// snap points as it goes, as it will land (`arrange.bounds` snaps the same way).
+fn snap_on_paper(app: &WordApp, layout: &DocLayout, d: &mut ObjectDrag) {
+    if d.object.member.is_none() || !matches!(d.drag.grab, Grab::Move | Grab::Resize(_)) {
+        return;
+    }
+    let pos = d.object.pos();
+    let Some(grid) = app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).and_then(|o| o.canvas_grid().copied()) else { return };
+    let Some(canvas) = layout.object(&pos, d.drag.page) else { return };
+    let (cx, cy) = (canvas.rect.x, canvas.rect.y);
+    let (s, r) = (d.drag.start, d.drag.rect);
+    let [x, y, w, h] = wordcraft_engine::cmd::canvas::snap_frame(&grid, [s.x - cx, s.y - cy, s.w, s.h], [r.x - cx, r.y - cy, r.w, r.h], d.min);
+    d.drag.rect = wordcraft_geom::Rect::new(x + cx, y + cy, w, h);
+}
+
 /// The one handle of a canvas on millimetre paper: the middle of its bottom edge.
 const PAPER_HANDLE: frame::Handle = frame::Handle { x: 0, y: 1 };
 
@@ -430,6 +445,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
                 } else {
                     // Pictures keep their proportions from a corner unless Shift; shapes only with Shift.
                     d.drag.update(at, pages, scale, d.min, d.picture != shift);
+                    snap_on_paper(app, layout, &mut d);
                     None
                 };
                 // Alignment guides: a move snaps to the page, the margins and the other objects

@@ -9654,7 +9654,7 @@ fn canvas_paper_is_drawn_on_screen_only() {
         ch_w: 20.0 * mm,
         ch_h: 10.0 * mm,
         children: vec![GroupChild { x: 0.0, y: 0.0, obj: member.clone() }],
-        canvas: Some(CanvasStyle { fill: None, stroke: None, stroke_width: 0.0, grid: Some(CanvasGrid { show, ..Default::default() }) }),
+        canvas: Some(CanvasStyle { fill: None, stroke: None, stroke_width: 0.0, grid: Some(CanvasGrid { show, snap: false, ..Default::default() }) }),
     };
     // The clip's items: its lines (width), then whatever else.
     let clip_items = |d: &Document, screen: bool| -> Vec<Option<f32>> {
@@ -9689,6 +9689,27 @@ fn canvas_paper_is_drawn_on_screen_only() {
             assert_eq!(screen, [None]);
         }
         assert_eq!(clip_items(&d, false), [None], "printed: the member alone");
+    }
+    // Snapping: a dot on each snap point, over the lines, on screen only.
+    let dots = |d: &Document, screen: bool| -> usize {
+        let l = lay(d);
+        let opts = crate::display::DisplayOptions { placeholders: screen, ..Default::default() };
+        crate::display::page_display(d, &l.pages[0], &opts)
+            .iter()
+            .filter_map(|draw| {
+                if let Draw::Clip { items, .. } = draw { Some(items.iter().filter(|i| matches!(i, Draw::Fill { .. })).count()) } else { None }
+            })
+            .sum()
+    };
+    for (snap_step, want) in [(1.0, 21 * 11), (5.0, 5 * 3), (10.0, 3 * 2)] {
+        let mut d = Document::from_text("");
+        let mut c = canvas(true);
+        if let InlineObject::Group { canvas: Some(style), .. } = &mut c {
+            style.grid = Some(CanvasGrid { snap: true, snap_step, ..Default::default() });
+        }
+        d.insert_object(&Pos::body(0, 0), c, &Default::default()).unwrap();
+        assert_eq!(dots(&d, true), want, "snap every {snap_step} mm");
+        assert_eq!(dots(&d, false), 0);
     }
 }
 

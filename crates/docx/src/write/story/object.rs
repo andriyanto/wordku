@@ -516,7 +516,13 @@ impl Writer<'_> {
                 let flag = |b: bool| if b { "1" } else { "0" };
                 w.empty(
                     "wku:grid",
-                    &[("xmlns:wku", crate::WORDKU_CANVAS_NS), ("step", &g.step_mm().to_string()), ("show", flag(g.show)), ("snap", flag(g.snap))],
+                    &[
+                        ("xmlns:wku", crate::WORDKU_CANVAS_NS),
+                        ("step", &g.step_mm().to_string()),
+                        ("show", flag(g.show)),
+                        ("snap", flag(g.snap)),
+                        ("snapStep", &g.snap_mm().to_string()),
+                    ],
                 );
                 w.close("a:ext");
             }

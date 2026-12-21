@@ -710,3 +710,12 @@ middle of its bottom edge, which makes it taller or shorter; its drawing keeps i
 A canvas goes in the body, not in a table, header, footer or text box. Labels on shapes,
 dimension lines, the civil-engineering shapes and the Canvas pane are the next parts
 ([`canvas-roadmap.md`](canvas-roadmap.md)).
+
+Snap points (21 December 2026). Where a canvas snaps is its own setting, apart from the paper's
+step: every 1, 5 or 10 mm (`CanvasGrid::snap_step`, `canvas.grid` `snapStep`, Canvas › Grid ›
+Snap Every; 0.5–50 mm, written as `snapStep` in the extension). While it snaps, each snap point is
+drawn as a dot over the lines, on screen only (at most 100 000 dots a canvas). A member moved
+or resized on the canvas (`arrange.bounds` with a member picked) lands on the points
+(`canvas::snap_frame`): moved, its top-left corner goes to the nearest point and it keeps its size;
+resized, each edge that moved goes to the nearest point. Dragging shows the frame on the points as
+it goes, so it lands where it is shown. Nudging with the arrow keys still moves by its usual step.

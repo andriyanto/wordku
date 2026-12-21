@@ -247,13 +247,16 @@ pub struct CanvasGrid {
     pub step: f32,
     /// Shows the paper (Canvas › Grid › Show Grid).
     pub show: bool,
-    /// Moving and drawing snap to the lines.
+    /// Moving and drawing snap to the snap points.
     pub snap: bool,
+    /// Millimetres between snap points (1, 5 or 10 offered; 0.5–50). The points are drawn as dots
+    /// on the paper while snapping is on.
+    pub snap_step: f32,
 }
 
 impl Default for CanvasGrid {
     fn default() -> Self {
-        CanvasGrid { step: 1.0, show: true, snap: true }
+        CanvasGrid { step: 1.0, show: true, snap: true, snap_step: 1.0 }
     }
 }
 
@@ -268,6 +271,17 @@ impl CanvasGrid {
     /// The step in points.
     pub fn step_pt(&self) -> f32 {
         self.step_mm() * 72.0 / 25.4
+    }
+    /// Smallest and largest snap step, millimetres.
+    pub const SNAP_STEPS: (f32, f32) = (0.5, 50.0);
+    /// The snap step, clamped to [`Self::SNAP_STEPS`] (hostile files).
+    pub fn snap_mm(&self) -> f32 {
+        let s = if self.snap_step.is_finite() { self.snap_step } else { 1.0 };
+        s.clamp(Self::SNAP_STEPS.0, Self::SNAP_STEPS.1)
+    }
+    /// The snap step in points.
+    pub fn snap_pt(&self) -> f32 {
+        self.snap_mm() * 72.0 / 25.4
     }
 }
 

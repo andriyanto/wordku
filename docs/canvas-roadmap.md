@@ -10,7 +10,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 |---|---|
 | Bentuk | Blok selebar area kerja (antar-margin), sendirian di paragrafnya. Tinggi bisa diubah dengan menarik pegangan di tengah tepi bawah. |
 | Latar | Kertas milimeter: garis setiap 1 mm, garis lebih tebal setiap 5 mm dan 10 mm. Hanya tampil di layar, tidak ikut dicetak, diekspor ke PDF, atau tampil di Word. |
-| Snap | Shape yang digambar menempel ke garis grid. Bisa dimatikan. Langkah grid bisa dipilih: 0,5, 1, 2, 5, atau 10 mm. |
+| Snap | Shape yang digambar, digeser, atau diubah ukurannya menempel ke titik snap: setiap 1, 5, atau 10 mm, tampil sebagai titik di kertas. Bisa dimatikan. Langkah garis grid terpisah: 0,5, 1, 2, 5, atau 10 mm. |
 | Menu | Tombol **Canvas** di tab Insert, kelompok Illustrations. Tab **Canvas** kontekstual muncul saat canvas dipilih. |
 | Isi tab Canvas | Shapes standar, Lines, Text Box, Grid, dan Size. Menyusul: kelompok **Civil Engineering** dan **Dimension**. |
 | Nama blok | Caption di tengah bawah: "Gambar" + nomor otomatis (`SEQ`), lalu keterangan bebas, misalnya "Gambar 3 – Denah balok". Ikut Daftar Gambar dan rujukan silang. Labelnya "Figure" bila region bukan Indonesia. |
@@ -21,7 +21,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 ## Tahapan
 
-### Tahap 1. Blok Canvas 🔄
+### Tahap 1. Blok Canvas ✅ (PR #97)
 
 - `insert.canvasBlock`: canvas selebar teks, tinggi 60 mm, caption "Gambar n" di tengah bawahnya.
 - Latar milimeter hanya di layar (`CanvasGrid`), disimpan di DOCX sebagai ekstensi.
@@ -30,9 +30,10 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 - Canvas tidak bisa digeser atau diputar dengan mouse. Satu pegangan di tengah tepi bawah untuk mengubah tinggi.
 - Uji: engine (sisip, caption bernomor, label menurut region, gambar di tempat dan snap, tinggi, grid), layout (grid hanya di layar), DOCX (round trip, nilai langkah yang tidak wajar), ribbon (tab kontekstual).
 
-### Tahap 2. Snap, label, dan Arrange ⏳
+### Tahap 2. Snap, label, dan Arrange 🔄
 
-- Shape yang digeser atau diubah ukurannya di canvas juga menempel ke grid.
+- ✅ Titik snap terpisah dari langkah grid: setiap 1, 5, atau 10 mm (Canvas › Grid › Snap Every), tampil sebagai titik di kertas selama snap aktif, hanya di layar.
+- ✅ Shape yang digeser atau diubah ukurannya di canvas menempel ke titik snap, juga selama di-drag.
 - Label per shape dengan pilihan posisi.
 - Arrange: rata, sebar, kelompokkan, urutan depan/belakang.
 
