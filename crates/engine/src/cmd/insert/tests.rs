@@ -515,3 +515,85 @@ fn header_options_apply_to_the_section_of_the_page_being_edited() {
     let sections = s.doc.sections();
     assert!(!sections[0].1.title_page && sections[1].1.title_page, "{:?}", sections.iter().map(|x| x.1.title_page).collect::<Vec<_>>());
 }
+
+/// A document of `n` paragraphs, with a header on every page.
+fn document_with_header(n: usize) -> Session {
+    let text = (1..=n).map(|i| format!("Paragraph {i} of the report.")).collect::<Vec<_>>().join("\n");
+    let mut s = Session::new(wordcraft_doc::Document::from_text(&text));
+    s.run("insert.header", &json!({"text": "Report header"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    s
+}
+
+/// Insert › Cover Page fits on one page of the document's paper and margins (it used to be
+/// fixed empty lines that ran onto page 2), shows no header, footer or page number, and the
+/// text after it starts on the next page, numbered 1, with its header.
+#[test]
+fn the_cover_page_fits_one_page_without_header_or_page_number() {
+    for (name, setup) in [
+        ("Letter", json!({})),
+        ("A4", json!({"name": "A4"})),
+        ("A5", json!({"name": "A5"})),
+        ("A6", json!({"width": 298, "height": 420})),
+        ("wide", json!({"width": 842, "height": 420})),
+    ] {
+        let mut s = document_with_header(3);
+        if setup.as_object().is_some_and(|o| !o.is_empty()) {
+            s.run("layout.size", &setup).unwrap();
+        }
+        s.run("insert.coverPage", &json!({"title": "Laporan Pendahuluan", "subtitle": "Survey", "author": "andri"})).unwrap();
+        let end = cover_end(&s.doc).unwrap_or_else(|| panic!("{name}: the cover is marked"));
+        let layout = s.layout();
+        let last = wordcraft_doc::Path::top(end);
+        let len = s.doc.para(StoryRef::Body, &last).unwrap().len();
+        assert_eq!(layout.page_of(&Pos::new(StoryRef::Body, last, len)), Some(0), "{name}: the cover fits on page 1");
+        let text = Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0);
+        assert_eq!(layout.page_of(&text), Some(1), "{name}: the text starts on the next page");
+        let (cover, next) = (&layout.pages[0], &layout.pages[1]);
+        assert!(cover.header_story.is_none() && cover.footer_story.is_none() && cover.header.is_empty(), "{name}: no header on the cover");
+        assert!(next.header_story.is_some(), "{name}: the text keeps its header");
+        assert_eq!(next.number, 1, "{name}: the text is numbered from 1");
+        // The title is spaced down the page where there is room.
+        let spaced = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(0)).unwrap().props.space_before.unwrap_or(0.0);
+        if name != "A6" && name != "wide" {
+            assert!(spaced > 100.0, "{name}: the title sits down the page ({spaced})");
+        }
+    }
+}
+
+/// The cover takes no header or footer: going into one there is refused, one inserted with the
+/// caret on the cover goes on the text's pages, and a header made by double-clicking a later
+/// page stays off the cover. A document with a cover can't take another, also after a save.
+#[test]
+fn the_cover_page_takes_no_header_and_is_replaced() {
+    let mut s = Session::new(wordcraft_doc::Document::from_text("Body text"));
+    s.run("insert.coverPage", &json!({})).unwrap();
+    assert!(s.run("insert.editHeader", &json!({"page": 0})).is_err());
+    assert!(s.run("insert.createFooter", &json!({"page": 0})).is_err());
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+    assert!(s.run("insert.editHeader", &json!({})).is_err(), "the caret's page is the cover");
+    s.run("insert.pageNumber", &json!({"position": "bottom"})).unwrap();
+    s.run("insert.createHeader", &json!({"page": 1})).unwrap();
+    s.run("insert.header", &json!({"text": "H"})).unwrap();
+    let layout = s.layout();
+    assert!(layout.pages[0].header_story.is_none() && layout.pages[0].footer_story.is_none());
+    assert!(layout.pages[1].header_story.is_some() && layout.pages[1].footer_story.is_some());
+    // A second cover is refused, and the document is as it was.
+    let before = s.doc.plain_text(StoryRef::Body);
+    let err = s.run("insert.coverPage", &json!({"title": "Second"})).unwrap_err().to_string();
+    assert!(err.contains("already has a cover page"), "{err}");
+    assert_eq!((s.doc.plain_text(StoryRef::Body), s.doc.sections().len()), (before, 2));
+    // Undone, the button is on again.
+    let mut t = Session::new(wordcraft_doc::Document::from_text("Body text"));
+    t.run("insert.coverPage", &json!({})).unwrap();
+    t.run("edit.undo", &json!({})).unwrap();
+    assert!(cover_end(&t.doc).is_none() && t.run("insert.coverPage", &json!({})).is_ok());
+    // Saved and opened again, it is still the cover.
+    let saved = crate::io::save_bytes("a.docx", &s.doc).unwrap();
+    let back = crate::io::open_bytes("a.docx", &saved).unwrap();
+    assert_eq!(cover_end(&back), Some(3));
+    let mut again = Session::new(back);
+    assert!(again.run("insert.editHeader", &json!({"page": 0})).is_err());
+    assert!(again.run("insert.coverPage", &json!({})).is_err());
+    assert_eq!(again.layout().pages[1].number, 1);
+}

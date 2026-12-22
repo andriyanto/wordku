@@ -1,7 +1,7 @@
 use super::header_footer::hf_part;
 use super::{
-    Align, Block, CharProps, CmdError, CmdResult, InlineObject, Paragraph, Rgb, Selection, Session, StoryRef, TabAlign, TabStop, TextColor, Value,
-    delete_selection, json, p, para_block, sel_result, type_text,
+    Align, CharProps, CmdError, CmdResult, InlineObject, Paragraph, Selection, Session, StoryRef, TabAlign, TabStop, Value, delete_selection, json,
+    p, para_block, sel_result, type_text,
 };
 
 pub(super) fn page_number(s: &mut Session, v: &Value) -> CmdResult {
@@ -203,40 +203,6 @@ pub(super) fn field(s: &mut Session, v: &Value) -> CmdResult {
         s.doc.insert_object(&at, InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: String::new() }, &props)?;
     s.sel = Selection::caret(end);
     let _ = crate::cmd::references::update_fields(s);
-    sel_result(s)
-}
-
-pub(super) fn cover_page(s: &mut Session, v: &Value) -> CmdResult {
-    let title = p::str(v, "title").unwrap_or("Document Title").to_string();
-    let subtitle = p::str(v, "subtitle").unwrap_or("Document subtitle").to_string();
-    let author = p::str(v, "author").unwrap_or(&s.author).to_string();
-    let accent = Rgb(0x15, 0x60, 0x82);
-    let mut blocks = Vec::new();
-    for _ in 0..8 {
-        blocks.push(Block::Para(Paragraph::new()));
-    }
-    let mut t =
-        Paragraph::with_text(&title, CharProps { size: Some(44.0), color: Some(TextColor::Rgb(accent)), ..Default::default() }).styled("Title");
-    t.props.borders = Some(wordcraft_doc::props::Borders {
-        bottom: Some(wordcraft_doc::props::Border { style: wordcraft_doc::props::BorderStyle::Single, width: 2.0, color: Some(accent), space: 6.0 }),
-        ..Default::default()
-    });
-    blocks.push(Block::Para(t));
-    blocks.push(Block::Para(Paragraph::with_text(&subtitle, CharProps::default()).styled("Subtitle")));
-    for _ in 0..14 {
-        blocks.push(Block::Para(Paragraph::new()));
-    }
-    blocks
-        .push(Block::Para(Paragraph::with_text(&author, CharProps { bold: Some(true), color: Some(TextColor::Rgb(accent)), ..Default::default() })));
-    let mut date = Paragraph::with_text(&format_date("MMMM d, yyyy"), CharProps::default());
-    date.insert_text(date.len(), "\u{000C}", &CharProps::default())?;
-    blocks.push(Block::Para(date));
-    let frag = wordcraft_doc::edit::Fragment { blocks, ..Default::default() };
-    let start = s.doc.start_of(StoryRef::Body);
-    let at = s.doc.split_paragraph(&start)?;
-    let _ = at;
-    s.doc.insert_fragment(&start, &frag)?;
-    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
     sel_result(s)
 }
 

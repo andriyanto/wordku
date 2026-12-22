@@ -11,14 +11,17 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 mod header_footer;
 pub(crate) use header_footer::link_to_previous;
 pub use header_footer::{editing_footer, hf_linked};
+mod cover;
+pub use cover::cover_end;
 mod items;
 mod links;
 mod objects;
 
+use cover::{cover_page, cover_page_off};
 pub(crate) use header_footer::saved_copy;
 use header_footer::{create_hf, edit_hf, header_footer, new_empty_headers, strip_headers};
 pub use items::{DropCapState, drop_cap_state, format_date, format_date_at, format_date_parts};
-use items::{cover_page, date_time, drop_cap, drop_cap_off, field, page_number, symbol};
+use items::{date_time, drop_cap, drop_cap_off, field, page_number, symbol};
 use links::{bookmark, delete_bookmark, link, link_targets};
 pub use links::{bookmark_name_ok, bookmark_range, bookmark_span};
 pub use objects::{base64_decode, base64_encode};
@@ -39,7 +42,9 @@ pub fn specs() -> Vec<CommandSpec> {
             s.sel = Selection::caret(at);
             sel_result(s)
         }),
-        CommandSpec::new("insert.coverPage", "Cover Page", "Insert › Pages", cover_page).params(r#"{"title"?: string, "subtitle"?: string, "author"?: string}"#),
+        CommandSpec::new("insert.coverPage", "Cover Page", "Insert › Pages", cover_page)
+            .params(r#"{"title"?: string, "subtitle"?: string, "author"?: string}"#)
+            .when(cover_page_off),
         CommandSpec::new("insert.table", "Table", "Insert › Tables", table).params(r#"{"rows": n, "cols": n, "style"?: string}"#),
         CommandSpec::new("insert.picture", "Pictures", "Insert › Illustrations", picture).params(r#"{"path"?: string, "data"?: base64, "width"?: pt, "alt"?: string}"#),
         CommandSpec::new("insert.icon", "Icons", "Insert › Illustrations", icon)

@@ -921,3 +921,18 @@ footer did nothing: the Header & Footer tab came straight back. The tab to go ba
 header closes was kept once for all windows, so the window not in its header forgot it on every
 frame and the other one took its tab again. It is kept per window now (`ribbon::show`), and so is
 the one for the Canvas tab.
+
+## 47. The cover page fits its page and has no header or page number (23 December 2026)
+
+Insert › Cover Page used fixed empty lines, so on smaller paper or wider margins it ran onto a
+second page, and it showed the document's header, footer and page number. It is now a section of
+its own at the start (`crates/engine/src/cmd/insert/cover.rs`): the first section's paper and
+margins, no header or footer, its title and author spaced down the page by shares of the text
+height and brought closer, then the title made smaller, until it fits on one page. The text after
+it starts on the next page, numbered 1.
+
+The cover is marked as Word marks its own, a "Cover Pages" building-block content control around
+its paragraphs, so it is found again after saving (`cover_end`). A document that has one can't
+take another: Insert › Cover Page is greyed out. Its page takes no header or footer: going into one there is refused, one inserted with the caret on the
+cover goes on the text's pages, and one made from a later page goes in the first section after the
+cover.

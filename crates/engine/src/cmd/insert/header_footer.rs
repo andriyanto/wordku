@@ -6,10 +6,17 @@ use super::{
 /// The header (or footer) of the caret's section in the slot the caret's page uses (first page,
 /// even page or the default), made when there is none: with Different First Page on, a header
 /// inserted on page 1 is the one page 1 shows (#2826).
+/// On the cover page there is none to show: one asked for there is the next section's.
 pub(super) fn hf_part(s: &mut Session, header: bool) -> u32 {
-    let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
+    let mut block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
     let layout = s.layout();
-    let page = if s.sel.focus.story == StoryRef::Body { layout.page_of(&s.sel.focus) } else { Some(s.page_hint) };
+    let mut page = if s.sel.focus.story == StoryRef::Body { layout.page_of(&s.sel.focus) } else { Some(s.page_hint) };
+    if let Some(end) = super::cover_end(&s.doc)
+        && (block <= end || page.is_some_and(|pg| on_cover(&layout, &s.doc, pg)))
+    {
+        block = end + 1;
+        page = layout.page_of(&wordcraft_doc::Pos::new(StoryRef::Body, wordcraft_doc::Path::top(block), 0));
+    }
     let slot = page.and_then(|pg| layout.pages.get(pg)).map(|pg| pg.hf_slot).unwrap_or_default();
     fn slot_of(slot: wordcraft_layout::HfSlot, set: &mut wordcraft_doc::section::HeaderSet) -> &mut Option<u32> {
         match slot {
@@ -123,10 +130,19 @@ pub(super) fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
     Ok(json!({"story": id}))
 }
 
-/// The header (or footer) page `page` shows, if any; an error for a page that isn't there.
+/// Whether page `page` is the cover page ([`super::cover_end`]), which has no header or footer.
+fn on_cover(layout: &wordcraft_layout::DocLayout, doc: &wordcraft_doc::Document, page: usize) -> bool {
+    super::cover_end(doc).is_some() && layout.pages.get(page).is_some_and(|pg| pg.section == 0)
+}
+
+/// The header (or footer) page `page` shows, if any; an error for a page that isn't there, and
+/// for the cover page, which takes none.
 fn shown_hf(s: &mut Session, page: usize, header: bool) -> Result<Option<u32>, CmdError> {
     let layout = s.layout();
     let pg = layout.pages.get(page).ok_or_else(|| CmdError::Params(format!("no page {page}")))?;
+    if on_cover(&layout, &s.doc, page) {
+        return Err(CmdError::Failed("the cover page has no header or footer".into()));
+    }
     let shown = if header { pg.header_story } else { pg.footer_story };
     Ok(shown.filter(|id| s.doc.parts.contains_key(id)))
 }
@@ -162,8 +178,9 @@ fn page_hf_part(s: &mut Session, page: usize, header: bool) -> Result<u32, CmdEr
     let layout = s.layout();
     let slot = layout.pages.get(page).map(|pg| pg.hf_slot).unwrap_or_default();
     // The page shows none, so no section up to its own has this slot: the first section's is
-    // inherited all the way to it.
-    let block = s.doc.sections().first().map(|(end, _)| *end).unwrap_or(0);
+    // inherited all the way to it. After a cover, the first section is the one after it.
+    let first = usize::from(super::cover_end(&s.doc).is_some());
+    let block = s.doc.sections().get(first).map(|(end, _)| *end).unwrap_or(0);
     let style = if header { "Header" } else { "Footer" };
     let id = s.doc.add_part(if header { PartKind::Header } else { PartKind::Footer }, vec![para_block(Paragraph::new().styled(style))]);
     let sect = s.doc.section_mut(block);
