@@ -1,6 +1,6 @@
 # Roadmap fitur Formula
 
-Status: 20 Desember 2026. Fitur **Formula** membuat WordKu bisa menghitung rumus di dalam dokumen, seperti lembar kerja Mathcad. Rumus disisipkan lewat **Insert › Formula**, di samping Insert › Equation. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request. Tiap tahap mencantumkan hasil, uji, dan syarat selesainya.
+Status: 22 Desember 2026. Fitur **Formula** membuat WordKu bisa menghitung rumus di dalam dokumen, seperti lembar kerja Mathcad. Rumus disisipkan lewat **Insert › Formula**, di samping Insert › Equation. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request. Tiap tahap mencantumkan hasil, uji, dan syarat selesainya.
 
 Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
@@ -156,9 +156,20 @@ Urutan ini bisa diubah sesuai kebutuhan.
 
 1. **Rentang:** `i := 1..10` dan tabel nilai (fungsi bawaan, fungsi buatan sendiri dan `Σ` sudah ada di tahap 5b).
 2. **Matriks dan vektor:** operasi dasar, transpose, determinan.
-3. **Solve block:** menyelesaikan persamaan dan sistem persamaan.
+3. ✅ **Persamaan (solve block)**, 22 Desember 2026: menyelesaikan satu persamaan atau sistem persamaan. Lihat di bawah.
 4. **Grafik** dari rumus, sebagai gambar di dokumen.
 5. **Teks kondisi:** `if`, perbandingan (`<`, `≥`), dan cek desain seperti "OK" atau "Tidak OK".
+
+### Persamaan ✅
+
+- **Menulis:** `==` di Formula menjadi `⩵`, misalnya `Va − Vb ⩵ 0`. Baris itu menyatakan kedua sisinya sama; ia tidak mendefinisikan apa pun.
+- **Menyelesaikan:** `Vb =` (atau rumus apa pun yang memakai `Vb`) dihitung dari persamaan di atasnya bila `Vb` belum didefinisikan dengan `:=`. Nilai yang dipakai adalah nilai variabel di baris yang meminta, jadi persamaan boleh ditulis sebelum `Va := 15`.
+- **Sistem:** persamaan yang saling berbagi variabel diselesaikan bersama, misalnya ΣV dan ΣM untuk dua reaksi.
+- **Satuan** variabel yang dicari disimpulkan dari persamaannya. `0` sendirian di satu sisi cocok dengan satuan apa pun.
+- **Lebih dari satu jawaban:** dipakai yang positif terkecil (kalau tidak ada, yang terdekat ke nol) dan barisnya diberi peringatan jingga dengan jawaban lainnya. Persamaan lain bisa menentukan pilihannya.
+- **Tidak bisa diselesaikan:** barisnya merah dengan alasannya: persamaan kurang (disebut variabel lain yang belum diketahui), saling bertentangan, atau tidak punya jawaban.
+- **Batas:** perhitungannya numerik. Akar satu variabel dicari antara 10⁻⁹ dan 10¹² di kedua sisi nol; untuk sistem yang tidak linear, jawaban bisa terlewat. Paling banyak 1.000 persamaan per dokumen dan 100 variabel yang saling terhubung.
+- **Belum ada:** nilai awal atau syarat (`x > 0`) dari pengguna.
 
 ## Aturan yang berlaku di semua tahap
 

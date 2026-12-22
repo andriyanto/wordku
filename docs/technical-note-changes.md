@@ -833,3 +833,30 @@ A name typed in File › Options still wins and is saved as before, and a name c
 stays cleared. Earlier versions saved the built-in name with the preferences, so a saved
 "WordKu User" is replaced too. Runs without preferences (`WORDCRAFT_NO_PREFS`) and the CLI, MCP
 server and web build keep "WordKu User" (`Session::DEFAULT_AUTHOR`).
+
+## 40. Formulas: equations solved for a variable (22 December 2026)
+
+A formula line can be an equation: `Va − Vb ⩵ 0`, typed `==`. It defines nothing. When a formula
+below reads a name that nothing above defines, the equations above are solved for it with the
+variables as they are at that formula, so the equation may come before `Va := 15`
+(`crates/doc/src/math_calc/solve.rs`).
+
+- **Which equations.** Those that share unknowns with the one wanted, directly or through others.
+  Equations with one unknown go first, one after another; the rest is a system, from which the
+  unknowns with too few equations are left out (each unknown is paired with an equation).
+- **One unknown.** A straight line is solved directly. Otherwise roots are looked for by sign
+  changes and touching points between 10⁻⁹ and 10¹² on both sides of zero. The smallest positive
+  one is used, and `CalcWarning::Several` names others.
+- **Several unknowns.** Newton's method with numerical slopes and full pivoting; linear systems
+  take one step. Systems that aren't linear are tried from eight starting points, so a solution
+  can be missed.
+- **Units.** Each unknown first gets a unit of its own that isn't known; every addition or
+  comparison that needs one kind of unit then says what one of them is (`CalcError::UnitRelation`,
+  which never leaves the solver).
+- **Limits.** 1,000 equations in a document, 100 connected unknowns, and a cap on the work of one
+  solution and of all in a document. Solutions are kept until the next definition or equation.
+- An equation whose variables are all defined is checked: a warning when its sides differ.
+- `⩵` is an ordinary character in the equation, in the DOCX file too, so Word shows it (not tested
+  with Word itself). Where no installed font has it, WordKu draws a bold `=`.
+- The Formula pane's Variables tab lists solved variables ("Solved in block n"), and the function
+  picker has a category Equations.

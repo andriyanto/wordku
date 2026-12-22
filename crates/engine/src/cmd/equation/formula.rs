@@ -180,8 +180,9 @@ fn nodes_at(s: &Session, at: &Pos) -> Option<Arg> {
     }
 }
 
-/// `:` then `=` typed in a formula is the definition sign `≔`.
-pub(super) fn colon_equals(nodes: &mut Arg, pos: &MathPos) -> Option<MathPos> {
+/// `:` then `=` typed in a formula is the definition sign `≔`; `=` then `=` is the sign `⩵`
+/// between the sides of an equation.
+pub(super) fn double_sign(nodes: &mut Arg, pos: &MathPos) -> Option<MathPos> {
     let arg = me::arg_at(nodes, &pos.path)?;
     let (mut u, mut before) = (0, None);
     for n in arg {
@@ -196,11 +197,13 @@ pub(super) fn colon_equals(nodes: &mut Arg, pos: &MathPos) -> Option<MathPos> {
             u += 1;
         }
     }
-    if before != Some(':') {
-        return None;
-    }
+    let sign = match before {
+        Some(':') => "≔",
+        Some('=') => "⩵",
+        _ => return None,
+    };
     let p = me::delete_back(nodes, pos);
-    Some(me::insert_text(nodes, &p, "≔", me::TypeStyle::default()))
+    Some(me::insert_text(nodes, &p, sign, me::TypeStyle::default()))
 }
 
 impl Session {
@@ -287,6 +290,10 @@ pub struct FormulaLine {
     pub value: Option<wordcraft_doc::math_calc::Value>,
     /// The variables the line reads.
     pub uses: Vec<String>,
+    /// The line is an equation (`a ⩵ b`), which has no value of its own.
+    pub equation: bool,
+    /// The variables it reads that the equations above were solved for, with their values.
+    pub solved: Vec<(String, wordcraft_doc::math_calc::Value)>,
 }
 
 /// One entry of the function picker (shown beside the formula being edited): its category, what
@@ -315,6 +322,7 @@ pub const PICKER_CATEGORIES: &[&str] = &[
     "Combinatorics",
     "Constants & Angles",
     "Calculus & Series",
+    "Equations",
     "Your Functions",
 ];
 
@@ -369,6 +377,7 @@ pub const PICKER: &[PickerItem] = &[
     item("Calculus & Series", "∑ sum", "∑_(i=1)^⬚▒⬚", "∑ i² for i = 1…10 = 385"),
     item("Calculus & Series", "∏ product", "∏_(k=1)^⬚▒⬚", "∏ k for k = 1…5 = 120"),
     item("Calculus & Series", "d/dx derivative", "d/dx (⬚)", "x := 2, d/dx (x³) = 12"),
+    item("Equations", "a == b", "⬚⩵⬚", "x + 2 == 5, then x = 3"),
     item("Your Functions", "f(x) := …", "f(x)≔⬚", "f(x) := x² + 1, then f(3) = 10"),
 ];
 
@@ -453,8 +462,17 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
             changed = true;
         }
         let function = outcome.function.clone().map(|f| (f, outcome.params.clone()));
-        let value = outcome.value.as_ref().ok().filter(|_| function.is_none()).cloned();
-        issues.push(FormulaLine { linear: linear_at(s, at), issue, function, defines: outcome.defines, value, uses: outcome.uses });
+        let value = outcome.value.as_ref().ok().filter(|_| function.is_none() && !outcome.equation).cloned();
+        issues.push(FormulaLine {
+            linear: linear_at(s, at),
+            issue,
+            function,
+            defines: outcome.defines,
+            value,
+            uses: outcome.uses,
+            equation: outcome.equation,
+            solved: outcome.solved,
+        });
     }
     s.formula_issues = issues;
     if changed && let Some(m) = s.math.clone() {
@@ -543,7 +561,7 @@ pub struct OverviewLine {
     pub issue: Option<FormulaIssue>,
 }
 
-/// Where a variable is defined: its block (from 0), its line in the document's formulas, and the
+/// Where a variable is defined, or an equation was solved for it: its block (from 0), its line in the document's formulas, and the
 /// value it got there (`None`: the definition has an error).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Definition {
@@ -553,6 +571,8 @@ pub struct Definition {
     pub value: Option<f64>,
     /// Its unit (`kN/m`); empty for a plain number.
     pub unit: String,
+    /// Found from the equations above the line, not defined by it.
+    pub solved: bool,
 }
 
 /// A variable of the document's formulas, for the Formula pane's Variables tab.
@@ -582,6 +602,7 @@ fn readable(linear: &str) -> String {
         match c {
             '≔' => out.push_str(" := "),
             '=' => out.push_str(" = "),
+            '⩵' => out.push_str(" == "),
             // A unit's thin space and the mark of a unit chosen for a result.
             '\u{2009}' => out.push(' '),
             '\u{2060}' => {}
@@ -623,16 +644,25 @@ impl Session {
         let block_of = |line: usize| blocks.iter().position(|b| b.iter().any(|l| l.line == line)).unwrap_or(0);
         let mut variables: Vec<FormulaVariable> = Vec::new();
         for (i, l) in self.formula_issues.iter().enumerate().take(lines.len()) {
-            let Some(name) = &l.defines else { continue };
-            let definition = Definition {
-                block: block_of(i),
-                line: i,
-                value: l.value.as_ref().map(wordcraft_doc::math_calc::Value::shown),
-                unit: l.value.as_ref().map(|v| v.unit.text()).unwrap_or_default(),
-            };
-            match variables.iter_mut().find(|v| v.name == *name) {
-                Some(v) => v.definitions.push(definition),
-                None => variables.push(FormulaVariable { name: name.clone(), definitions: vec![definition], uses: 0, used_before_defined: false }),
+            let defined = l.defines.iter().map(|name| (name, l.value.as_ref(), false));
+            let solved = l.solved.iter().map(|(name, value)| (name, Some(value), true));
+            for (name, value, solved) in defined.chain(solved) {
+                let definition = Definition {
+                    block: block_of(i),
+                    line: i,
+                    value: value.map(wordcraft_doc::math_calc::Value::shown),
+                    unit: value.map(|v| v.unit.text()).unwrap_or_default(),
+                    solved,
+                };
+                match variables.iter_mut().find(|v| v.name == *name) {
+                    // A value found again, the same, is not another.
+                    Some(v)
+                        if solved && v.definitions.last().is_some_and(|d| d.solved && d.value == definition.value && d.unit == definition.unit) => {}
+                    Some(v) => v.definitions.push(definition),
+                    None => {
+                        variables.push(FormulaVariable { name: name.clone(), definitions: vec![definition], uses: 0, used_before_defined: false })
+                    }
+                }
             }
         }
         for v in &mut variables {
@@ -640,7 +670,8 @@ impl Session {
             for (i, l) in self.formula_issues.iter().enumerate().take(lines.len()) {
                 if l.uses.contains(&v.name) {
                     v.uses += 1;
-                    v.used_before_defined |= i < first;
+                    // An equation can name a variable before it has a value.
+                    v.used_before_defined |= i < first && !l.equation;
                 }
             }
         }

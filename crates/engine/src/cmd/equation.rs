@@ -333,11 +333,11 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
             return;
         }
         for c in text.chars().take(crate::MAX_EQUATION_TYPE_CHARS) {
-            // In a formula `:=` is the definition sign `≔`.
+            // In a formula `:=` is the definition sign `≔`, and `==` the equation sign `⩵`.
             if is_formula
                 && c == '='
                 && !style.nor
-                && let Some(p) = formula::colon_equals(&mut math.nodes, &pos)
+                && let Some(p) = formula::double_sign(&mut math.nodes, &pos)
             {
                 pos = p;
                 transformed = true;

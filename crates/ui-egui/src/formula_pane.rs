@@ -190,7 +190,7 @@ fn notes(app: &mut WordApp, v: &FormulaVariable) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     let several = v.definitions.len() > 1;
     for d in &v.definitions {
-        let mut text = fmt(tl!("Defined in block {n}"), &[("n", &(d.block + 1).to_string())]);
+        let mut text = fmt(if d.solved { tl!("Solved in block {n}") } else { tl!("Defined in block {n}") }, &[("n", &(d.block + 1).to_string())]);
         if several {
             let value = d.value.map_or_else(|| tl!("error").to_string(), |x| with_unit(app.session.formula_number(x), &d.unit));
             text = format!("{text}: {value}");

@@ -1071,6 +1071,7 @@ fn every_picker_template_calculates() {
                 "arcosh(⬚)" => "arcosh(2)=".to_string(),
                 // A whole number.
                 "〖⬚〗!" => "〖5〗!=".to_string(),
+                "⬚⩵⬚" => "2⩵2".to_string(),
                 "°" => "sin(30°)=".to_string(),
                 " rad" => "sin(π/6 rad)=".to_string(),
                 _ => format!("{filled}="),
@@ -1326,4 +1327,56 @@ fn picker_arguments_show_the_regions_separator() {
             .collect();
         assert_eq!(seps, [Some(sep)], "{region}: {:?}", math.nodes);
     }
+}
+
+#[test]
+fn an_equation_typed_with_two_equals_signs_is_solved() {
+    let mut s = session();
+    block(&mut s, &["Va-Vb==0", "Va:=15", "Vb="]);
+    assert_eq!(formula::formula_texts(&s.doc), ["Va-Vb⩵0", "Va≔15", "Vb=15"]);
+    assert!(marks(&s).is_empty(), "{:?}", marks(&s));
+    // Another value for what is known (15 becomes 157): the solution follows.
+    s.run("formula.goto", &json!({"line": 1})).unwrap();
+    s.run("equation.type", &json!({"text": "7"})).unwrap();
+    s.run("equation.exit", &json!({})).unwrap();
+    assert_eq!(formula::formula_texts(&s.doc)[2], "Vb=157");
+    // The Formula pane: the equation reads as typed, and Vb is a variable with its value.
+    let o = s.formula_overview();
+    assert_eq!(o.blocks[0][0].text, "Va-Vb == 0");
+    let v = |name: &str| o.variables.iter().find(|v| v.name == name).cloned().unwrap();
+    assert!(!v("Va").used_before_defined, "an equation can come first");
+    let vb = v("Vb");
+    assert_eq!((vb.definitions.len(), vb.definitions[0].value, vb.definitions[0].solved, vb.definitions[0].line), (1, Some(157.0), true, 2));
+}
+
+#[test]
+fn an_equation_builds_up_and_is_kept_in_docx() {
+    let mut s = session();
+    block(&mut s, &["q:=2", "L:=6", "M/L==q*L/8", "M=", "x^2==9", "x="]);
+    let texts = formula::formula_texts(&s.doc);
+    assert_eq!((texts[3].as_str(), texts[5].as_str()), ("M=9", "x=3"), "{texts:?}");
+    // The other solution is said, as a warning.
+    assert!(matches!(marks(&s).as_slice(), [(5, true, m)] if m == "x has more than one solution: 3 is used, −3 fits too"), "{:?}", marks(&s));
+    let bytes = wordcraft_docx::write(&s.doc).unwrap();
+    let mut t = Session::new(wordcraft_docx::read(&bytes).unwrap());
+    assert_eq!(formula::formula_texts(&t.doc), texts);
+    t.run("formula.goto", &json!({"line": 0})).unwrap();
+    t.run("equation.type", &json!({"text": "4"})).unwrap();
+    t.run("equation.exit", &json!({})).unwrap();
+    assert_eq!(formula::formula_texts(&t.doc)[3], "M=108");
+}
+
+#[test]
+fn two_equals_signs_stay_in_an_equation_that_is_no_formula() {
+    let mut s = session();
+    s.run("insert.equation", &json!({})).unwrap();
+    s.run("equation.type", &json!({"text": "a==b"})).unwrap();
+    assert_eq!(linear(&s), "a==b");
+}
+
+#[test]
+fn a_subtraction_defined_says_how_to_write_an_equation() {
+    let mut s = session();
+    block(&mut s, &["Va-Vb:=0"]);
+    assert!(marks(&s)[0].2.contains("type =="), "{:?}", marks(&s));
 }

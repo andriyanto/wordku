@@ -100,7 +100,49 @@ pub enum UnitError {
     Power,
 }
 
+/// Atoms from this index on stand for the unit of an unknown being solved for
+/// (`math_calc::solve`), not for one of [`ATOMS`]. They never leave the solver.
+const UNKNOWN: u16 = 0x8000;
+
 impl Unit {
+    /// The unit, not known yet, of unknown `k`.
+    pub(crate) fn unknown(k: u16) -> Unit {
+        Unit { atoms: vec![(UNKNOWN | k, 1)] }
+    }
+
+    /// The unknowns whose units are in this unit, with their powers.
+    pub(crate) fn unknowns(&self) -> impl Iterator<Item = (u16, i8)> + '_ {
+        self.atoms.iter().filter(|(i, _)| *i >= UNKNOWN).map(|&(i, p)| (i & !UNKNOWN, p))
+    }
+
+    pub(crate) fn has_unknown(&self) -> bool {
+        self.unknowns().next().is_some()
+    }
+
+    /// This unit without the unit of unknown `k` (every one's, for `None`).
+    pub(crate) fn without_unknown(&self, k: Option<u16>) -> Unit {
+        Unit { atoms: self.atoms.iter().copied().filter(|(i, _)| *i < UNKNOWN || k.is_some_and(|k| *i != UNKNOWN | k)).collect() }
+    }
+
+    /// This unit, or a power of one of its own units (else of the metre) when that is of the same
+    /// kind: `kN/(GPa·mm)` is a length, `mm`; `kN/MPa` an area, `m²`; `kN·m` stays.
+    pub(crate) fn simplest(&self) -> Unit {
+        if self.atoms.len() < 2 {
+            return self.clone();
+        }
+        let metre = ATOMS.iter().position(|a| a.symbol == "m").and_then(|i| u16::try_from(i).ok());
+        let own = self.atoms.iter().map(|(i, _)| *i);
+        for i in own.chain(metre) {
+            for p in 1..=4 {
+                let one = Unit { atoms: vec![(i, p)] };
+                if one.dim() == self.dim() {
+                    return one;
+                }
+            }
+        }
+        self.clone()
+    }
+
     pub fn is_none(&self) -> bool {
         self.atoms.is_empty()
     }
@@ -108,7 +150,7 @@ impl Unit {
     /// Without units that are only a scale (`%`): a percentage times anything else is a plain
     /// number (`50 % · 8` is 4).
     pub fn without_scales(&self) -> Unit {
-        Unit { atoms: self.atoms.iter().copied().filter(|(i, _)| ATOMS.get(usize::from(*i)).is_some_and(|a| a.dim != [0; 7])).collect() }
+        Unit { atoms: self.atoms.iter().copied().filter(|(i, _)| ATOMS.get(usize::from(*i)).is_none_or(|a| a.dim != [0; 7])).collect() }
     }
 
     /// Only scales (`%`), and at least one.
@@ -149,7 +191,7 @@ impl Unit {
         for &(i, p) in &other.atoms {
             let p = p.checked_mul(sign).ok_or(UnitError::Power)?;
             let kind = ATOMS.get(usize::from(i)).map(|a| a.dim);
-            match atoms.iter_mut().find(|(j, _)| *j == i || ATOMS.get(usize::from(*j)).map(|a| a.dim) == kind) {
+            match atoms.iter_mut().find(|(j, _)| *j == i || (kind.is_some() && ATOMS.get(usize::from(*j)).map(|a| a.dim) == kind)) {
                 Some((_, q)) => *q = q.checked_add(p).ok_or(UnitError::Power)?,
                 None => atoms.push((i, p)),
             }
@@ -384,5 +426,8 @@ mod tests {
         assert!((u("kgf/cm²").factor() - 98_066.5).abs() < 1e-6);
         assert_eq!(u("m²").pow(0.5).unwrap().text(), "m");
         assert_eq!(u("m").pow(0.5), Err(UnitError::Power));
+        assert_eq!(u("kN/(GPa·mm)").simplest().text(), "mm");
+        assert_eq!(u("kN/MPa").simplest().text(), "m²");
+        assert_eq!(u("kN·m").simplest().text(), "kN·m");
     }
 }
