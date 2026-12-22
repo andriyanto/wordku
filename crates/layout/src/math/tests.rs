@@ -252,6 +252,17 @@ fn characters_the_math_font_lacks_fall_back() {
     }
 }
 
+/// The sign of a formula's equation is always drawn: by a font that has it, else as a bold `=`.
+#[test]
+fn the_equation_sign_is_never_a_missing_glyph() {
+    crate::test_fonts();
+    let math = Math { nodes: vec![MNode::Run(MRun::new("a⩵b"))], formula: true, ..Default::default() };
+    let m = layout_equation(&math, "", &rc(), true, 400.0, &MathProps::default(), &mut 0);
+    let glyphs: Vec<_> = m.items.iter().filter_map(|it| if let MItem::Glyphs { glyphs, .. } = it { Some(glyphs) } else { None }).flatten().collect();
+    assert_eq!(glyphs.len(), 3);
+    assert!(glyphs.iter().all(|g| g.0 != 0));
+}
+
 #[test]
 fn caret_slots_cover_every_position() {
     crate::test_fonts();

@@ -133,6 +133,7 @@ pub const SYMBOLS: &[(&str, char)] = &[
     ("dashv", '⊣'),
     ("bowtie", '⋈'),
     ("coloneq", '≔'),
+    ("Equal", '⩵'),
     ("defeq", '≝'),
     ("triangleq", '≜'),
     ("nless", '≮'),

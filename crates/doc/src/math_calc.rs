@@ -7,6 +7,10 @@
 //! and gives back the formula with its result written in. Which equations are formulas, and
 //! writing the results into the document, is the caller's.
 //!
+//! An equation (`Va − Vb ⩵ 0`, typed `==`) states that its two sides are equal. It defines nothing
+//! by itself: when a formula below it reads a variable that isn't defined, the equations above
+//! are solved for it ([`solve`]).
+//!
 //! What a formula can hold:
 //! - decimal numbers (written with [`CalcOptions::decimal`]) and the constants `π` and `e`;
 //! - variables (a letter followed by letters and digits, `L_total`, or a name with a subscript,
@@ -28,6 +32,8 @@ use std::collections::HashMap;
 use crate::math::{Arg, MNode, MRun, MSty, Notation, ScriptKind};
 use crate::math_units::{Unit, UnitError};
 
+mod solve;
+
 /// Deepest nesting of structures, parentheses and function calls read; deeper is an error.
 const MAX_NESTING: usize = 64;
 
@@ -38,6 +44,12 @@ const MAX_NAME: usize = 64;
 /// function or a huge sum is an error, not a hang. A formula is calculated on the interface's
 /// thread, so this keeps the worst one to a fraction of a second.
 const MAX_WORK: u64 = 200_000;
+
+/// Most equations of a document that are solved; the ones after are marked as an error.
+const MAX_EQUATIONS: usize = 1_000;
+
+/// The sign between the two sides of an equation (typed `==`).
+pub const EQUATION_SIGN: char = '⩵';
 
 /// Most terms of one sum or product.
 const MAX_TERMS: i64 = 100_000;
@@ -154,13 +166,27 @@ pub enum CalcError {
     UnitPower,
     /// The unit chosen for the result is of another kind than the result's: both units.
     ResultUnit { chosen: String, unit: String },
+    /// No value of the variable satisfies the equations above.
+    NoSolution(String),
+    /// The equations above don't fix the variable: `others` are unknown too (none: they hold for
+    /// more than single values).
+    NotDetermined { name: String, others: Vec<String> },
+    /// Equations above that can't all hold: the variable they were solved for.
+    Contradiction(String),
+    /// More than [`MAX_EQUATIONS`] equations in the document.
+    TooManyEquations,
+    /// Within the solver only: this unit, which holds units of unknowns, must be none.
+    #[doc(hidden)]
+    UnitRelation(Unit),
 }
 
 impl std::fmt::Display for CalcError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CalcError::NothingToDo => write!(f, "A formula needs := to define a variable or = to show a value"),
-            CalcError::BadName => write!(f, "Only a variable, or a function and its parameters, can be defined"),
+            CalcError::BadName => {
+                write!(f, "Only a variable, or a function and its parameters, can be defined; type == between the sides of an equation")
+            }
             CalcError::Empty => write!(f, "Nothing to calculate"),
             CalcError::Undefined(name) => write!(f, "{name} is not defined above this formula"),
             CalcError::UndefinedProduct { name, product } => write!(f, "{name} is not defined above this formula; for a product, write {product}"),
@@ -182,6 +208,14 @@ impl std::fmt::Display for CalcError {
             CalcError::UnknownUnit(u) => write!(f, "{u} is not a unit formulas know"),
             CalcError::UnitPower => write!(f, "The power or root leaves a unit with a fractional power"),
             CalcError::ResultUnit { chosen, unit } => write!(f, "The result is in {unit}, which can't be shown in {chosen}"),
+            CalcError::NoSolution(name) => write!(f, "No value of {name} satisfies the equations above"),
+            CalcError::NotDetermined { name, others } if others.is_empty() => write!(f, "The equations above don't determine {name}"),
+            CalcError::NotDetermined { name, others } => {
+                write!(f, "Too few equations above to find {name}; not defined either: {}", others.join(", "))
+            }
+            CalcError::Contradiction(name) => write!(f, "The equations above contradict each other; no value of {name} satisfies them all"),
+            CalcError::TooManyEquations => write!(f, "Too many equations in this document"),
+            CalcError::UnitRelation(_) => write!(f, "The units don't match"),
         }
     }
 }
@@ -234,7 +268,7 @@ impl Value {
     }
 
     fn is_plain_number(&self) -> bool {
-        self.unit.dim() == [0; 7]
+        self.unit.dim() == [0; 7] && !self.unit.has_unknown()
     }
 }
 
@@ -285,6 +319,10 @@ pub struct Outcome {
     /// The variables the formula reads, each once, in order (not a function's parameters, nor
     /// the functions it calls).
     pub uses: Vec<String>,
+    /// The formula is an equation (`a ⩵ b`): it has no value of its own (`value` is then 0).
+    pub equation: bool,
+    /// The variables it reads that the equations above were solved for, with their values.
+    pub solved: Vec<(String, Value)>,
 }
 
 /// A formula that calculates, but may not mean what it says.
@@ -299,6 +337,11 @@ pub enum CalcWarning {
     Shadows(String),
     /// Two temperatures added (`30 °C + 20 °C`): a temperature and a difference were likely meant.
     TemperatureSum,
+    /// An equation whose variables are all defined, and whose sides differ.
+    Unequal,
+    /// The equations above have more than one solution: the variable, the value used, and others
+    /// that satisfy them too, as written.
+    Several { name: String, used: String, others: Vec<String> },
 }
 
 impl std::fmt::Display for CalcWarning {
@@ -308,6 +351,10 @@ impl std::fmt::Display for CalcWarning {
             CalcWarning::Redefined { name, .. } => write!(f, "{name} is defined again with another value"),
             CalcWarning::Shadows(name) => write!(f, "{name} is defined here instead of the built-in {name}"),
             CalcWarning::TemperatureSum => write!(f, "Two temperatures are added; was a temperature difference meant?"),
+            CalcWarning::Unequal => write!(f, "The two sides of this equation are not equal"),
+            CalcWarning::Several { name, used, others } => {
+                write!(f, "{name} has more than one solution: {used} is used, {} fits too", others.join("; "))
+            }
         }
     }
 }
@@ -320,12 +367,36 @@ struct Function {
 }
 
 /// What one formula may still do, and what it found on the way.
-#[derive(Default)]
 struct Budget {
-    /// Work done so far on this formula ([`MAX_WORK`]).
+    /// Work done so far on this formula.
     work: Cell<u64>,
+    /// Most work it may do ([`MAX_WORK`] for a formula).
+    limit: u64,
+    /// The largest number added or subtracted: what a difference near zero is measured against.
+    largest: Cell<f64>,
     /// Two temperatures were added.
     temperature_sum: Cell<bool>,
+}
+
+impl Budget {
+    fn new(limit: u64) -> Budget {
+        Budget { work: Cell::new(0), limit, largest: Cell::new(0.0), temperature_sum: Cell::new(false) }
+    }
+}
+
+impl Default for Budget {
+    fn default() -> Budget {
+        Budget::new(MAX_WORK)
+    }
+}
+
+/// An equation: its two sides and the variables it names.
+#[derive(Clone, Debug)]
+struct Equation {
+    left: Vec<Tok>,
+    right: Vec<Tok>,
+    /// The variables and functions it names, each once.
+    names: Vec<String>,
 }
 
 /// What the formulas above a formula defined.
@@ -333,6 +404,12 @@ struct Budget {
 struct Env {
     vars: HashMap<String, Value>,
     funcs: HashMap<String, Function>,
+    equations: Vec<Equation>,
+    /// Values the equations were solved for, with the definitions as they are now: a new
+    /// definition or equation clears them.
+    solved: HashMap<String, Value>,
+    /// Work spent solving equations in the whole document so far.
+    solving: u64,
 }
 
 /// Whether `name` is a constant or a function every formula knows.
@@ -360,7 +437,10 @@ pub fn calculate_each(formulas: &[Arg], options: &[CalcOptions]) -> Vec<Outcome>
             // `∑ … i=` typed in the sum's last slot: the `=` belongs after it.
             let hoisted = hoist_result_sign(f);
             let f = hoisted.as_ref().unwrap_or(f);
-            let (mut outcome, function) = calculate_one(f, &env, options, &budget);
+            let (mut outcome, function) = calculate_one(f, &mut env, options, &budget);
+            if outcome.defines.is_some() || outcome.function.is_some() || outcome.equation {
+                env.solved.clear();
+            }
             if outcome.rewritten.is_none() {
                 outcome.rewritten = hoisted;
             }
@@ -415,9 +495,26 @@ enum Head {
     Function(String, Vec<String>),
 }
 
-fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budget) -> (Outcome, Option<Function>) {
-    let fail =
-        |e| (Outcome { defines: None, function: None, params: Vec::new(), value: Err(e), rewritten: None, warning: None, uses: Vec::new() }, None);
+fn calculate_one(formula: &Arg, env: &mut Env, options: &CalcOptions, budget: &Budget) -> (Outcome, Option<Function>) {
+    let fail = |e| {
+        (
+            Outcome {
+                defines: None,
+                function: None,
+                params: Vec::new(),
+                value: Err(e),
+                rewritten: None,
+                warning: None,
+                uses: Vec::new(),
+                equation: false,
+                solved: Vec::new(),
+            },
+            None,
+        )
+    };
+    if let Some(sides) = sides(formula) {
+        return (read_equation(sides, env, options), None);
+    }
     let parts = match split(formula) {
         Ok(p) => p,
         Err(e) => return fail(e),
@@ -433,7 +530,7 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budge
     let uses = |skip: &[String]| {
         let mut all = Vec::new();
         if let Ok(t) = &toks {
-            names(t, &mut all, 0);
+            names(t, &mut all, false, 0);
         }
         let mut out: Vec<String> = Vec::new();
         for n in all {
@@ -454,6 +551,8 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budge
             rewritten: None,
             warning: None,
             uses: used.clone(),
+            equation: false,
+            solved: Vec::new(),
         };
         return match toks {
             Ok(_) if parts.shown.is_some() => (outcome(Err(CalcError::FunctionValue)), None),
@@ -467,7 +566,17 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budge
         _ => None,
     };
     let uses = uses(&[]);
-    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| Parser::new(t, env, &[], options, budget, 0).whole());
+    let mut several = None;
+    let mut value = toks.as_ref().map_err(Clone::clone).and_then(|t| {
+        loop {
+            let v = Parser::new(t, env, &[], options, budget, 0).whole();
+            // A variable not defined above: the equations above may say what it is.
+            let Err(CalcError::Undefined(name)) = &v else { return v };
+            if !solve::solve(env, name, options, &mut several)? {
+                return v;
+            }
+        }
+    });
     // `ab` undefined where `a` and `b` are: a product was probably meant.
     if let Err(CalcError::Undefined(name)) = &value
         && let Some(product) = product_of(name, &env.vars)
@@ -479,12 +588,14 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budge
         .ok()
         .and_then(|t| {
             let mut used = Vec::new();
-            names(&t, &mut used, 0);
+            names(&t, &mut used, false, 0);
             used.into_iter().find_map(|name| {
                 product_of(&name, &env.vars).filter(|_| env.vars.contains_key(&name)).map(|product| CalcWarning::Ambiguous { name, product })
             })
         })
-        .or_else(|| (value.is_ok() && budget.temperature_sum.get()).then_some(CalcWarning::TemperatureSum));
+        .or_else(|| (value.is_ok() && budget.temperature_sum.get()).then_some(CalcWarning::TemperatureSum))
+        .or(several);
+    let solved = uses.iter().filter_map(|n| env.solved.get(n).map(|v| (n.clone(), v.clone()))).collect();
     // The unit chosen for the result, if one was (it stays with the formula).
     let written = parts.shown.map(|at| cut(formula, (at.node, at.end), None));
     let chosen = written.as_ref().and_then(chosen_unit);
@@ -514,7 +625,84 @@ fn calculate_one(formula: &Arg, env: &Env, options: &CalcOptions, budget: &Budge
         }
         _ => None,
     };
-    (Outcome { defines, function: None, params: Vec::new(), value, rewritten, warning, uses }, None)
+    (Outcome { defines, function: None, params: Vec::new(), value, rewritten, warning, uses, equation: false, solved }, None)
+}
+
+/// The two sides of an equation, split at its top-level `⩵` (or `==`); `None` for a formula that
+/// isn't one, an error for one with another `⩵`, `=` or `:=` as well.
+fn sides(formula: &Arg) -> Option<Result<(Arg, Arg), CalcError>> {
+    let chars: Vec<(usize, usize, char)> = top_level_chars(formula);
+    let is_sign = |k: usize| match chars.get(k).map(|c| c.2) {
+        Some(EQUATION_SIGN) => Some(1),
+        Some('=') if chars.get(k + 1).is_some_and(|c| c.2 == '=') => Some(2),
+        _ => None,
+    };
+    let (k, wide) = (0..chars.len()).find_map(|k| is_sign(k).map(|w| (k, w)))?;
+    let (&(node, byte, _), &(last_node, last_byte, last)) = (chars.get(k)?, chars.get(k + wide - 1)?);
+    if chars.iter().enumerate().any(|(i, c)| !(k..k + wide).contains(&i) && matches!(c.2, '=' | '≔' | EQUATION_SIGN)) {
+        return Some(Err(CalcError::Syntax));
+    }
+    Some(Ok((cut(formula, (0, 0), Some((node, byte))), cut(formula, (last_node, last_byte + last.len_utf8()), None))))
+}
+
+/// Reads an equation for the formulas below it, and checks it: its sides can be calculated, and
+/// are equal when every variable in it is defined.
+fn read_equation(sides: Result<(Arg, Arg), CalcError>, env: &mut Env, options: &CalcOptions) -> Outcome {
+    let mut out = Outcome {
+        defines: None,
+        function: None,
+        params: Vec::new(),
+        value: Ok(Value::plain(0.0)),
+        rewritten: None,
+        warning: None,
+        uses: Vec::new(),
+        equation: true,
+        solved: Vec::new(),
+    };
+    let read = sides.and_then(|(l, r)| {
+        let (left, right) = (tokens(&l, options, 0)?, tokens(&r, options, 0)?);
+        if left.is_empty() || right.is_empty() {
+            return Err(CalcError::Empty);
+        }
+        if env.equations.len() >= MAX_EQUATIONS {
+            return Err(CalcError::TooManyEquations);
+        }
+        let unique = |calls: bool| {
+            let mut all = Vec::new();
+            names(&left, &mut all, calls, 0);
+            names(&right, &mut all, calls, 0);
+            let mut out: Vec<String> = Vec::new();
+            for n in all {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+            out
+        };
+        let (uses, names) = (unique(false), unique(true));
+        Ok((Equation { left, right, names }, uses))
+    });
+    match read {
+        Err(e) => out.value = Err(e),
+        Ok((equation, uses)) => {
+            // `qL` undefined where `q` and `L` are: a product was probably meant.
+            out.warning = uses
+                .iter()
+                .filter(|n| !env.vars.contains_key(*n))
+                .find_map(|n| product_of(n, &env.vars).map(|product| CalcWarning::Ambiguous { name: n.clone(), product }));
+            out.uses = uses;
+            match solve::check(env, &equation, options) {
+                Err(e) => out.value = Err(e),
+                Ok(equal) => {
+                    if !equal && out.warning.is_none() {
+                        out.warning = Some(CalcWarning::Unequal);
+                    }
+                    env.equations.push(equation);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Where the `=` that shows the result ends: in top-level node `node`, a run, at byte `end`.
@@ -534,11 +722,10 @@ struct Parts {
     shown: Option<Shown>,
 }
 
-/// Splits a formula at its first top-level `:=` (or `≔`) and the first top-level `=` after it.
-/// What follows the `=` is the result written before, which is replaced.
-fn split(formula: &Arg) -> Result<Parts, CalcError> {
-    // Top-level characters as (node, byte offset, char), so `:=` split across runs is found.
-    let chars: Vec<(usize, usize, char)> = formula
+/// A formula's top-level characters as (node, byte offset, char), so a sign split across runs
+/// (`:=`) is found.
+fn top_level_chars(formula: &Arg) -> Vec<(usize, usize, char)> {
+    formula
         .iter()
         .enumerate()
         .filter_map(|(i, n)| match n {
@@ -546,7 +733,13 @@ fn split(formula: &Arg) -> Result<Parts, CalcError> {
             _ => None,
         })
         .flatten()
-        .collect();
+        .collect()
+}
+
+/// Splits a formula at its first top-level `:=` (or `≔`) and the first top-level `=` after it.
+/// What follows the `=` is the result written before, which is replaced.
+fn split(formula: &Arg) -> Result<Parts, CalcError> {
+    let chars = top_level_chars(formula);
     let mut define: Option<(usize, usize, usize, usize)> = None; // start node/byte, end node/byte
     let mut equals: Option<(usize, usize)> = None;
     let mut k = 0;
@@ -582,39 +775,45 @@ fn product_of(name: &str, vars: &HashMap<String, Value>) -> Option<String> {
     (letters.len() > 1 && letters.iter().all(|l| vars.contains_key(l))).then(|| letters.join("·"))
 }
 
-/// The variable names `toks` read, structures included; not the names of functions called.
-fn names(toks: &[Tok], out: &mut Vec<String>, depth: usize) {
+/// The variable names `toks` read, structures included; with `calls`, the names of the functions
+/// called too.
+fn names(toks: &[Tok], out: &mut Vec<String>, calls: bool, depth: usize) {
     if depth > MAX_NESTING {
         return;
     }
     for (i, t) in toks.iter().enumerate() {
         match t {
-            Tok::Name(n) if !matches!(toks.get(i + 1), Some(Tok::Open | Tok::Group(_) | Tok::List(_))) => out.push(n.clone()),
-            Tok::Group(e) => expr_names(e, out, depth + 1),
-            Tok::List(args) => args.iter().for_each(|a| names(a, out, depth + 1)),
+            Tok::Name(n) if calls || !matches!(toks.get(i + 1), Some(Tok::Open | Tok::Group(_) | Tok::List(_))) => out.push(n.clone()),
+            Tok::Group(e) => expr_names(e, out, calls, depth + 1),
+            Tok::List(args) => args.iter().for_each(|a| names(a, out, calls, depth + 1)),
             _ => {}
         }
     }
 }
 
-fn expr_names(e: &Expr, out: &mut Vec<String>, depth: usize) {
+fn expr_names(e: &Expr, out: &mut Vec<String>, calls: bool, depth: usize) {
     if depth > MAX_NESTING {
         return;
     }
     match e {
         Expr::Var(n) => out.push(n.clone()),
         Expr::Bin(_, l, r) | Expr::Root(l, r) => {
-            expr_names(l, out, depth + 1);
-            expr_names(r, out, depth + 1);
+            expr_names(l, out, calls, depth + 1);
+            expr_names(r, out, calls, depth + 1);
         }
-        Expr::Toks(t) | Expr::Abs(t) => names(t, out, depth + 1),
-        Expr::Call(_, args) => args.iter().for_each(|a| names(a, out, depth + 1)),
+        Expr::Toks(t) | Expr::Abs(t) => names(t, out, calls, depth + 1),
+        Expr::Call(name, args) => {
+            if calls {
+                out.push(name.clone());
+            }
+            args.iter().for_each(|a| names(a, out, calls, depth + 1));
+        }
         Expr::Nary { var, from, to, body, .. } => {
-            names(from, out, depth + 1);
-            names(to, out, depth + 1);
+            names(from, out, calls, depth + 1);
+            names(to, out, calls, depth + 1);
             // The variable the sum or integral runs over is its own, not one defined above.
             let mut inner = Vec::new();
-            names(body, &mut inner, depth + 1);
+            names(body, &mut inner, calls, depth + 1);
             out.extend(inner.into_iter().filter(|n| n != var));
         }
         Expr::Num(_) => {}
@@ -952,7 +1151,7 @@ fn function_node(name: &Arg, e: &Arg, options: &CalcOptions, depth: usize) -> Re
 /// formula (`∑ᵢ₌₁¹⁰ i =`, `sin(30) =`), where it shows the result. A sum, product or integral may
 /// have its differential after it (`∫₀² x² dx`). `None` for any other formula.
 pub fn hoist_result_sign(formula: &Arg) -> Option<Arg> {
-    let top_level_sign = formula.iter().any(|n| matches!(n, MNode::Run(r) if !r.nor && (r.text.contains('=') || r.text.contains('≔'))));
+    let top_level_sign = formula.iter().any(|n| matches!(n, MNode::Run(r) if !r.nor && r.text.contains(['=', '≔', EQUATION_SIGN])));
     if top_level_sign {
         return None;
     }
@@ -1242,7 +1441,7 @@ impl<'a> Parser<'a> {
     fn step(&self) -> Result<(), CalcError> {
         let n = self.budget.work.get().saturating_add(1);
         self.budget.work.set(n);
-        if n > MAX_WORK { Err(CalcError::TooMuchWork) } else { Ok(()) }
+        if n > self.budget.limit { Err(CalcError::TooMuchWork) } else { Ok(()) }
     }
 
     /// `toks` calculated on their own, with `locals` bound.
@@ -1365,6 +1564,9 @@ impl<'a> Parser<'a> {
             return Ok(v.clone());
         }
         if let Some(v) = self.env.vars.get(name) {
+            return Ok(v.clone());
+        }
+        if let Some(v) = self.env.solved.get(name) {
             return Ok(v.clone());
         }
         match name {
@@ -1660,6 +1862,7 @@ impl<'a> Parser<'a> {
 /// next ones are of its kind.
 fn same_kind(unit: &mut Option<Unit>, v: &Value) -> Result<(), CalcError> {
     match unit {
+        Some(u) if u.has_unknown() || v.unit.has_unknown() => units_match(u, &v.unit),
         Some(u) if u.dim() != v.unit.dim() => Err(CalcError::UnitMismatch(u.text(), v.unit.text())),
         Some(_) => Ok(()),
         None => {
@@ -1671,11 +1874,30 @@ fn same_kind(unit: &mut Option<Unit>, v: &Value) -> Result<(), CalcError> {
 
 /// `v` as a plain number, for `function`: a value with a unit (other than `%`) is an error.
 fn plain_number(v: &Value, function: &str) -> Result<f64, CalcError> {
+    if v.unit.has_unknown() {
+        return Err(CalcError::UnitRelation(v.unit.clone()));
+    }
     if v.is_plain_number() { Ok(v.number) } else { Err(CalcError::NeedsNoUnit(function.to_string())) }
+}
+
+/// Whether two units, some of an unknown not known yet, are of one kind; what must hold for them
+/// to be goes to the solver as an error.
+fn units_match(a: &Unit, b: &Unit) -> Result<(), CalcError> {
+    let ratio = a.times(b, -1).map_err(unit_error)?;
+    if ratio.has_unknown() {
+        Err(CalcError::UnitRelation(ratio))
+    } else if ratio.dim() == [0; 7] {
+        Ok(())
+    } else {
+        Err(CalcError::UnitMismatch(a.without_unknown(None).text(), b.without_unknown(None).text()))
+    }
 }
 
 /// Whether two values can be added or compared: both plain numbers, or units of one kind.
 fn kinds_match(a: &Value, b: &Value) -> Result<(), CalcError> {
+    if a.unit.has_unknown() || b.unit.has_unknown() {
+        return units_match(&a.unit, &b.unit);
+    }
     match (a.unit.is_none(), b.unit.is_none()) {
         (true, true) => Ok(()),
         (false, true) if a.is_plain_number() => Ok(()),
@@ -1703,6 +1925,7 @@ fn add(op: char, a: &Value, b: &Value, budget: &Budget) -> Result<Value, CalcErr
         (false, true) => op == '+',
         (false, false) => false,
     };
+    budget.largest.set(budget.largest.get().max(a.number.abs()).max(b.number.abs()));
     let number = if op == '+' { a.number + b.number } else { a.number - b.number };
     Ok(Value { number, unit, absolute })
 }

@@ -199,6 +199,8 @@ impl Ctx {
             } else {
                 FontDb::global().fallback_for(ch, self.face.id()).map(|f| FaceRef::of(&f))
             };
+            // `⩵` (the sign of a formula's equation) where no font has it: a bold equals sign.
+            let (ch, bold_equals) = if ch == '⩵' && face.is_none() && !self.face.covers(ch) { ('=', true) } else { (ch, false) };
             // In a formula a comma or point between digits is part of the number.
             let decimal = matches!(ch, ',' | '.') && digit(k.checked_sub(1)) && digit(Some(k + 1));
             let cls = if r.lit || decimal { Cls::Ord } else { class_of(ch) };
@@ -215,7 +217,8 @@ impl Ctx {
             if cls != Cls::Ord {
                 let f = face.unwrap_or(self.face);
                 let text = ch.to_string();
-                let b = self.text_atom(TextAtom { face: f, text: &text, size, level: st.level, color, synth: (false, slant), path, k0: u0 + k });
+                let b =
+                    self.text_atom(TextAtom { face: f, text: &text, size, level: st.level, color, synth: (bold_equals, slant), path, k0: u0 + k });
                 out.push(RunPart::Atom(b.cls(cls)));
                 continue;
             }
