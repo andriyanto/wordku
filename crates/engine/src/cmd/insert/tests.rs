@@ -563,7 +563,7 @@ fn the_cover_page_fits_one_page_without_header_or_page_number() {
 
 /// The cover takes no header or footer: going into one there is refused, one inserted with the
 /// caret on the cover goes on the text's pages, and a header made by double-clicking a later
-/// page stays off the cover. Inserting another cover replaces it, and the mark survives a save.
+/// page stays off the cover. A document with a cover can't take another, also after a save.
 #[test]
 fn the_cover_page_takes_no_header_and_is_replaced() {
     let mut s = Session::new(wordcraft_doc::Document::from_text("Body text"));
@@ -578,17 +578,22 @@ fn the_cover_page_takes_no_header_and_is_replaced() {
     let layout = s.layout();
     assert!(layout.pages[0].header_story.is_none() && layout.pages[0].footer_story.is_none());
     assert!(layout.pages[1].header_story.is_some() && layout.pages[1].footer_story.is_some());
-    // Once more: still one cover, before the same text.
-    s.run("insert.coverPage", &json!({"title": "Second"})).unwrap();
-    assert_eq!(cover_end(&s.doc), Some(3));
-    assert_eq!(s.doc.sections().len(), 2);
-    assert!(s.doc.plain_text(StoryRef::Body).starts_with("Second\n"), "{:?}", s.doc.plain_text(StoryRef::Body));
-    assert!(s.doc.plain_text(StoryRef::Body).ends_with("Body text"));
+    // A second cover is refused, and the document is as it was.
+    let before = s.doc.plain_text(StoryRef::Body);
+    let err = s.run("insert.coverPage", &json!({"title": "Second"})).unwrap_err().to_string();
+    assert!(err.contains("already has a cover page"), "{err}");
+    assert_eq!((s.doc.plain_text(StoryRef::Body), s.doc.sections().len()), (before, 2));
+    // Undone, the button is on again.
+    let mut t = Session::new(wordcraft_doc::Document::from_text("Body text"));
+    t.run("insert.coverPage", &json!({})).unwrap();
+    t.run("edit.undo", &json!({})).unwrap();
+    assert!(cover_end(&t.doc).is_none() && t.run("insert.coverPage", &json!({})).is_ok());
     // Saved and opened again, it is still the cover.
     let saved = crate::io::save_bytes("a.docx", &s.doc).unwrap();
     let back = crate::io::open_bytes("a.docx", &saved).unwrap();
     assert_eq!(cover_end(&back), Some(3));
     let mut again = Session::new(back);
     assert!(again.run("insert.editHeader", &json!({"page": 0})).is_err());
+    assert!(again.run("insert.coverPage", &json!({})).is_err());
     assert_eq!(again.layout().pages[1].number, 1);
 }

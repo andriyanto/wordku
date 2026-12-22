@@ -932,7 +932,7 @@ height and brought closer, then the title made smaller, until it fits on one pag
 it starts on the next page, numbered 1.
 
 The cover is marked as Word marks its own, a "Cover Pages" building-block content control around
-its paragraphs, so it is found again after saving (`cover_end`). Inserting another replaces it. Its
-page takes no header or footer: going into one there is refused, one inserted with the caret on the
+its paragraphs, so it is found again after saving (`cover_end`). A document that has one can't
+take another: Insert › Cover Page is greyed out. Its page takes no header or footer: going into one there is refused, one inserted with the caret on the
 cover goes on the text's pages, and one made from a later page goes in the first section after the
 cover.

@@ -1249,3 +1249,14 @@ fn hovering_a_style_in_the_gallery_previews_it() {
     assert_eq!(h.state().canvas.command_previewed, None);
     assert_eq!(crate::canvas::page_doc(h.state()), &doc);
 }
+
+/// Insert › Cover Page is greyed out once the document has a cover, and on again without one.
+#[test]
+fn the_cover_page_button_is_off_once_there_is_a_cover() {
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
+    a.run("insert.coverPage", json!({})).unwrap();
+    assert!(!crate::widgets::enabled(&a, "insert.coverPage"));
+    a.run("edit.undo", json!({})).unwrap();
+    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
+}

@@ -3,8 +3,9 @@
 //! and the pages after it are numbered from 1.
 //!
 //! The cover is marked as Word marks its cover pages, a building-block content control of the
-//! "Cover Pages" gallery around its paragraphs, so it is found again in a saved file: inserting
-//! another replaces it, and its page takes no header or footer ([`cover_end`]).
+//! "Cover Pages" gallery around its paragraphs, so it is found again in a saved file: a document
+//! that has one can't take another (the command is off), and its page takes no header or footer
+//! ([`cover_end`]).
 
 use wordcraft_doc::control::{ContentControl, ControlKind};
 use wordcraft_doc::section::{Columns, HeaderSet, PageVAlign, SectionProps, SectionStart};
@@ -42,17 +43,16 @@ pub fn cover_end(doc: &Document) -> Option<usize> {
     })
 }
 
+/// Why Insert › Cover Page is off: the document has its cover.
+pub(super) fn cover_page_off(s: &Session) -> Option<&'static str> {
+    cover_end(&s.doc).map(|_| "the document already has a cover page")
+}
+
 pub(super) fn cover_page(s: &mut Session, v: &Value) -> CmdResult {
     let title = p::str(v, "title").unwrap_or("Document Title").to_string();
     let subtitle = p::str(v, "subtitle").unwrap_or("Document subtitle").to_string();
     let author = p::str(v, "author").unwrap_or(&s.author).to_string();
     let date = format_date("MMMM d, yyyy");
-    // Another cover goes in place of the one there, as in Word.
-    if let Some(end) = cover_end(&s.doc) {
-        for _ in 0..=end {
-            s.doc.remove_block(StoryRef::Body, &Path::top(0))?;
-        }
-    }
     let first = s.doc.sections().first().map(|(_, sp)| (*sp).clone()).unwrap_or_default();
     let cover = cover_section(&first);
     let height = (cover.page_h - cover.margin_top - cover.margin_bottom).max(0.0);
