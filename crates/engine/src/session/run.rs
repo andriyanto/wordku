@@ -40,6 +40,14 @@ impl Session {
         }
     }
 
+    /// A cover or blank page that an edit made run onto a second page sends the rest on (undo and
+    /// redo put back what was).
+    fn keep_front_pages_after(&mut self, ok: bool, mutates: bool, id: &str) {
+        if ok && mutates && !matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo") {
+            crate::cmd::insert::keep_front_pages_whole(self);
+        }
+    }
+
     /// Whether the command changed nothing: the document, the selection, the formatting
     /// waiting at the caret and the column selection are as they were before it ran.
     ///
@@ -214,6 +222,7 @@ impl Session {
             result = Err(CmdError::Disabled(format!("{id}: only the editable regions of this protected document can change")));
         }
         self.calculate_formulas_after(result.is_ok(), id, mutates, formula_before, before_doc.as_ref().map(|b| &b.0), &sel_before);
+        self.keep_front_pages_after(result.is_ok(), mutates, id);
         match &result {
             Ok(_) => self.finish_success(SuccessContext {
                 id,

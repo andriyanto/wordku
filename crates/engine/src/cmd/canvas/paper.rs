@@ -36,7 +36,7 @@ pub(super) fn no_paper(s: &Session) -> Option<&'static str> {
 pub(super) fn insertable(s: &Session) -> Option<&'static str> {
     match s.sel.focus.story {
         StoryRef::Body if s.sel.focus.path.cell().is_some() => Some("a canvas goes in the text, not in a table"),
-        StoryRef::Body => None,
+        StoryRef::Body => crate::cmd::insert::front_page_off(s),
         StoryRef::Part(_) => Some("a canvas goes in the body of the document"),
     }
 }

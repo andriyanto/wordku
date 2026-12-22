@@ -16,7 +16,10 @@ use crate::{CmdError, CmdResult, ImeEditOutcome, MathEdit, Selection, Session};
 
 /// Why Insert › Formula is off: formulas go in the body only.
 pub(super) fn insertable(s: &Session) -> Option<&'static str> {
-    if s.sel.focus.story == StoryRef::Body { None } else { Some("formulas go in the body of the document") }
+    if s.sel.focus.story != StoryRef::Body {
+        return Some("formulas go in the body of the document");
+    }
+    crate::cmd::insert::front_page_off(s)
 }
 
 /// Whether the equation at `at` is a formula. A formula pasted into a header, a footer, a text

@@ -91,6 +91,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(|s| {
                 matches!(s.sel.focus.story, StoryRef::Part(id) if s.doc.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox))
                     .then_some("a drawing canvas can't go inside a text box")
+                    .or_else(|| crate::cmd::insert::front_page_off(s))
             }),
         CommandSpec::new("insert.canvasBlock", "Canvas", "Insert › Illustrations", paper::insert)
             .params(r#"{"height"?: mm (default 60), "label"?: caption label (default "Gambar" in an Indonesian region, else "Figure")}  (a canvas on millimetre paper as wide as the text, alone in its paragraph, with a numbered caption below it; the paper shows on screen only; the canvas stays selected, so shapes drawn on it go inside it)"#)

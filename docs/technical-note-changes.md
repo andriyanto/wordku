@@ -936,3 +936,27 @@ its paragraphs, so it is found again after saving (`cover_end`). A document that
 take another: Insert › Cover Page is greyed out. Its page takes no header or footer: going into one there is refused, one inserted with the caret on the
 cover goes on the text's pages, and one made from a later page goes in the first section after the
 cover.
+
+## 48. Blank pages before the text (23 December 2026)
+
+Insert › Blank Page used to put two page breaks at the caret. It now adds an empty page before the
+document's text, after the cover if there is one (at the top without), and after the blank pages
+already there, as many as wanted. Like the cover, each is a section of its own with the text's
+paper and margins, no header, footer or page number, marked by a building-block content control
+(gallery "Blank Pages") so it is found again after saving (`front_pages`). The text after them is
+still numbered from 1, and its pages keep their headers; one asked for on a blank page goes there.
+
+## 49. Cover and blank pages: their own text only, one page each, no margins; wrapping keeps a picture in place (23 December 2026)
+
+- A canvas (Insert › Canvas and Drawing Canvas), a formula and a caption can't go on the cover or
+  a blank page (`front_page_off`): they are numbered and listed in the tables of contents and
+  figures.
+- Text that runs past the bottom of the cover or a blank page (Enter, typing, a paste) goes on to
+  the next page instead of making a second cover page: after every edit the page's end (its section
+  break and the end of its mark) moves up to the last paragraph that fits, and a paragraph that
+  runs past the page is split where it ends (`keep_front_pages_whole`, run from `Session::run`).
+  When the next page is a blank page, its mark moves up with the text, so it stays one.
+- The cover and blank pages have no margins (top, bottom, left and right are 0).
+- Wrap Text: an In Line with Text picture or shape made Behind Text, In Front of Text or any other
+  floating wrap stays where it was drawn, as in Word, in one undo step (`objects::arrange::wrap`);
+  it used to jump to the top left of its paragraph. Bring Forward and Send Backward do the same.
