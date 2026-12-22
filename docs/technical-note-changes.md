@@ -906,3 +906,11 @@ Access Toolbar, the document's name, Search and the account). Only the caption i
 and the bar of Full Screen View have their grey back (`Tokens::title_bar`, apart from
 `Tokens::header`). On macOS the row is the window's title bar, so there it stays blue. Dialogs keep
 their blue headers.
+
+## 46. Ribbon tabs while editing a header with two windows open (23 December 2026)
+
+With a second window open, a click on Insert, Home or another tab while editing a header or
+footer did nothing: the Header & Footer tab came straight back. The tab to go back to when the
+header closes was kept once for all windows, so the window not in its header forgot it on every
+frame and the other one took its tab again. It is kept per window now (`ribbon::show`), and so is
+the one for the Canvas tab.

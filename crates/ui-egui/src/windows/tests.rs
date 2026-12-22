@@ -714,3 +714,33 @@ fn a_window_after_a_maximized_one_opens_on_the_screen() {
     let second = super::monitor_of(Rect::new(1400.0, 100.0, 800.0, 600.0), monitor);
     assert_eq!((second.x, second.y), (1280.0, 0.0));
 }
+
+/// With two windows open, one editing its header: a click on another ribbon tab stays there.
+/// The tab to go back to when the header closes was kept once for all windows, so the other
+/// window's frame forgot it and this one took the Header & Footer tab back every frame.
+#[test]
+fn a_tab_picked_while_editing_a_header_stays_with_another_window_open() {
+    let ctx = backend();
+    let mut a = app("First");
+    frames(&ctx, &mut a, 2);
+    a.run("file.new", json!({})).unwrap();
+    a.run("text.insert", json!({"text": "Second"})).unwrap();
+    frames(&ctx, &mut a, 3);
+    let child = a.active_viewport();
+    a.run("insert.editHeader", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.ui.tab, "Header & Footer", "editing a header brings its tab up");
+    a.run("ui.tab", json!({"tab": "Insert"})).unwrap();
+    frames(&ctx, &mut a, 3);
+    assert_eq!(a.active_viewport(), child);
+    assert_eq!(a.ui.tab, "Insert", "the picked tab stays");
+    // Leaving the header from its own tab still goes back to the tab from before.
+    a.run("ui.tab", json!({"tab": "Header & Footer"})).unwrap();
+    a.run("insert.closeHeader", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.ui.tab, crate::DEFAULT_TAB);
+    // The first window was never in its header: its tab is its own.
+    focus(ViewportId::ROOT);
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.ui.tab, crate::DEFAULT_TAB);
+}
