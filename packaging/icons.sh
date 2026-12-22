@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate every app icon from assets/app-icon/wordcraft.svg.
+# Regenerate every app icon from assets/app-icon/wordcraft.svg, and the Windows document icon from
+# wordku-document.svg (wordku-document-small.svg up to 32 px, where the book and its text blur).
 #
 # Needs: resvg (brew install resvg / cargo install resvg). On macOS, iconutil also writes the
 # .icns. The outputs are committed, so builds and packaging never need these tools.
@@ -46,6 +47,15 @@ for s in 16 20 24 32 40 48 64 128 256; do
   ICO_PNGS+=("$TMP/ico-$s.png")
 done
 (cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/wordcraft.ico" "${ICO_PNGS[@]}")
+
+# Windows document icon: what Explorer shows for files that open in WordKu.
+DOC_PNGS=()
+for s in 16 20 24 32 40 48 64 128 256; do
+  if [ "$s" -le 32 ]; then src="$DIR/wordku-document-small.svg"; else src="$DIR/wordku-document.svg"; fi
+  render "$src" "$s" "$TMP/doc-$s.png"
+  DOC_PNGS+=("$TMP/doc-$s.png")
+done
+(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/wordku-document.ico" "${DOC_PNGS[@]}")
 
 # macOS .icns.
 if command -v iconutil >/dev/null; then

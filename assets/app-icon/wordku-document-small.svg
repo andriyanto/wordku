@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Ikon berkas untuk ukuran 32 px ke bawah: hanya huruf W, karena buku dan teksnya tidak terbaca -->
+  <!-- Kertas putih dengan sudut kanan atas terlipat -->
+  <path d="M92 16H324L436 128V472Q436 496 412 496H92Q68 496 68 472V40Q68 16 92 16Z" fill="#FFFFFF" stroke="#2F74BF" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M324 16V104Q324 128 348 128H436Z" fill="#59A1EF" stroke="#2F74BF" stroke-width="26" stroke-linejoin="round"/>
+  <rect x="68" y="196" width="368" height="232" fill="#59A1EF"/>
+  <path d="M68 196V428M436 196V428" stroke="#2F74BF" stroke-width="26"/>
+  <polyline points="144,226 204,398 252,288 300,398 360,226" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linejoin="round" stroke-linecap="butt"/>
+</svg>

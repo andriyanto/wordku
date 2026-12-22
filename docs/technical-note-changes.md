@@ -860,3 +860,17 @@ variables as they are at that formula, so the equation may come before `Va := 15
   with Word itself). Where no installed font has it, WordKu draws a bold `=`.
 - The Formula pane's Variables tab lists solved variables ("Solved in block n"), and the function
   picker has a category Equations.
+
+## 41. A blue icon, and one for documents (22 December 2026)
+
+The app icon keeps its shape and changes colour: a sky-blue tile (`#59A1EF`, was brick red), a
+white W (was emerald) and blue lettering (`#1D5CA8`). The macOS DMG background and the update
+window's accent follow.
+
+Files that open in WordKu now have an icon of their own in Explorer: the app icon on a sheet of
+paper with a folded corner (`assets/app-icon/wordku-document.svg`; up to 32 px
+`wordku-document-small.svg`, a W alone). It is the second icon in `wordku.exe`
+(`apps/wordcraft/build.rs`), and the installer's file types name it (`IconIndex="1"` in
+`packaging/windows/wordcraft.wxs`). Explorer shows it for a type once WordKu is that type's
+default app; the installer still never makes itself the default. macOS and Linux keep their
+systems' document icons.
