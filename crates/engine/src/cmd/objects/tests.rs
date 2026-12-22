@@ -1551,7 +1551,7 @@ fn an_inline_picture_made_to_float_stays_where_it_was() {
     for wrap in ["behindText", "inFrontOfText", "square", "tight", "topAndBottom"] {
         let mut s = Session::new(wordcraft_doc::Document::from_text(&"The quick brown fox jumps over the lazy dog. ".repeat(30)));
         s.run("caret.docStart", &json!({})).unwrap();
-        // Partway along the third line, so the top left of the paragraph is elsewhere.
+        // On the third line, so the top left of the paragraph is elsewhere.
         for _ in 0..240 {
             s.run("caret.right", &json!({})).unwrap();
         }
@@ -1559,7 +1559,9 @@ fn an_inline_picture_made_to_float_stays_where_it_was() {
         let pos = object_area(&mut s).pos();
         s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + wordcraft_doc::para::OBJ.len_utf8(), ..pos.clone() } };
         let before = (object_area(&mut s), s.undo_depth());
-        assert!(before.0.rect.x > 100.0 && before.0.rect.y > 100.0, "inline, partway along its line: {:?}", before.0.rect);
+        // Below the paragraph's first line (where it would jump to); how far along its line
+        // depends on the fonts installed.
+        assert!(before.0.rect.y > 100.0, "inline, on a later line: {:?}", before.0.rect);
         s.run("arrange.wrap", &json!({"wrap": wrap})).unwrap();
         let after = object_area(&mut s);
         let expected: wordcraft_doc::para::Wrap = serde_json::from_value(json!(wrap)).unwrap();
