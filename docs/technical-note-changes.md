@@ -960,3 +960,15 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Wrap Text: an In Line with Text picture or shape made Behind Text, In Front of Text or any other
   floating wrap stays where it was drawn, as in Word, in one undo step (`objects::arrange::wrap`);
   it used to jump to the top left of its paragraph. Bring Forward and Send Backward do the same.
+
+## 50. In Front of Text covers the text below it; a shape drawn on a blank page keeps it one (23 December 2026)
+
+- A picture or shape set to In Front of Text (or another wrap that floats above the text) is now
+  drawn after all the text on its page, as in Word. It was drawn right after the paragraph it is
+  anchored to, so the paragraphs below that one were drawn over it, also after it was dragged.
+  Behind Text objects stay under all the text. The order is changed on each finished page
+  (`floats::raise_front_floats`, called from `pass.rs`), so where the text goes is not changed.
+- A shape drawn on a blank page or the cover is anchored at the start of the page's paragraph,
+  before the page's mark. The page was then no longer found as a blank page, so a canvas, a
+  formula and a caption could be inserted there, and its text could run on to a copy of it. The
+  mark is now found anywhere in the page's first paragraph (`cover::front_mark_at`).

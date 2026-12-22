@@ -876,3 +876,56 @@ fn text_rect(obj: &InlineObject, rect: Rect) -> Rect {
     }
     Rect { x: rect.x + l, y: rect.y + t, w, h }
 }
+
+/// Draws a page's floating objects that aren't behind the text (In Front of Text, and the
+/// wrapped ones) after all its body text, as Word does: they were drawn right after their own
+/// paragraph, so the text of the paragraphs after it came out on top of an object meant to cover
+/// it. An object is its picture, shape or chart, its frame for hit testing, a Drawing Canvas's
+/// clipped members right after its background, and its text box's lines; they keep their order.
+/// Run on the finished pages, so the pagination state kept for the next layout is unchanged.
+pub(crate) fn raise_front_floats(page: &mut crate::Page) {
+    use std::collections::HashSet;
+    let mut keys: HashSet<(StoryRef, &[u32], usize)> = HashSet::new();
+    let mut boxes: HashSet<u32> = HashSet::new();
+    for it in &page.items {
+        if let Placed::Object { story, path, off, text_box, wrap, .. } = it
+            && !matches!(wrap, Wrap::Inline | Wrap::BehindText)
+        {
+            keys.insert((*story, path.0.as_slice(), *off));
+            boxes.extend(*text_box);
+        }
+    }
+    if keys.is_empty() {
+        return;
+    }
+    let mut front = Vec::with_capacity(page.items.len());
+    let mut prev_front = false;
+    for it in &page.items {
+        let is_front = match it {
+            Placed::Object { story, path, off, .. } | Placed::Image { story, path, off, .. } | Placed::Graphic { story, path, off, .. } => {
+                keys.contains(&(*story, path.0.as_slice(), *off))
+            }
+            Placed::Shape { object: Some(o), .. } => keys.contains(&(o.story, o.path.0.as_slice(), o.off)),
+            Placed::Clip { .. } => prev_front,
+            Placed::Lines { story: StoryRef::Part(id), .. } => boxes.contains(id),
+            _ => false,
+        };
+        front.push(is_front);
+        prev_front = is_front;
+    }
+    drop(keys);
+    // Already last (nothing else after the first of them): the list stays as it is.
+    if front.iter().skip_while(|f| !**f).all(|f| *f) {
+        return;
+    }
+    let (mut on_top, mut rest) = (Vec::new(), Vec::with_capacity(page.items.len()));
+    for (it, f) in page.items.iter().zip(front) {
+        if f {
+            on_top.push(it.clone());
+        } else {
+            rest.push(it.clone());
+        }
+    }
+    rest.extend(on_top);
+    page.items = rest.into();
+}

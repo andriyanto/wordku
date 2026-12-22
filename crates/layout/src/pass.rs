@@ -718,6 +718,9 @@ pub(crate) fn layout_pass(
     let kept = keep(&input, &mut ctx, &mut pb, kept, boxes_discarded);
     ctx.cache.kept = kept;
     let mut pages = finish_pages(pb, doc, sections, mode.web);
+    for page in &mut pages {
+        crate::floats::raise_front_floats(page);
+    }
     if mode.web {
         fit_web_page(&mut pages);
     }

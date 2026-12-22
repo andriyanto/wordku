@@ -37,10 +37,9 @@ const TITLE_SIZES: [f32; 4] = [44.0, 32.0, 24.0, 18.0];
 /// order; empty without any. They take no header, footer or page number.
 pub fn front_pages(doc: &Document) -> Vec<(usize, bool)> {
     // The ribbon asks on every frame: a document whose first paragraph doesn't open one of these
-    // marks has none, found without going through the document.
-    let opens = doc.body.first().and_then(|b| b.as_para()).and_then(|p| p.object_at(0)).is_some_and(|o| {
-        matches!(o, InlineObject::ControlStart { control } if matches!(&control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY || gallery == BLANK_GALLERY))
-    });
+    // marks has none, found without going through the document. The mark needn't be first in
+    // it: a shape drawn on the page is anchored at the paragraph's start, before it.
+    let opens = doc.body.first().and_then(|b| b.as_para()).is_some_and(|p| front_mark_at(p).is_some());
     if !opens {
         return Vec::new();
     }
@@ -48,7 +47,7 @@ pub fn front_pages(doc: &Document) -> Vec<(usize, bool)> {
     let marks: Vec<(usize, usize, bool)> = doc
         .control_ranges(StoryRef::Body)
         .into_iter()
-        .filter(|r| r.start.path.depth() == 0 && r.end.path.depth() == 0 && r.start.off == 0)
+        .filter(|r| r.start.path.depth() == 0 && r.end.path.depth() == 0)
         .filter_map(|r| match &r.control.kind {
             ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY || gallery == BLANK_GALLERY => {
                 Some((r.start.path.last(), r.end.path.last(), gallery == GALLERY))
@@ -302,6 +301,11 @@ fn split_and_move(s: &mut Session, b: usize, off: usize, end: usize) -> Result<(
     move_page_end(s, b, end + 1)
 }
 
+/// Where in `p` the mark of a cover or blank page opens, if it does.
+fn front_mark_at(p: &Paragraph) -> Option<usize> {
+    p.objects_with_offsets().find(|(_, o)| opens_front_mark(Some(o))).map(|(off, _)| off)
+}
+
 /// Whether `o` opens the mark of a cover or blank page.
 fn opens_front_mark(o: Option<&InlineObject>) -> bool {
     matches!(o, Some(InlineObject::ControlStart { control }) if matches!(&control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY || gallery == BLANK_GALLERY))
@@ -313,16 +317,16 @@ fn opens_front_mark(o: Option<&InlineObject>) -> bool {
 fn move_page_end(s: &mut Session, last: usize, end: usize) -> Result<(), CmdError> {
     let mark_len = wordcraft_doc::para::OBJ.len_utf8();
     let next = Path::top(end + 1);
-    if s.doc.para(StoryRef::Body, &next).is_some_and(|p| opens_front_mark(p.object_at(0))) {
+    if let Some(at) = s.doc.para(StoryRef::Body, &next).and_then(front_mark_at) {
         let para = s.doc.para_mut(StoryRef::Body, &next)?;
-        let Some(InlineObject::ControlStart { control }) = para.object_at(0).cloned() else { return Ok(()) };
-        para.delete(0, mark_len)?;
+        let Some(InlineObject::ControlStart { control }) = para.object_at(at).cloned() else { return Ok(()) };
+        para.delete(at, at + mark_len)?;
         let first = s.doc.para_mut(StoryRef::Body, &Path::top(last + 1))?;
         first.insert_object(0, InlineObject::ControlStart { control }, &CharProps::default())?;
         for p in [&mut s.sel.anchor, &mut s.sel.focus] {
             if p.story == StoryRef::Body && p.path.depth() == 0 {
                 let b = p.path.last();
-                if b == end + 1 {
+                if b == end + 1 && p.off > at {
                     p.off = p.off.saturating_sub(mark_len);
                 }
                 if b == last + 1 {
