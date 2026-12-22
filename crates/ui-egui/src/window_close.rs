@@ -54,8 +54,8 @@ pub(crate) fn show_window<R>(
     let style = ctx.global_style();
     let (fill, text) = (style.visuals.widgets.open.weak_bg_fill, style.visuals.override_text_color);
     ctx.global_style_mut(|s| {
-        s.visuals.widgets.open.weak_bg_fill = t.title_bar;
-        s.visuals.override_text_color = Some(t.on_title_bar().text);
+        s.visuals.widgets.open.weak_bg_fill = t.header;
+        s.visuals.override_text_color = Some(t.on_header().text);
     });
     let shown = w.show(ctx, |ui| {
         ui.ctx().set_global_style(style.clone());
@@ -75,14 +75,14 @@ pub(crate) fn title_band(ui: &mut Ui, title: &str, m: Margin, corner: CornerRadi
     let band = ui.painter().add(egui::Shape::Noop);
     let row = ui.horizontal(|ui| {
         ui.set_min_width(ui.available_width());
-        ui.label(egui::RichText::new(title).font(crate::theme::semibold(14.0)).color(t.on_title_bar().text));
+        ui.label(egui::RichText::new(title).font(crate::theme::semibold(14.0)).color(t.on_header().text));
     });
     if t.dark {
         return;
     }
     let r = row.response.rect;
     let rect = Rect::from_min_max(r.min - vec2(f32::from(m.left), f32::from(m.top)), r.max + vec2(f32::from(m.right), f32::from(m.bottom)));
-    ui.painter().set(band, egui::epaint::RectShape::filled(rect, CornerRadius { sw: 0, se: 0, ..corner }, t.title_bar));
+    ui.painter().set(band, egui::epaint::RectShape::filled(rect, CornerRadius { sw: 0, se: 0, ..corner }, t.header));
     ui.add_space(f32::from(m.bottom));
 }
 
@@ -115,7 +115,7 @@ pub(crate) fn show(ctx: &egui::Context, window: &Response, t: &Tokens) -> bool {
         painter.rect_filled(rect, CornerRadius { ne, ..CornerRadius::ZERO }, if down { t.close_pressed } else { t.close_hover });
     }
     let c = pos2(painter.round_to_pixel_center(rect.center().x), painter.round_to_pixel_center(rect.center().y));
-    let s = Stroke::new(1.0, if hot { t.on_close } else { t.on_title_bar().text });
+    let s = Stroke::new(1.0, if hot { t.on_close } else { t.on_header().text });
     painter.line_segment([c + vec2(-GLYPH, -GLYPH), c + vec2(GLYPH, GLYPH)], s);
     painter.line_segment([c + vec2(-GLYPH, GLYPH), c + vec2(GLYPH, -GLYPH)], s);
     r.clicked() || window.should_close()
@@ -220,7 +220,7 @@ mod tests {
         let window = h.ctx.memory(|m| m.area_rect(id)).expect("the dialog is open");
         let header = h.output().shapes.iter().any(|s| match &s.shape {
             egui::Shape::Rect(r) => {
-                r.fill == t.title_bar && (r.rect.width() - window.width()).abs() <= 2.0 && (r.rect.top() - window.top()).abs() <= 2.0
+                r.fill == t.header && (r.rect.width() - window.width()).abs() <= 2.0 && (r.rect.top() - window.top()).abs() <= 2.0
             }
             _ => false,
         });

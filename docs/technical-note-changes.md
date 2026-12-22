@@ -880,7 +880,7 @@ systems' document icons.
 In the light theme every window's header is the icon's blue (`theme::ICON_BLUE`, `#59A1EF`): the
 main window's title bar, the bar of Full Screen View, the dialogs, the file browser, the Read Aloud
 player, Colors, Zotero's alerts, Add a language and the update cards. What is drawn on it takes its
-colours from `Tokens::on_title_bar`: dark blue text, since white on this blue is only 2.7:1. The
+colours from `Tokens::on_header`: dark blue text, since white on this blue is only 2.7:1. The
 dark theme is unchanged, and so are the side panes, docked or floating.
 
 egui draws a front window's title with colours from the context's style, so
@@ -898,3 +898,11 @@ called Export and drawn like Comments beside it.
 
 The dialog a click on the title opens has the full address of the file's folder above the name,
 wrapped when it is long and selectable for copying. A document without a file says "Not saved".
+
+## 44. The main window's title row is grey again (22 December 2026)
+
+Section 42 coloured both the caption the system draws and the row under it (AutoSave, the Quick
+Access Toolbar, the document's name, Search and the account). Only the caption is blue now; the row
+and the bar of Full Screen View have their grey back (`Tokens::title_bar`, apart from
+`Tokens::header`). On macOS the row is the window's title bar, so there it stays blue. Dialogs keep
+their blue headers.

@@ -70,7 +70,8 @@ fn main() {
         egui_wgpu::want_lcd_text(Some(interface));
     }
     let mut app = WordApp::new(Session::new(doc), Services::default()).with_control(rx);
-    app.integrated_titlebar = true;
+    // The window as on macOS; `UI_SHOT_CAPTION=1` draws it as under a system caption (Windows, Linux).
+    app.integrated_titlebar = std::env::var_os("UI_SHOT_CAPTION").is_none();
     if lines.first().is_some_and(|l| l.get("startScreen").is_some()) {
         app.start_screen();
     }
