@@ -1,6 +1,6 @@
 # Roadmap fitur Canvas
 
-Status: 21 Desember 2026. Fitur **Canvas** menyediakan blok gambar selebar area kerja di dalam dokumen, dengan latar kertas milimeter, untuk sketsa dan diagram. Canvas disisipkan lewat **Insert › Canvas**. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request.
+Status: 22 Desember 2026. Fitur **Canvas** menyediakan blok gambar selebar area kerja di dalam dokumen, dengan latar kertas milimeter, untuk sketsa dan diagram. Canvas disisipkan lewat **Insert › Canvas**. Dokumen ini membagi pekerjaannya per tahap. Satu tahap biasanya satu pull request.
 
 Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
@@ -56,6 +56,6 @@ Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas
 - Tab Shapes: daftar shape di canvas aktif beserta labelnya; klik untuk memilih, Shift+klik untuk menambah pilihan.
 - Tab Grid: tampil kertas, langkah grid, snap, dan jarak snap.
 
-### Tahap 6. Manual ⏳
+### Tahap 6. Manual ✅
 
-- Panduan Canvas dalam format Word, dengan screenshot.
+- Panduan Canvas dalam format Word, dengan screenshot (edisi 1, 22 Desember 2026): menyisipkan canvas, kertas dan snap, shape, label, garis ukur, simbol Civil Engineering, penampang, saluran terbuka, Arrange, panel Canvas, contoh balok sederhana, serta tampilan di Word, PDF, dan cetak. Berkasnya [`docs/manual/Panduan_Canvas_WordKu.docx`](manual/Panduan_Canvas_WordKu.docx).
