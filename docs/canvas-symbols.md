@@ -70,6 +70,22 @@ Status: 21 Desember 2026, usulan untuk ditinjau sebelum tahap 4 ([`canvas-roadma
 | `section.bar` | Tulangan | Satu batang tulangan pada potongan. | Titik terisi. | ⌀ sesuai diameter dalam skala gambar | ⌀ (D10, D13, D16, D19, …) |
 | `section.stirrup` | Sengkang | Sengkang tertutup dengan kait 135°. | Persegi bersudut bulat dengan dua garis kait pendek miring ke dalam di satu sudut. | 16 × 24 mm | b, h, letak kait |
 
+## G. Saluran terbuka (hidrologi dan hidraulika)
+
+Ditambahkan atas permintaan pemilik repositori (21 Desember 2026), untuk sketsa penampang saluran.
+
+| Kode | Nama | Arti | Bentuk | Ukuran awal | Titik acuan | Parameter |
+|---|---|---|---|---|---|---|
+| `channel.rect` | Saluran persegi | Saluran berdinding tegak (pasangan atau beton). | Dasar dan dua dinding tegak, arsiran tanah 45° di sisi luar, muka air dengan tanda ▽. | 30 × 15 mm | Dasar saluran (titik terendah) | Kedalaman air (% dari tinggi) |
+| `channel.trapezoid` | Saluran trapesium | Saluran tanah dengan tebing miring. | Dasar dan dua tebing miring 1 : m, arsiran tanah, muka air ▽. | 40 × 15 mm, m = 1 | Dasar saluran | Kedalaman air, kemiringan tebing m |
+| `channel.triangle` | Saluran segitiga | Saluran V, misalnya saluran tepi jalan. | Dua tebing bertemu di dasar, arsiran tanah, muka air ▽. | 30 × 15 mm | Dasar saluran | Kedalaman air |
+| `channel.compound` | Saluran tampang ganda | Saluran utama di antara dua bantaran banjir. | Saluran utama (lebar 2/5, dalam 1/2 tinggi) dan dua bantaran, tiap tebing 1 : m, arsiran tanah, muka air ▽ (di atas bantaran bila kedalaman lebih dari separuh). | 60 × 16 mm, m = 1 | Dasar saluran utama | Kedalaman air, kemiringan tebing m |
+| `channel.parabolic` | Saluran parabola | Saluran alam atau saluran berlapis rumput. | Dasar berbentuk parabola, arsiran tanah, muka air ▽. | 36 × 14 mm | Dasar saluran | Kedalaman air |
+| `channel.culvert` | Gorong-gorong | Saluran tertutup bulat yang terisi sebagian. | Lingkaran dengan tali busur muka air dan tanda ▽. | ⌀ 20 mm | Dasar (invert) | Kedalaman air |
+| `water.level` | Tanda muka air | Muka air di mana saja (sungai, waduk, muka air tanah). | Segitiga menghadap ke bawah di atas muka air, dua garis pendek di bawahnya. | 6 × 5 mm | Ujung segitiga (muka air) | — |
+
+Kedalaman air diatur di Canvas › Channel dalam persen dari tinggi saluran (bawaan 60 %). Kemiringan tebing ditulis sebagai 1 : m (bawaan m = 1, paling landai 1 : 10). Lebar dan tinggi saluran mengikuti bingkainya. Label (misalnya "MAT +12,50" atau "b = 2,00 m") memakai label shape.
+
 ## Urutan pengerjaan yang diusulkan
 
 1. **Tahap 4a**: tumpuan (A), elemen (B), beban (C), dan arsiran (D).
