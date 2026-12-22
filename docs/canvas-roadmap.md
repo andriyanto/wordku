@@ -58,4 +58,4 @@ Pustaka simbolnya (arti, bentuk, ukuran, titik acuan, parameter) ada di [`canvas
 
 ### Tahap 6. Manual ✅
 
-- Panduan Canvas dalam format Word, dengan screenshot (edisi 1, 22 Desember 2026): menyisipkan canvas, kertas dan snap, shape, label, garis ukur, simbol Civil Engineering, penampang, saluran terbuka, Arrange, panel Canvas, contoh balok sederhana, serta tampilan di Word, PDF, dan cetak. Berkasnya dibagikan terpisah dan tidak disimpan di repositori.
+- Panduan Canvas dalam format Word, dengan screenshot (edisi 1, 22 Desember 2026): menyisipkan canvas, kertas dan snap, shape, label, garis ukur, simbol Civil Engineering, penampang, saluran terbuka, Arrange, panel Canvas, contoh balok sederhana, serta tampilan di Word, PDF, dan cetak. Berkasnya [`docs/manual/Panduan_Canvas_WordKu.docx`](manual/Panduan_Canvas_WordKu.docx).
