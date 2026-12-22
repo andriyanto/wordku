@@ -907,6 +907,13 @@ and the bar of Full Screen View have their grey back (`Tokens::title_bar`, apart
 `Tokens::header`). On macOS the row is the window's title bar, so there it stays blue. Dialogs keep
 their blue headers.
 
+## 45. Gill Sans is drawn in Gill Sans MT (23 December 2026)
+
+A document made on a Mac asks for Gill Sans, which Windows doesn't have; Microsoft Office installs
+the same design as Gill Sans MT. A missing Gill Sans (or Gill Sans MT, or Gill Sans Nova) is now
+drawn in whichever of the three is installed before any other sans font
+(`crates/fonts/src/word.rs`). They aren't treated as metric twins, since their widths haven't been
+compared: the status bar still lists the font, now as shown in Gill Sans MT.
 ## 46. Ribbon tabs while editing a header with two windows open (23 December 2026)
 
 With a second window open, a click on Insert, Home or another tab while editing a header or
