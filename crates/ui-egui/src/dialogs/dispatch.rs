@@ -79,10 +79,25 @@ fn open_problem_dialog(ui: &mut Ui, d: &mut Dialog) -> bool {
     ok || cancel
 }
 
+/// The full address of the folder `file` is in, as people write it.
+fn document_directory(file: &std::path::Path) -> Option<String> {
+    let full = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+    full.parent().map(|dir| wordcraft_engine::file_access::plain(dir.to_path_buf()).display().to_string())
+}
+
 fn rename_document_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     let Dialog::RenameDocument { name, message, focus } = d else {
         return false;
     };
+    ui.label(tl!("Document Directory"));
+    let folder = app.session.path.as_deref().and_then(document_directory);
+    // The whole address, on as many lines as it takes; it can be selected and copied.
+    ui.scope(|ui| {
+        ui.set_max_width(320.0);
+        let text = egui::RichText::new(folder.as_deref().unwrap_or(tl!("Not saved"))).color(Tokens::get(ui.ctx()).text_dim);
+        ui.add(egui::Label::new(text).wrap().selectable(true));
+    });
+    ui.add_space(6.0);
     let label = ui.label(tl!("Document name"));
     let r = ui.add(egui::TextEdit::singleline(name).desired_width(320.0).char_limit(200)).labelled_by(label.id);
     if *focus {

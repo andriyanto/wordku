@@ -893,3 +893,8 @@ changes keeps its caption's colour until it is opened again: eframe hands out on
 
 The button at the right of the tab strip that opened File ▸ Export was called Share. It is now
 called Export and drawn like Comments beside it.
+
+## 43. Rename Document shows the folder (22 December 2026)
+
+The dialog a click on the title opens has the full address of the file's folder above the name,
+wrapped when it is long and selectable for copying. A document without a file says "Not saved".

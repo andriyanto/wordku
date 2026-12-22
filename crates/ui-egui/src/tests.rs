@@ -590,6 +590,34 @@ fn title_and_account_buttons_work() {
     assert!(h.query_by_label("User name:").is_some());
 }
 
+/// Rename Document says which folder the file is in, in full however long, and that a document
+/// without a file has none yet. Renaming keeps the folder.
+#[test]
+fn rename_document_shows_the_folder() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app(),
+    );
+    h.state_mut().run("ui.dialog", json!({"name": "renameDocument"})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("Not saved").is_some(), "no file yet");
+    h.state_mut().dialog = None;
+    let folder = std::env::temp_dir().join("Project folder with a long name ".repeat(4).trim()).join("Letters");
+    h.state_mut().session.path = Some(folder.join("Request.docx"));
+    h.state_mut().run("ui.dialog", json!({"name": "renameDocument"})).unwrap();
+    h.run_steps(3);
+    let heading = h.get_by_label("Document Directory").rect();
+    let shown = h.get_by_label(&folder.display().to_string()).rect();
+    let name = h.get_all_by_label("Document name").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    assert!(heading.bottom() <= shown.top() + 1.0 && shown.bottom() <= name.top() + 1.0, "{heading:?} {shown:?} {name:?}");
+    assert!(shown.width() <= 321.0 && shown.height() > 30.0, "a long address wraps: {shown:?}");
+}
+
 /// This copy has no community server of its own, and the original project's does not support
 /// it: no Discord link in the title bar, the backstage menu, the Help tab or About, and no
 /// command behind one.
