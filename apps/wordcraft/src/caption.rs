@@ -1,5 +1,5 @@
-//! The caption Windows draws above the window takes the theme's header colour, as the title bar
-//! under it does: blue in the light theme, the system's own in the dark one. Windows 11 only;
+//! The caption Windows draws above the window takes the theme's header colour, as the
+//! dialogs' title bars do: blue in the light theme, the system's own in the dark one. Windows 11 only;
 //! Windows 10 has no such setting and ignores the call.
 
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -38,7 +38,7 @@ fn paint(window: &winit::window::Window, theme: u8) {
     let (background, text) = match theme {
         LIGHT => {
             let t = Tokens::light();
-            (color(t.title_bar), color(t.on_title_bar().text))
+            (color(t.header), color(t.on_header().text))
         }
         DARK => (Color::SYSTEM_DEFAULT, Color::SYSTEM_DEFAULT),
         _ => return,

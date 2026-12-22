@@ -517,3 +517,18 @@ fn the_autosave_knob_sits_right_when_on_and_mirrors_right_to_left() {
     assert_eq!(autosave_knob_x(true, true, track), 108.0, "right to left, on: left");
     assert_eq!(autosave_knob_x(true, false, track), 122.0, "right to left, off: right");
 }
+
+/// The light theme's title row is grey under the system's caption, and the header's blue where it
+/// is the window's own title bar (macOS).
+#[test]
+fn the_title_row_is_blue_only_as_the_windows_own_title_bar() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::theme::Appearance::Light);
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let light = Tokens::light();
+    app.integrated_titlebar = false;
+    let row = bar_tokens(&app, &ctx);
+    assert_eq!((row.title_bar, row.text, row.accent), (light.tab_strip, light.text, light.accent));
+    app.integrated_titlebar = true;
+    assert_eq!(bar_tokens(&app, &ctx).title_bar, light.header);
+}
