@@ -597,3 +597,50 @@ fn the_cover_page_takes_no_header_and_is_replaced() {
     assert!(again.run("insert.coverPage", &json!({})).is_err());
     assert_eq!(again.layout().pages[1].number, 1);
 }
+
+/// Insert › Blank Page: an empty page before the text with no header, footer or page number, at
+/// the top without a cover and after it with one, each new one after those already there; as
+/// many as wanted. The text after them is still numbered from 1 with its header.
+#[test]
+fn blank_pages_go_at_the_top_after_the_cover_without_header_or_number() {
+    let mut s = document_with_header(2);
+    s.run("insert.blankPage", &json!({})).unwrap();
+    s.run("insert.blankPage", &json!({})).unwrap();
+    assert_eq!(front_pages(&s.doc), [(0, false), (1, false)]);
+    let layout = s.layout();
+    assert_eq!(layout.page_of(&Pos::new(StoryRef::Body, wordcraft_doc::Path::top(2), 0)), Some(2), "the text after two blank pages");
+    for pg in &layout.pages[..2] {
+        assert!(pg.header_story.is_none() && pg.footer_story.is_none(), "no header on a blank page");
+    }
+    assert!(layout.pages[2].header_story.is_some());
+    assert_eq!(layout.pages[2].number, 1);
+    // A cover goes first, before the blank pages; the next blank page goes after the last one.
+    s.run("insert.coverPage", &json!({"title": "Judul"})).unwrap();
+    s.run("insert.blankPage", &json!({})).unwrap();
+    let fronts = front_pages(&s.doc);
+    assert_eq!(fronts.len(), 4);
+    assert!(fronts[0].1 && fronts[1..].iter().all(|(_, cover)| !cover), "{fronts:?}");
+    assert_eq!(cover_end(&s.doc), Some(fronts[0].0));
+    let first_text = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(fronts[3].0 + 1)).map(|p| p.text.clone());
+    assert_eq!(first_text.as_deref(), Some("Paragraph 1 of the report."));
+    let layout = s.layout();
+    assert_eq!(layout.pages.len(), 5, "cover, three blank pages and the text");
+    assert!(layout.pages[..4].iter().all(|pg| pg.header_story.is_none() && pg.footer_story.is_none()));
+    assert_eq!((layout.pages[4].number, layout.pages[4].header_story.is_some()), (1, true));
+    // No header or footer on them: refused there, and one asked for with the caret in one goes on
+    // the text's pages.
+    assert!(s.run("insert.editHeader", &json!({"page": 2})).is_err());
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(fronts[2].0), 0));
+    s.run("insert.pageNumber", &json!({"position": "bottom"})).unwrap();
+    let layout = s.layout();
+    assert!(layout.pages[2].footer_story.is_none() && layout.pages[4].footer_story.is_some());
+    // Saved and opened again, they are still blank pages, and one more goes after them.
+    let saved = crate::io::save_bytes("a.docx", &s.doc).unwrap();
+    let mut again = Session::new(crate::io::open_bytes("a.docx", &saved).unwrap());
+    assert_eq!(front_pages(&again.doc).len(), 4);
+    again.run("insert.blankPage", &json!({})).unwrap();
+    assert_eq!(front_pages(&again.doc).len(), 5);
+    // Undone, it is gone.
+    again.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(front_pages(&again.doc).len(), 4);
+}
