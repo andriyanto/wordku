@@ -33,8 +33,8 @@ pub const UPDATE_APP: wordcraft_update::app::App = wordcraft_update::app::App {
     former_ids: &[],
     former_names: &[],
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.wordcraft.png")),
-    // The icon's brick red.
-    accent: Some([0xb5, 0x47, 0x2b]),
+    // The blue of the icon's lettering; its lighter tile would be too pale for buttons.
+    accent: Some([0x1d, 0x5c, 0xa8]),
     repo: UPDATE_REPO,
     developer: "andriyanto",
 };
