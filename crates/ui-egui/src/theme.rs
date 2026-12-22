@@ -9,6 +9,11 @@ use egui::{Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily,
 pub const APP_COLOR: Color32 = Color32::from_rgb(0x3B, 0x5B, 0xDB);
 pub const APP_INK: Color32 = Color32::from_rgb(0x2B, 0x47, 0xB5);
 
+/// The app icon's blue: the light theme's window headers.
+pub const ICON_BLUE: Color32 = Color32::from_rgb(0x59, 0xA1, 0xEF);
+/// Text on [`ICON_BLUE`]. Not white: white on it is only 2.7:1.
+pub const ON_ICON_BLUE: Color32 = Color32::from_rgb(0x0B, 0x25, 0x45);
+
 /// The interface theme setting (File › Options › General, View › Interface Theme): a fixed light or
 /// dark palette, or `System`, which follows the OS light/dark appearance live (#115). Dark page
 /// (View › Switch Modes) is separate: it changes how pages are drawn, never the interface (#312).
@@ -308,6 +313,7 @@ impl From<Animations> for String {
 #[derive(Clone, Copy, Debug)]
 pub struct Tokens {
     pub dark: bool,
+    /// Every window's header; what is drawn on it takes its colours from [`Tokens::on_title_bar`].
     pub title_bar: Color32,
     pub ribbon: Color32,
     pub tab_strip: Color32,
@@ -379,7 +385,7 @@ impl Tokens {
     pub fn light() -> Self {
         Tokens {
             dark: false,
-            title_bar: Color32::from_rgb(0xF0, 0xF0, 0xF0),
+            title_bar: ICON_BLUE,
             ribbon: Color32::from_rgb(0xF9, 0xF9, 0xF9),
             tab_strip: Color32::from_rgb(0xF0, 0xF0, 0xF0),
             canvas: Color32::from_rgb(0xE6, 0xE6, 0xE6),
@@ -507,6 +513,26 @@ impl Tokens {
             close_hover: Color32::from_rgb(0xD6, 0x3C, 0x2C),
             close_pressed: Color32::from_rgb(0xB3, 0x30, 0x23),
             on_close: Color32::WHITE,
+        }
+    }
+    /// The colours of what is drawn straight on a window header (`title_bar`). The light theme's
+    /// header is blue, so its greys and its accent give way to dark blues there; the dark theme's
+    /// colours stay as they are.
+    pub fn on_title_bar(self) -> Tokens {
+        if self.dark {
+            return self;
+        }
+        Tokens {
+            text: ON_ICON_BLUE,
+            text_dim: Color32::from_rgb(0x12, 0x30, 0x4F),
+            text_disabled: Color32::from_rgb(0x3F, 0x6E, 0x9E),
+            icon: ON_ICON_BLUE,
+            hover: Color32::from_rgb(0x8C, 0xC0, 0xF7),
+            border: Color32::from_rgb(0x17, 0x4A, 0x87),
+            border_strong: Color32::from_rgb(0x17, 0x4A, 0x87),
+            input_border: Color32::from_rgb(0x17, 0x4A, 0x87),
+            accent: Color32::from_rgb(0x14, 0x3A, 0x66),
+            ..self
         }
     }
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -1142,6 +1168,26 @@ mod tests {
         }
     }
 
+    /// The light theme's window headers are the icon's blue, and what is drawn on them reads there
+    /// in both themes; the dark theme's header keeps its colours.
+    #[test]
+    fn window_headers_read_in_both_themes() {
+        assert_eq!(super::Tokens::light().title_bar, super::ICON_BLUE);
+        for t in [super::Tokens::light(), super::Tokens::dark()] {
+            let on = t.on_title_bar();
+            for (name, bg) in [("header", t.title_bar), ("hovered button", on.hover)] {
+                for (what, fg) in [("text", on.text), ("dim text", on.text_dim), ("icon", on.icon)] {
+                    let r = contrast(fg, bg);
+                    assert!(r >= 4.5, "dark={}: {what} on the {name} is {r:.2}:1", t.dark);
+                }
+            }
+            let r = contrast(on.on_accent, on.accent);
+            assert!(r >= 4.5, "dark={}: the initials are {r:.2}:1", t.dark);
+        }
+        let dark = super::Tokens::dark();
+        assert_eq!((dark.on_title_bar().text, dark.on_title_bar().hover), (dark.text, dark.hover));
+    }
+
     /// White text and icons on the File page's side bar reach 4.5:1 in both themes.
     #[test]
     fn the_file_sidebar_reads_in_both_themes() {
@@ -1155,10 +1201,12 @@ mod tests {
     #[test]
     fn input_borders_reach_three_to_one() {
         for t in [super::Tokens::light(), super::Tokens::dark()] {
-            for (name, bg) in [("input", t.input), ("ribbon", t.ribbon), ("panel", t.panel), ("menu", t.menu), ("title bar", t.title_bar)] {
+            for (name, bg) in [("input", t.input), ("ribbon", t.ribbon), ("panel", t.panel), ("menu", t.menu)] {
                 let r = contrast(t.input_border, bg);
                 assert!(r >= 3.0, "dark={}: input_border on {name} is {r:.2}:1", t.dark);
             }
+            let r = contrast(t.on_title_bar().input_border, t.title_bar);
+            assert!(r >= 3.0, "dark={}: input_border on the title bar is {r:.2}:1", t.dark);
         }
     }
 

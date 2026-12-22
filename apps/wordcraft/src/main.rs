@@ -14,6 +14,8 @@ mod animations;
 mod appimage_env;
 #[cfg(target_os = "macos")]
 mod apple_events;
+#[cfg(target_os = "windows")]
+mod caption;
 mod cleartype;
 mod clipboard;
 mod control_server;
@@ -58,6 +60,8 @@ impl eframe::App for App {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.5, &mut self.0, ctx);
         self.0.logic(ctx);
+        #[cfg(target_os = "windows")]
+        caption::follow_theme(ctx, frame);
         self.3.show(frame, file_dialogs::first_window_asks(self.0.active_viewport()));
         let mut window = self.4;
         // A new document window opens on the monitor of the window focused last, measured on the
@@ -580,6 +584,11 @@ fn main() -> eframe::Result {
     };
     if let Some(icon) = app_icon() {
         options.viewport = options.viewport.with_icon(icon);
+    }
+    // Every document window's caption is coloured as it is made.
+    #[cfg(target_os = "windows")]
+    {
+        options.viewport_hooks = Some(std::sync::Arc::new(caption::NewWindows));
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
     // DirectX 12 has no GPU driver or this is a 32-bit build, and compile DirectX 12 shaders with

@@ -271,18 +271,18 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
     if app.updates_rt.manual_window_open {
         let mut open = true;
-        egui::Window::new(tl!("Check for Updates"))
+        let window = egui::Window::new(tl!("Check for Updates"))
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                crate::rtl::root(ui, |ui| {
-                    if let Some(msg) = &app.updates_rt.status_message {
-                        ui.label(msg);
-                    }
-                })
-            });
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0));
+        crate::window_close::show_window(ctx, window, |ui| {
+            crate::rtl::root(ui, |ui| {
+                if let Some(msg) = &app.updates_rt.status_message {
+                    ui.label(msg);
+                }
+            })
+        });
         if !open {
             app.updates_rt.manual_window_open = false;
             app.updates_rt.status_message = None;

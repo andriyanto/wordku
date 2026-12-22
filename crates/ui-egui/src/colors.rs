@@ -489,7 +489,8 @@ pub fn finish(app: &mut WordApp, ctx: &egui::Context, d: &ColorsDialog) {
 fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
     let t = Tokens::get(ui.ctx());
     ui.set_width(430.0);
-    ui.label(egui::RichText::new(tl!("Colors")).font(crate::theme::semibold(14.0)));
+    let (margin, corner) = (ui.spacing().menu_margin, ui.visuals().menu_corner_radius);
+    crate::window_close::title_band(ui, tl!("Colors"), margin, corner);
     ui.add_space(6.0);
     let names = [tl!("Standard").to_string(), tl!("Custom").to_string()];
     if let Some(k) = crate::widgets::dialog_tabs(ui, &names, d.tab as usize) {

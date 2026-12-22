@@ -750,7 +750,7 @@ fn tab_strip_never_overlaps_the_right_buttons() {
             );
             h.run_steps(3);
             let buttons: Vec<Rect> =
-                [tl!("Comments"), tl!("Editing"), tl!("Share")].iter().filter_map(|b| h.query_by_label(b).map(|n| n.rect())).collect();
+                [tl!("Comments"), tl!("Editing"), tl!("Export")].iter().filter_map(|b| h.query_by_label(b).map(|n| n.rect())).collect();
             assert_eq!(buttons.len(), 3, "{lang} {width}: the three buttons are on the strip");
             assert!(buttons.iter().all(|b| b.right() <= width + 0.5 && b.left() >= 0.0), "{lang} {width}: buttons inside {buttons:?}");
             for tab in crate::ribbon::TABS.iter().copied().chain(["Table Design", "Table Layout"]) {
@@ -815,7 +815,7 @@ fn the_tab_strip_buttons_have_names() {
         app,
     );
     h.run_steps(3);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, tl!("Share"));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, tl!("Export"));
     let more = h.get_by_role_and_label(egui::accesskit::Role::Button, tl!("More tabs"));
     more.click();
     h.run_steps(2);

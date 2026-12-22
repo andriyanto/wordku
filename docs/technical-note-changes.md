@@ -874,3 +874,22 @@ paper with a folded corner (`assets/app-icon/wordku-document.svg`; up to 32 px
 `packaging/windows/wordcraft.wxs`). Explorer shows it for a type once WordKu is that type's
 default app; the installer still never makes itself the default. macOS and Linux keep their
 systems' document icons.
+
+## 42. Blue window headers in the light theme, and Export (22 December 2026)
+
+In the light theme every window's header is the icon's blue (`theme::ICON_BLUE`, `#59A1EF`): the
+main window's title bar, the bar of Full Screen View, the dialogs, the file browser, the Read Aloud
+player, Colors, Zotero's alerts, Add a language and the update cards. What is drawn on it takes its
+colours from `Tokens::on_title_bar`: dark blue text, since white on this blue is only 2.7:1. The
+dark theme is unchanged, and so are the side panes, docked or floating.
+
+egui draws a front window's title with colours from the context's style, so
+`window_close::show_window` sets them while the title is drawn and gives the window's contents the
+style back.
+
+On Windows 11 the caption the system draws above the title bar follows
+(`apps/wordcraft/src/caption.rs`). A second document window that is already open when the theme
+changes keeps its caption's colour until it is opened again: eframe hands out only the first window.
+
+The button at the right of the tab strip that opened File ▸ Export was called Share. It is now
+called Export and drawn like Comments beside it.

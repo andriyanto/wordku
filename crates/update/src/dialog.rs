@@ -118,7 +118,7 @@ impl StartupPrompt {
                     .fill(card_bg)
                     .stroke(egui::Stroke::new(1.0, border_color))
                     .corner_radius(egui::CornerRadius::ZERO)
-                    .inner_margin(egui::Margin::symmetric(20, 18))
+                    .inner_margin(CARD_MARGIN)
                     .show(ui, |ui| {
                         ui.set_width(400.0);
                         style_card(ui, &pal);
@@ -235,6 +235,9 @@ impl StartupPrompt {
     }
 }
 
+/// Between a card's edge and its contents.
+const CARD_MARGIN: egui::Margin = egui::Margin::symmetric(20, 18);
+
 /// The card's colours for the current theme and app.
 #[derive(Clone, Copy)]
 struct Palette {
@@ -243,6 +246,8 @@ struct Palette {
     border_color: Color32,
     text_primary: Color32,
     text_muted: Color32,
+    /// The header's fill, and the text on it. `None`: the header is the card's own.
+    header: Option<(Color32, Color32)>,
     /// The app's accent.
     fill: Color32,
     /// Text on `fill`.
@@ -263,6 +268,10 @@ impl Palette {
             border_color: if is_dark { Color32::from_rgb(52, 52, 56) } else { Color32::from_rgb(215, 215, 220) },
             text_primary: if is_dark { Color32::from_rgb(245, 245, 248) } else { Color32::from_rgb(20, 20, 25) },
             text_muted: if is_dark { Color32::from_rgb(150, 150, 160) } else { Color32::from_rgb(105, 105, 115) },
+            header: app.header.filter(|_| !is_dark).map(|[r, g, b]| {
+                let bg = Color32::from_rgb(r, g, b);
+                (bg, ink_on(bg))
+            }),
             fill,
             on_fill: ink_on(fill),
             alert: if is_dark { Color32::from_rgb(225, 95, 30) } else { Color32::from_rgb(184, 66, 8) },
@@ -305,9 +314,13 @@ fn style_card(ui: &mut egui::Ui, pal: &Palette) {
 /// Header row: app icon (or its initial in a badge), name, developer, `second_line` and a close
 /// button, worded by `t`. `update_pill` adds the "UPDATE" chip. True when the close button was clicked.
 fn card_header(ui: &mut egui::Ui, app: &App, pal: &Palette, t: Translate, update_pill: bool, second_line: &str) -> bool {
-    let Palette { text_primary, text_muted, fill, on_fill, .. } = *pal;
+    let Palette { mut text_primary, mut text_muted, fill, on_fill, .. } = *pal;
+    if let Some((_, ink)) = pal.header {
+        (text_primary, text_muted) = (ink, ink);
+    }
+    let band = ui.painter().add(egui::Shape::Noop);
     let mut closed = false;
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         let (badge_rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 34.0), egui::Sense::hover());
         if let Some(icon) = icon_texture(ui.ctx(), app) {
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -352,6 +365,14 @@ fn card_header(ui: &mut egui::Ui, app: &App, pal: &Palette, t: Translate, update
             }
         });
     });
+    if let Some((bg, _)) = pal.header {
+        // Up to the card's edges, which are its inner margin away.
+        let r = row.response.rect;
+        let (left, top) = (f32::from(CARD_MARGIN.left), f32::from(CARD_MARGIN.top));
+        let rect = egui::Rect::from_min_max(r.min - Vec2::new(left, top), r.max + Vec2::new(left, 10.0));
+        ui.painter().set(band, egui::epaint::RectShape::filled(rect, egui::CornerRadius::ZERO, bg));
+        ui.add_space(10.0);
+    }
     closed
 }
 
@@ -425,7 +446,7 @@ impl CheckResultDialog {
                     .fill(card_bg)
                     .stroke(egui::Stroke::new(1.0, border_color))
                     .corner_radius(egui::CornerRadius::ZERO)
-                    .inner_margin(egui::Margin::symmetric(20, 18))
+                    .inner_margin(CARD_MARGIN)
                     .show(ui, |ui| {
                         ui.set_width(400.0);
                         style_card(ui, &pal);

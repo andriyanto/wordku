@@ -78,6 +78,8 @@ x11rb = "0.14"
 winreg = "0.55"
 # The upstream default-apps button opens Windows Settings; printing uses craft-print instead.
 open = "5"
+# The colour of the window's own caption (Windows 11), a safe API; already in the build through eframe.
+winit = { version = "0.30", default-features = false }
 # The system's Animation effects setting (Settings › Accessibility › Visual effects), read through
 # the Windows Runtime's UISettings: a safe API, where the Win32 call needs unsafe, which our
 # workspace forbids. Already in the build through wgpu and AccessKit, at this version; this adds
