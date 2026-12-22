@@ -5,19 +5,19 @@ use wordcraft_doc::para::{Float, InlineObject, ShapeKind, Wrap};
 use wordcraft_doc::props::{Align, Border, Borders, CharProps, Rgb, TabAlign, TabStop, TextColor};
 use wordcraft_doc::{Block, Paragraph, PartKind, Path, Pos, StoryRef, Table, para_block};
 
-use super::{delete_selection, sel_result, split_para, type_text};
+use super::{delete_selection, sel_result, type_text};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 mod header_footer;
 pub(crate) use header_footer::link_to_previous;
 pub use header_footer::{editing_footer, hf_linked};
 mod cover;
-pub use cover::cover_end;
+pub use cover::{cover_end, front_end, front_pages};
 mod items;
 mod links;
 mod objects;
 
-use cover::{cover_page, cover_page_off};
+use cover::{blank_page, cover_page, cover_page_off};
 pub(crate) use header_footer::saved_copy;
 use header_footer::{create_hf, edit_hf, header_footer, new_empty_headers, strip_headers};
 pub use items::{DropCapState, drop_cap_state, format_date, format_date_at, format_date_parts};
@@ -34,14 +34,8 @@ pub fn specs() -> Vec<CommandSpec> {
             type_text(s, "\u{000C}")?;
             sel_result(s)
         }),
-        CommandSpec::new("insert.blankPage", "Blank Page", "Insert › Pages", |s, _| {
-            type_text(s, "\u{000C}")?;
-            let at = s.sel.focus.clone();
-            let at = split_para(s, &at)?;
-            s.doc.insert_text(&at, "\u{000C}", &CharProps::default())?;
-            s.sel = Selection::caret(at);
-            sel_result(s)
-        }),
+        CommandSpec::new("insert.blankPage", "Blank Page", "Insert › Pages", blank_page)
+            .params("{} (an empty page before the text, after the cover and earlier blank pages, with no header, footer or page number)"),
         CommandSpec::new("insert.coverPage", "Cover Page", "Insert › Pages", cover_page)
             .params(r#"{"title"?: string, "subtitle"?: string, "author"?: string}"#)
             .when(cover_page_off),

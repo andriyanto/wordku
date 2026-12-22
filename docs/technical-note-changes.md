@@ -936,3 +936,12 @@ its paragraphs, so it is found again after saving (`cover_end`). A document that
 take another: Insert › Cover Page is greyed out. Its page takes no header or footer: going into one there is refused, one inserted with the caret on the
 cover goes on the text's pages, and one made from a later page goes in the first section after the
 cover.
+
+## 48. Blank pages before the text (23 December 2026)
+
+Insert › Blank Page used to put two page breaks at the caret. It now adds an empty page before the
+document's text, after the cover if there is one (at the top without), and after the blank pages
+already there, as many as wanted. Like the cover, each is a section of its own with the text's
+paper and margins, no header, footer or page number, marked by a building-block content control
+(gallery "Blank Pages") so it is found again after saving (`front_pages`). The text after them is
+still numbered from 1, and its pages keep their headers; one asked for on a blank page goes there.
