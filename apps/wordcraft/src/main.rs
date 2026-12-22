@@ -26,6 +26,7 @@ mod print;
 mod region;
 #[cfg(target_os = "macos")]
 mod traffic_lights;
+mod user_name;
 
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::{
@@ -648,6 +649,12 @@ fn main() -> eframe::Result {
             let mut app = WordApp::new(session, services(file_dialog, &cc.egui_ctx));
             app.set_startup_update_check(true);
             load_prefs(&mut app);
+            // Comments and tracked changes go under the computer's user name, unless the person
+            // set one in File › Options. Runs without preferences (agents' tests) keep the
+            // built-in name, so their output doesn't depend on the machine.
+            if prefs_enabled() {
+                user_name::apply(&mut app.session.author, user_name::system());
+            }
             load_user_dictionary(&mut app);
             // Language packs from the suite's font store; an Install click is the person's own.
             wordcraft_engine::packs::use_font_store(true);

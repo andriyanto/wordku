@@ -257,4 +257,7 @@ pub struct Session {
 impl Session {
     /// File name of the persisted custom dictionary inside the settings folder.
     pub const USER_DICT_FILE: &str = "custom-dictionary.txt";
+    /// The user name a new session starts with. The desktop app replaces it with the name of the
+    /// person signed in to the computer, unless File › Options holds a name of their own.
+    pub const DEFAULT_AUTHOR: &str = "WordKu User";
 }

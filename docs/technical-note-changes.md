@@ -812,3 +812,24 @@ invert. **Canvas › Channel** (the Section group, named for what is picked) set
 percent of the channel's depth and, for trapezoidal and compound channels, the side slope 1 : m
 (`canvas.section` `water`, `slope`; kept as `water=` and `slope=` in the DOCX shape name, clamped to
 0–100 % and 1 : 0 to 1 : 10).
+
+## 39. The user name follows the computer's (22 December 2026)
+
+The user name that comments and tracked changes are recorded under, and whose initials show in
+the title bar, was "WordKu User" (WU) until the person typed their own in File › Options ›
+General. The desktop app now starts with the name of the person signed in to the computer
+(`apps/wordcraft/src/user_name.rs`):
+
+- Windows: the account's display name from the sign-in screen
+  (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI`,
+  `LastLoggedOnDisplayName`), taken only when that screen's last account
+  (`LastLoggedOnSAMUser`) is the one running WordKu, so a shared computer never gives someone
+  else's name; otherwise the account name (`USERNAME`).
+- macOS: the account's full name (`id -F`), otherwise `USER`.
+- Linux and the BSDs: the full name in the account's `/etc/passwd` entry, otherwise `USER` or
+  `LOGNAME`.
+
+A name typed in File › Options still wins and is saved as before, and a name cleared on purpose
+stays cleared. Earlier versions saved the built-in name with the preferences, so a saved
+"WordKu User" is replaced too. Runs without preferences (`WORDCRAFT_NO_PREFS`) and the CLI, MCP
+server and web build keep "WordKu User" (`Session::DEFAULT_AUTHOR`).

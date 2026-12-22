@@ -106,7 +106,7 @@ impl Session {
             goal_x,
             page_hint,
             registry,
-            author: "WordKu User".into(),
+            author: Session::DEFAULT_AUTHOR.into(),
             initials: String::new(),
             painter: None,
             status: String::new(),
