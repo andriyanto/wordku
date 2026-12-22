@@ -660,11 +660,11 @@ fn the_arabic_interface_is_mirrored_and_never_panics() {
         let label = super::tr(ar, english);
         drawn.iter().find(|(t, _)| t == label).map(|(_, x)| *x).unwrap_or_else(|| panic!("{english} is not drawn"))
     };
-    // Tabs run from the right: File, Home, Insert … and the Share button is at the far left.
+    // Tabs run from the right: File, Home, Insert … and the Export button is at the far left.
     let drawn = frame_at(&ctx, &mut app, 1600.0);
-    let (file, home, insert, share) = (x_of(&drawn, "File"), x_of(&drawn, "Home"), x_of(&drawn, "Insert"), x_of(&drawn, "Share"));
+    let (file, home, insert, export) = (x_of(&drawn, "File"), x_of(&drawn, "Home"), x_of(&drawn, "Insert"), x_of(&drawn, "Export"));
     assert!(file > home && home > insert && insert > 800.0, "tabs: {file} {home} {insert}");
-    assert!(share < 200.0, "Share: {share}");
+    assert!(export < 200.0, "Export: {export}");
     // Ribbon groups too: Clipboard is right of Font, which is right of Styles.
     assert!(x_of(&drawn, "Clipboard") > x_of(&drawn, "Font") && x_of(&drawn, "Font") > x_of(&drawn, "Styles"));
     // The status bar starts at the right, and a narrow window still shows the ribbon's first group.
@@ -684,7 +684,7 @@ fn the_arabic_interface_is_mirrored_and_never_panics() {
         let mut app = fresh_app(&ctx);
         let drawn = frame_at(&ctx, &mut app, 1600.0);
         let x = |label: &str| drawn.iter().find(|(t, _)| t == label).map(|(_, x)| *x).unwrap();
-        assert!(x("File") < x("Home") && x("Home") < x("Insert") && x("Insert") < 400.0 && x("Share") > 1400.0);
+        assert!(x("File") < x("Home") && x("Home") < x("Insert") && x("Insert") < 400.0 && x("Export") > 1400.0);
         assert!(x("Clipboard") < x("Font") && x("Font") < x("Styles"));
         assert!(x("Cut") < 200.0, "ribbon buttons keep their icon on the left and start at the left");
         assert!(!crate::rtl::on());

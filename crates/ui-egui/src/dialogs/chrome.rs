@@ -224,7 +224,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     // A file browser or Colors dialog it opened is above it and takes the keys: Escape or Enter
     // there doesn't also cancel or OK this one.
     let held = (app.file_browser_open() || app.colors.is_some()).then(|| ctx.input_mut(|i| std::mem::take(&mut i.events)));
-    let shown = place_dialog(ctx, id, window).show(ctx, |ui| {
+    let shown = crate::window_close::show_window(ctx, place_dialog(ctx, id, window), |ui| {
         ui.set_min_width(340.0);
         close = crate::rtl::root(ui, |ui| body(app, ui, &mut d));
     });

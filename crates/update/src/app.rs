@@ -20,6 +20,8 @@ pub struct App {
     /// Its accent colour (sRGB), for the update prompt's buttons and highlights: the app's brand
     /// colour, as ArtCraft Launcher shows it. `None`: the default blue.
     pub accent: Option<[u8; 3]>,
+    /// The colour of its windows' headers in the light theme (sRGB). `None`: the card's own white.
+    pub header: Option<[u8; 3]>,
     /// Who makes it, shown as "by <developer>" in the update prompt. [`DEVELOPER`] unless the app
     /// says otherwise.
     pub developer: &'static str,
@@ -31,7 +33,7 @@ pub const DEVELOPER: &str = "ArtCraft";
 impl App {
     /// An app with no former names and no icon.
     pub const fn new(id: &'static str, name: &'static str, tagline: &'static str, repo: &'static str) -> Self {
-        Self { id, name, tagline, repo, former_ids: &[], former_names: &[], icon_png: None, accent: None, developer: DEVELOPER }
+        Self { id, name, tagline, repo, former_ids: &[], former_names: &[], icon_png: None, accent: None, header: None, developer: DEVELOPER }
     }
 
     /// `ai.storyteller.<id>`: macOS bundle id, Flatpak id and Linux desktop-file id.

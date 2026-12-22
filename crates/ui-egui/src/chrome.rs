@@ -30,7 +30,7 @@ pub(crate) fn qat_button_id(id: &str) -> egui::Id {
 }
 
 fn qat_button(ui: &mut Ui, app: &mut WordApp, icon: &str, tip: &str, id: &str, enabled: bool) -> egui::Response {
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title_bar();
     let (r, _) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::hover());
     let resp = ui.interact(r, qat_button_id(id), Sense::click());
     if resp.hovered() && enabled {
@@ -85,7 +85,7 @@ fn quick_access(ui: &mut Ui, app: &mut WordApp) {
             undo_list_button(ui, app, enabled);
         }
     }
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title_bar();
     let (r, _) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::hover());
     let resp = ui.interact(r, qat_menu_button_id(), Sense::click());
     if resp.hovered() {
@@ -135,7 +135,7 @@ pub(crate) fn undo_list_footer(n: usize) -> String {
 
 /// The small arrow beside Undo: opens the list of steps to undo several at once.
 fn undo_list_button(ui: &mut Ui, app: &mut WordApp, enabled: bool) {
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title_bar();
     let (r, _) = ui.allocate_exact_size(vec2(12.0, 24.0), Sense::hover());
     let resp = ui.interact(r, undo_list_button_id(), if enabled { Sense::click() } else { Sense::hover() });
     if resp.hovered() && enabled {
@@ -302,7 +302,7 @@ pub(crate) fn title_drag_rect(ctx: &egui::Context) -> Option<Rect> {
 /// Draws the title bar with window dragging, AutoSave, quick access, account, community and search
 /// controls, and the centred clickable document title.
 pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title_bar();
     // macOS: shorter, so the system's traffic lights are centred in it; the tallest controls
     // shrink to keep a margin above and below them.
     let mac = app.integrated_titlebar;
@@ -525,6 +525,8 @@ fn typing_search(app: &mut WordApp, ui: &mut Ui, control_h: f32, s: &mut TitleSe
         ui.memory_mut(|m| m.request_focus(id));
     }
     let typing = ui.memory(|m| m.has_focus(id));
+    // The box's outline is drawn against the title bar.
+    ui.visuals_mut().widgets.inactive.bg_stroke.color = Tokens::get(ui.ctx()).on_title_bar().input_border;
     let edit = ui.add_sized(
         vec2(SEARCH_BOX_W, control_h),
         egui::TextEdit::singleline(&mut s.query).id(id).hint_text(ph).align(if crate::rtl::on() {
@@ -590,7 +592,7 @@ fn search_box(app: &mut WordApp, ui: &mut Ui, control_h: f32) {
     let (r, resp) = ui.allocate_exact_size(vec2(SEARCH_BOX_W, control_h), Sense::click());
     let ph = tl!("Search commands and help");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ph));
-    ui.painter().rect(r, 6.0, if resp.hovered() { t.input } else { t.ribbon }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ui.painter().rect(r, 6.0, if resp.hovered() { t.input } else { t.ribbon }, Stroke::new(1.0, t.on_title_bar().border), egui::StrokeKind::Inside);
     icons::paint(
         ui.painter(),
         Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 16.0), r.center().y), vec2(16.0, 16.0)),
