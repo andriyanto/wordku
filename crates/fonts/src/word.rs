@@ -122,6 +122,21 @@ fn substitutes_by_name(family: &str) -> (&'static [&'static str], bool) {
         "DejaVu Serif",
         "Source Serif 4",
     ];
+    // Gill Sans: the same Monotype design ships as "Gill Sans" on macOS and as "Gill Sans MT"
+    // with Microsoft Office on Windows. Not counted as metric twins: their widths haven't been
+    // compared, so the status bar still names the font that was missing.
+    const GILL_SANS: &[&str] = &[
+        "Gill Sans MT",
+        "Gill Sans",
+        "Gill Sans Nova",
+        "Carlito",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "Noto Sans",
+        "DejaVu Sans",
+        "Source Sans 3",
+    ];
     let f = family.to_ascii_lowercase();
     if is_thai_serif(&f) {
         return (THAI_SERIF, true);
@@ -144,6 +159,7 @@ fn substitutes_by_name(family: &str) -> (&'static [&'static str], bool) {
     match f.as_str() {
         "palatino linotype" | "book antiqua" | "palatino" => (PALATINO, true),
         "arial" | "helvetica" | "arial nova" => (ARIAL, true),
+        "gill sans" | "gill sans mt" | "gill sans nova" => (GILL_SANS, true),
         "arial unicode ms" => (ARIAL_UNICODE, true),
         "times new roman" | "times" => (TIMES, true),
         "courier new" | "courier" | "consolas" | "lucida console" | "cascadia code" | "cascadia mono" => (MONO, true),
@@ -825,6 +841,22 @@ mod tests {
         assert!(!b.synth_bold);
         let (a, d) = line_metrics(&b.face);
         assert!(a > 0.0 && d >= 0.0);
+    }
+
+    /// A document made on a Mac asks for Gill Sans; Windows with Office has the same design as
+    /// Gill Sans MT, which comes before the generic sans fonts. Not a metric twin.
+    #[test]
+    fn gill_sans_is_drawn_in_gill_sans_mt() {
+        for name in ["Gill Sans", "gill sans", "Gill Sans MT"] {
+            let list = substitutes(name);
+            let pos = |n: &str| list.iter().position(|x| *x == n);
+            assert!(pos("Gill Sans MT") < pos("Helvetica Neue") && pos("Gill Sans") < pos("Carlito"), "{name}: {list:?}");
+            assert!(has_named_substitutes(name), "{name}");
+        }
+        assert_eq!(substitutes("Gill Sans").first(), Some(&"Gill Sans MT"));
+        assert!(!metric_compatible("Gill Sans", "Gill Sans MT"));
+        // Other sans families are unchanged.
+        assert_eq!(substitutes("Open Sans"), SANS);
     }
 
     #[test]
