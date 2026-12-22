@@ -914,3 +914,10 @@ the same design as Gill Sans MT. A missing Gill Sans (or Gill Sans MT, or Gill S
 drawn in whichever of the three is installed before any other sans font
 (`crates/fonts/src/word.rs`). They aren't treated as metric twins, since their widths haven't been
 compared: the status bar still lists the font, now as shown in Gill Sans MT.
+## 46. Ribbon tabs while editing a header with two windows open (23 December 2026)
+
+With a second window open, a click on Insert, Home or another tab while editing a header or
+footer did nothing: the Header & Footer tab came straight back. The tab to go back to when the
+header closes was kept once for all windows, so the window not in its header forgot it on every
+frame and the other one took its tab again. It is kept per window now (`ribbon::show`), and so is
+the one for the Canvas tab.

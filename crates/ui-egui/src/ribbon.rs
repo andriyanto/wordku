@@ -104,8 +104,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     {
         app.ui.tab = prev;
     }
-    // Editing a header or footer brings up the Header & Footer tab; leaving it goes back.
-    let hf_prev = egui::Id::unique("header_footer_prev_tab");
+    // Editing a header or footer brings up the Header & Footer tab; leaving it goes back. The tab
+    // to go back to is this window's: kept for all windows, a window not in its header forgot it
+    // every frame, and one that was took its tab back on every frame after (a click on Insert
+    // did nothing).
+    let hf_prev = app.window_id("header_footer_prev_tab");
     if header_footer::editing_header_footer(&app.session) && app.session.math.is_none() {
         if ui.ctx().data(|d| d.get_temp::<String>(hf_prev)).is_none() {
             let prev = app.ui.tab.clone();
@@ -119,7 +122,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.ui.tab = prev;
     }
     // Selecting a canvas (Insert › Canvas) brings up the Canvas tab; leaving it goes back.
-    let canvas_prev = egui::Id::unique("canvas_prev_tab");
+    let canvas_prev = app.window_id("canvas_prev_tab");
     if canvas::canvas_selected(&app.session) && app.session.math.is_none() {
         if ui.ctx().data(|d| d.get_temp::<String>(canvas_prev)).is_none() {
             let prev = app.ui.tab.clone();
