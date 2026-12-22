@@ -1537,3 +1537,39 @@ fn only_ink_members_pin_a_group() {
     }
     assert!(!holds_ink(&group), "a group of charts is not pinned");
 }
+
+/// An In Line with Text picture made Behind Text, In Front of Text or Square stays where it was
+/// drawn, as in Word, in one undo step: it used to jump to the top left of its paragraph.
+#[test]
+fn an_inline_picture_made_to_float_stays_where_it_was() {
+    let png = {
+        let img = image::RgbaImage::from_pixel(40, 26, image::Rgba([200, 120, 40, 255]));
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        out
+    };
+    for wrap in ["behindText", "inFrontOfText", "square", "tight", "topAndBottom"] {
+        let mut s = Session::new(wordcraft_doc::Document::from_text(&"The quick brown fox jumps over the lazy dog. ".repeat(30)));
+        s.run("caret.docStart", &json!({})).unwrap();
+        // Partway along the third line, so the top left of the paragraph is elsewhere.
+        for _ in 0..240 {
+            s.run("caret.right", &json!({})).unwrap();
+        }
+        s.run("insert.picture", &json!({"data": crate::cmd::insert::base64_encode(&png), "width": 120})).unwrap();
+        let pos = object_area(&mut s).pos();
+        s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + wordcraft_doc::para::OBJ.len_utf8(), ..pos.clone() } };
+        let before = (object_area(&mut s), s.undo_depth());
+        assert!(before.0.rect.x > 100.0 && before.0.rect.y > 100.0, "inline, partway along its line: {:?}", before.0.rect);
+        s.run("arrange.wrap", &json!({"wrap": wrap})).unwrap();
+        let after = object_area(&mut s);
+        let expected: wordcraft_doc::para::Wrap = serde_json::from_value(json!(wrap)).unwrap();
+        assert_eq!(after.wrap, expected, "{wrap}");
+        assert!(
+            (after.rect.x - before.0.rect.x).abs() < 0.5 && (after.rect.y - before.0.rect.y).abs() < 0.5,
+            "{wrap}: {:?} → {:?}",
+            before.0.rect,
+            after.rect
+        );
+        assert_eq!(s.undo_depth(), before.1 + 1, "{wrap}: one undo step");
+    }
+}

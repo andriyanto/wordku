@@ -4,6 +4,25 @@ use super::{CmdError, CmdResult, Float, InlineObject, Pos, Selection, Session, S
 /// Largest object offset or move, points.
 pub(super) const MAX_OFFSET: f32 = 4000.0;
 
+/// Layout › Wrap Text: how text flows around the selected object. An In Line with Text object
+/// that starts to float stays where it was drawn, as in Word: it used to jump to the top left of
+/// its paragraph (the position a floating object has before it is moved).
+pub(super) fn wrap(s: &mut Session, v: &Value) -> CmdResult {
+    let wrap: Wrap = serde_json::from_value(v.get("wrap").cloned().unwrap_or(json!("square"))).map_err(|e| CmdError::Params(e.to_string()))?;
+    let shown = match selected(s) {
+        Some((pos, obj)) if !obj.is_floating() && wrap != Wrap::Inline => {
+            let hint = s.page_hint;
+            s.layout().object(&pos, hint).map(|o| (o.page, o.rect))
+        }
+        _ => None,
+    };
+    let r = super::select::with_float(s, |f| f.wrap = wrap)?;
+    match shown {
+        Some((page, rect)) => bounds(s, &json!({"page": page, "x": rect.x, "y": rect.y})),
+        None => Ok(r),
+    }
+}
+
 /// Resize and/or move the selected object (dragging its frame or handles).
 pub(super) fn bounds(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(r) = crate::cmd::canvas::member_bounds(s, v) {

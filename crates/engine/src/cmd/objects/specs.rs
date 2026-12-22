@@ -229,10 +229,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"degrees": number, "flipH"?: bool, "flipV"?: bool}  (the exact angle, clockwise, of the selected picture, shape or text box; normalised to 0–360). Several selected: each one; {"by": degrees, "about": "selection"} turns them all as one block by so much more, about the middle of the box around them"#)
         .when(has_movable),
-        CommandSpec::new("arrange.wrap", "Wrap Text", "Layout › Arrange", |s, v| {
-            let wrap: Wrap = serde_json::from_value(v.get("wrap").cloned().unwrap_or(json!("square"))).map_err(|e| CmdError::Params(e.to_string()))?;
-            with_float(s, |f| f.wrap = wrap)
-        })
+        CommandSpec::new("arrange.wrap", "Wrap Text", "Layout › Arrange", super::arrange::wrap)
         .params(r#"{"wrap": "inline|square|tight|through|topAndBottom|behindText|inFrontOfText"}"#)
         .when(has_placeable),
         CommandSpec::new("arrange.wrapText", "Wrap Text Sides", "Layout › Arrange", |s, v| {
@@ -266,8 +263,8 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"preset"?: "topLeft|topCenter|topRight|middleLeft|middleCenter|middleRight|bottomLeft|bottomCenter|bottomRight", "x"?: pt, "y"?: pt}"#)
         .when(has_placeable),
-        CommandSpec::new("arrange.bringForward", "Bring Forward", "Layout › Arrange", |s, _| with_float(s, |f| f.wrap = Wrap::InFrontOfText)).when(has_placeable),
-        CommandSpec::new("arrange.sendBackward", "Send Backward", "Layout › Arrange", |s, _| with_float(s, |f| f.wrap = Wrap::BehindText)).when(has_placeable),
+        CommandSpec::new("arrange.bringForward", "Bring Forward", "Layout › Arrange", |s, _| super::arrange::wrap(s, &json!({"wrap": "inFrontOfText"}))).when(has_placeable),
+        CommandSpec::new("arrange.sendBackward", "Send Backward", "Layout › Arrange", |s, _| super::arrange::wrap(s, &json!({"wrap": "behindText"}))).when(has_placeable),
         CommandSpec::new("arrange.align", "Align", "Layout › Arrange", |s, v| {
             let h = p::str(v, "value").unwrap_or("center").to_string();
             if !matches!(h.as_str(), "left" | "center" | "right" | "top" | "middle" | "bottom") {

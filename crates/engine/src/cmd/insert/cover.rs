@@ -36,6 +36,14 @@ const TITLE_SIZES: [f32; 4] = [44.0, 32.0, 24.0, 18.0];
 /// that starts it and ends within it. Each one's last body block and whether it is the cover, in
 /// order; empty without any. They take no header, footer or page number.
 pub fn front_pages(doc: &Document) -> Vec<(usize, bool)> {
+    // The ribbon asks on every frame: a document whose first paragraph doesn't open one of these
+    // marks has none, found without going through the document.
+    let opens = doc.body.first().and_then(|b| b.as_para()).and_then(|p| p.object_at(0)).is_some_and(|o| {
+        matches!(o, InlineObject::ControlStart { control } if matches!(&control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY || gallery == BLANK_GALLERY))
+    });
+    if !opens {
+        return Vec::new();
+    }
     let sections = doc.sections();
     let marks: Vec<(usize, usize, bool)> = doc
         .control_ranges(StoryRef::Body)
@@ -67,6 +75,15 @@ pub fn cover_end(doc: &Document) -> Option<usize> {
 /// The last body block of the cover and blank pages, `None` without any.
 pub fn front_end(doc: &Document) -> Option<usize> {
     front_pages(doc).last().map(|(end, _)| *end)
+}
+
+/// Why something that is numbered and listed (a canvas, a formula, a caption) can't go at the
+/// selection: it is on the cover or a blank page, which only hold their own text.
+pub fn front_page_off(s: &Session) -> Option<&'static str> {
+    let (a, _) = s.sel.ordered();
+    let block = |p: &wordcraft_doc::Pos| (p.story == StoryRef::Body).then(|| p.path.0.first().copied().unwrap_or(0) as usize);
+    let end = front_end(&s.doc)?;
+    [block(&a), block(&s.sel.focus)].into_iter().flatten().any(|b| b <= end).then_some("not on the cover or a blank page")
 }
 
 /// The document's text starts on a page of its own after the cover and blank pages, numbered 1
@@ -132,11 +149,20 @@ pub(super) fn cover_page(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
-/// The section of a cover or blank page: the text's paper and margins in one column, from the
-/// top, with no header, footer or page numbering of its own (and none to inherit: those before it
-/// are cover and blank pages too).
+/// The section of a cover or blank page: the text's paper with no margins, in one column, from
+/// the top, with no header, footer or page numbering of its own (and none to inherit: those
+/// before it are cover and blank pages too).
 fn front_section(first: &SectionProps) -> SectionProps {
     SectionProps {
+        margin_top: 0.0,
+        margin_bottom: 0.0,
+        margin_left: 0.0,
+        margin_right: 0.0,
+        header: 0.0,
+        footer: 0.0,
+        header_gap: 0.0,
+        footer_gap: 0.0,
+        gutter: 0.0,
         headers: HeaderSet::default(),
         footers: HeaderSet::default(),
         title_page: false,
@@ -196,5 +222,126 @@ fn set_spacing(s: &mut Session, above_title: f32, above_author: f32, title_size:
     let len = title.len();
     title.format(0, len, &|c| c.size = Some(title_size))?;
     s.doc.para_mut(StoryRef::Body, &Path::top(2))?.props.space_before = Some(above_author);
+    Ok(())
+}
+
+/// Most cover and blank pages put back on their page after one edit (each move is one page).
+const MAX_FRONT_FIXES: usize = 64;
+
+/// The cover and each blank page stay one page: text that runs past the bottom of one (Enter,
+/// typing, a paste) goes on to the next page, which is the next blank page or the document's
+/// text, rather than onto a second page of the cover. The page's end (its section break and the
+/// end of its mark) moves up to the last paragraph that fits; a paragraph that starts on the page
+/// and runs past it is split where the page ends. Run after every edit.
+pub(crate) fn keep_front_pages_whole(s: &mut Session) {
+    for _ in 0..MAX_FRONT_FIXES {
+        if front_end(&s.doc).is_none() || !fix_one_front_page(s) {
+            return;
+        }
+    }
+}
+
+/// Puts the first cover or blank page that runs onto a second page back on one; false when none
+/// does (or it can't be helped: one paragraph too tall for the page with nothing before it to
+/// split from).
+fn fix_one_front_page(s: &mut Session) -> bool {
+    let fronts = front_pages(&s.doc);
+    let layout = s.layout();
+    let at = |b: usize, off: usize| wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b), off);
+    let mut start = 0;
+    for (end, _) in fronts {
+        let Some(page) = layout.page_of(&at(start, 0)) else {
+            start = end + 1;
+            continue;
+        };
+        for b in start..=end {
+            let Some(para) = s.doc.para(StoryRef::Body, &Path::top(b)) else { continue };
+            if b > start && layout.page_of(&at(b, 0)).is_some_and(|p| p > page) {
+                return move_page_end(s, b - 1, end).is_ok();
+            }
+            let len = para.len();
+            if layout.page_of(&at(b, len)).is_none_or(|p| p <= page) {
+                continue;
+            }
+            // The paragraph runs past the page: split it at its first character on the next.
+            let offsets: Vec<usize> = para.text.char_indices().map(|(i, _)| i).filter(|i| *i > 0).collect();
+            let first_after = offsets.partition_point(|off| layout.page_of(&at(b, *off)).is_none_or(|p| p <= page));
+            let Some(&split) = offsets.get(first_after) else { return false };
+            // Nothing of it on the page (the mark's start alone): the page break goes before it.
+            if split <= wordcraft_doc::para::OBJ.len_utf8() && b == start {
+                return false;
+            }
+            return split_and_move(s, b, split, end).is_ok();
+        }
+        start = end + 1;
+    }
+    false
+}
+
+/// Splits paragraph `b` at `off` (the selection follows its text) and ends the page after the
+/// first half.
+fn split_and_move(s: &mut Session, b: usize, off: usize, end: usize) -> Result<(), CmdError> {
+    let at = wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b), off);
+    s.doc.split_paragraph(&at)?;
+    let shift = |p: &mut wordcraft_doc::Pos| {
+        if p.story != StoryRef::Body {
+            return;
+        }
+        let Some(first) = p.path.0.first().copied() else { return };
+        let first = first as usize;
+        if first == b && p.path.depth() == 0 && p.off >= off {
+            *p = wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b + 1), p.off - off);
+        } else if first > b
+            && let Some(f) = p.path.0.first_mut()
+        {
+            *f = f.saturating_add(1);
+        }
+    };
+    shift(&mut s.sel.anchor);
+    shift(&mut s.sel.focus);
+    move_page_end(s, b, end + 1)
+}
+
+/// Whether `o` opens the mark of a cover or blank page.
+fn opens_front_mark(o: Option<&InlineObject>) -> bool {
+    matches!(o, Some(InlineObject::ControlStart { control }) if matches!(&control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY || gallery == BLANK_GALLERY))
+}
+
+/// Moves the end of the page from paragraph `end` (its section break and the end of its mark) to
+/// paragraph `last`, before it: the paragraphs after `last` go on to the next page. When that is
+/// a blank page, its mark moves up to start with them, so it stays a blank page.
+fn move_page_end(s: &mut Session, last: usize, end: usize) -> Result<(), CmdError> {
+    let mark_len = wordcraft_doc::para::OBJ.len_utf8();
+    let next = Path::top(end + 1);
+    if s.doc.para(StoryRef::Body, &next).is_some_and(|p| opens_front_mark(p.object_at(0))) {
+        let para = s.doc.para_mut(StoryRef::Body, &next)?;
+        let Some(InlineObject::ControlStart { control }) = para.object_at(0).cloned() else { return Ok(()) };
+        para.delete(0, mark_len)?;
+        let first = s.doc.para_mut(StoryRef::Body, &Path::top(last + 1))?;
+        first.insert_object(0, InlineObject::ControlStart { control }, &CharProps::default())?;
+        for p in [&mut s.sel.anchor, &mut s.sel.focus] {
+            if p.story == StoryRef::Body && p.path.depth() == 0 {
+                let b = p.path.last();
+                if b == end + 1 {
+                    p.off = p.off.saturating_sub(mark_len);
+                }
+                if b == last + 1 {
+                    p.off = p.off.saturating_add(mark_len);
+                }
+            }
+        }
+    }
+    let para = s.doc.para_mut(StoryRef::Body, &Path::top(end))?;
+    let section = para.section.take();
+    // The mark's end is the paragraph's last object; anything else there is left alone.
+    let len = para.len();
+    if len >= mark_len && matches!(para.object_at(len - mark_len), Some(InlineObject::ControlEnd)) {
+        para.delete(len - mark_len, len)?;
+    }
+    let para = s.doc.para_mut(StoryRef::Body, &Path::top(last))?;
+    para.section = section;
+    let len = para.len();
+    para.insert_object(len, InlineObject::ControlEnd, &CharProps::default())?;
+    s.touch();
     Ok(())
 }

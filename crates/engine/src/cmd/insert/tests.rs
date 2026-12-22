@@ -644,3 +644,74 @@ fn blank_pages_go_at_the_top_after_the_cover_without_header_or_number() {
     again.run("edit.undo", &json!({})).unwrap();
     assert_eq!(front_pages(&again.doc).len(), 4);
 }
+
+/// How many pages of the layout belong to section `i`.
+fn pages_of_section(s: &mut Session, i: usize) -> usize {
+    s.layout().pages.iter().filter(|p| p.section == i).count()
+}
+
+/// Enter and typing on a cover or blank page move the text down; what passes the bottom of the
+/// page goes on to the next page (the next blank page or the text), and the cover or blank page
+/// stays one page: it used to become two cover pages.
+#[test]
+fn text_past_a_front_page_goes_on_to_the_next_page() {
+    let mut s = document_with_header(2);
+    s.run("insert.coverPage", &json!({})).unwrap();
+    s.run("insert.blankPage", &json!({})).unwrap();
+    // On the blank page: many lines, then a long paragraph.
+    for i in 0..60 {
+        s.run("text.insert", &json!({"text": format!("Line {i}")})).unwrap();
+        s.run("text.newParagraph", &json!({})).unwrap();
+    }
+    s.run("text.insert", &json!({"text": "word ".repeat(400)})).unwrap();
+    let fronts = front_pages(&s.doc);
+    assert_eq!(fronts.len(), 2, "still a cover and a blank page: {fronts:?}");
+    assert_eq!((pages_of_section(&mut s, 0), pages_of_section(&mut s, 1)), (1, 1), "each stays one page");
+    // The caret went on with the text it was typing, on a page after the blank page.
+    let caret = s.sel.focus.clone();
+    assert!(caret.path.0[0] as usize > fronts[1].0, "the caret follows its text");
+    let layout = s.layout();
+    assert!(layout.page_of(&caret).unwrap() >= 2);
+    // The text's first page is still numbered 1, with its header.
+    let first_text = layout.pages.iter().find(|p| p.section == 2).unwrap();
+    assert_eq!(first_text.number, 1);
+    assert!(first_text.header_story.is_some());
+    // On the cover: Enter after the date.
+    let date = fronts[0].0;
+    let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(date)).unwrap().len() - wordcraft_doc::para::OBJ.len_utf8();
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(date), len));
+    for _ in 0..80 {
+        s.run("text.newParagraph", &json!({})).unwrap();
+    }
+    assert_eq!(front_pages(&s.doc).len(), 2);
+    assert_eq!(pages_of_section(&mut s, 0), 1, "the cover stays one page");
+    // One undo takes the last Enter back.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(front_pages(&s.doc).len(), 2);
+}
+
+/// The cover and blank pages have no margins, and take no canvas, formula or caption.
+#[test]
+fn front_pages_have_no_margins_and_take_no_canvas_formula_or_caption() {
+    let mut s = document_with_header(2);
+    s.run("insert.coverPage", &json!({})).unwrap();
+    s.run("insert.blankPage", &json!({})).unwrap();
+    let sections = s.doc.sections();
+    for (_, sp) in &sections[..2] {
+        assert_eq!((sp.margin_top, sp.margin_bottom, sp.margin_left, sp.margin_right), (0.0, 0.0, 0.0, 0.0));
+    }
+    assert!(sections[2].1.margin_left > 0.0, "the text keeps its margins");
+    for at in [0, front_end(&s.doc).unwrap()] {
+        s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(at), 0));
+        for id in ["insert.canvas", "insert.canvasBlock", "insert.formula", "references.caption"] {
+            let err = s.run(id, &json!({})).unwrap_err().to_string();
+            assert!(err.contains("not on the cover or a blank page"), "{id}: {err}");
+        }
+    }
+    // In the text they go in as before.
+    let text = front_end(&s.doc).unwrap() + 1;
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(text), 0));
+    for id in ["insert.canvasBlock", "insert.formula"] {
+        assert!(s.why_disabled(id).is_none(), "{id}");
+    }
+}
