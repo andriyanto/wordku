@@ -145,7 +145,7 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
 
 ### Tahap 8. Dokumentasi dan rilis 🔄
 
-- ✅ Panduan pengguna bahasa Indonesia: *Panduan Fitur Formula* (berkas Word, 30 halaman, dengan tangkapan layar), dibagikan di luar repositori. Panduan bahasa Inggris belum.
+- ✅ Panduan pengguna bahasa Indonesia: *Panduan Fitur Formula* ([`docs/manual/Panduan_Formula_WordKu.docx`](manual/Panduan_Formula_WordKu.docx)), edisi 2 sejak 22 Desember 2026 dengan bab persamaan. Panduan bahasa Inggris belum.
 - ✅ Nota teknis §26 sampai §34 mencatat setiap tahap.
 - ✅ Versi 1.3.0 (fitur baru: Formula).
 - ⏳ Diuji di Windows ARM64 (Adreno) lewat build CI, lalu rilis. Rilis dikerjakan pemilik repo.
