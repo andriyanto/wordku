@@ -8,11 +8,13 @@
 /// The GitHub repository WordKu's releases come from: the only place it looks for a newer
 /// version, and the page Download opens. WordKu is its own project (it started from WordCraft),
 /// so that is its own repository, not the one the update module lists for the Craft App Suite.
-pub const UPDATE_REPO: &str = "andriyanto/wordku";
+/// Since 23 December 2026 releases are published in a repository of their own, apart from the
+/// source (`andriyanto/wordku-release`); releases up to 1.4 were in `andriyanto/wordku`.
+pub const UPDATE_REPO: &str = "andriyanto/wordku-release";
 /// WordKu's page: its repository.
 pub const REPO_URL: &str = "https://github.com/andriyanto/wordku";
 /// Where WordKu's releases are downloaded.
-pub const RELEASES_URL: &str = "https://github.com/andriyanto/wordku/releases";
+pub const RELEASES_URL: &str = "https://github.com/andriyanto/wordku-release/releases";
 /// The README's community section, which holds the WhatsApp group's invite. The app links to the
 /// section, not to the invite itself: an invite that is reset (after spam, say) would otherwise
 /// leave every installed copy pointing at a dead link, while the README can be changed at once.
@@ -22,7 +24,7 @@ pub const DISCUSSIONS_URL: &str = "https://github.com/andriyanto/wordku/discussi
 
 /// WordKu as the update module knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon. Its releases, and who the
-/// prompt says they are by, are this repository's ([`UPDATE_REPO`]).
+/// prompt says they are by, are this project's ([`UPDATE_REPO`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: wordcraft_update::app::App = wordcraft_update::app::App {
     // The programs are `wordku` and `wordku-cli`, and release assets are named `wordku-<version>-…`.

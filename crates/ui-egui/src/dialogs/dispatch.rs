@@ -1205,7 +1205,7 @@ fn about_dialog(ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.label(tl!("WordKu is a modified version of WordCraft, by andriyanto."));
             ui.add_space(6.0);
             ui.hyperlink_to(tl!("WordKu on GitHub: github.com/andriyanto/wordku"), crate::REPO_URL);
-            ui.hyperlink_to(tl!("Downloads: github.com/andriyanto/wordku/releases"), crate::RELEASES_URL);
+            ui.hyperlink_to(tl!("Downloads: github.com/andriyanto/wordku-release/releases"), crate::RELEASES_URL);
             ui.hyperlink_to(tl!("Original project: github.com/storytold/wordcraft"), "https://github.com/storytold/wordcraft");
             ui.add_space(6.0);
             ui.hyperlink_to(tl!("Join the community (WhatsApp group)"), crate::COMMUNITY_URL);

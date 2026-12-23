@@ -14,7 +14,7 @@
     <Icon Id="WordcraftIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="WordcraftIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/andriyanto/wordku" />
-    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/andriyanto/wordku" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/andriyanto/wordku-release/releases" />
     <Property Id="ARPHELPLINK" Value="https://github.com/andriyanto/wordku" />
 
     <!-- Installer UI (#198): WixUI_Minimal is welcome + license, progress, then a finish page so
