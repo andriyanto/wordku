@@ -988,3 +988,17 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Still fetched from storytold: the egui and winit forks, the CI workflows
   (`craft-common-actions`), the bundled fonts (`craft-fonts`) and the language data
   (`craft-i18n`).
+
+## 52. The egui and winit forks are kept in this repository (23 December 2026)
+
+- The egui crates WordKu took from `storytold/egui` over git are now copies in `vendor/egui`
+  (`egui`, `eframe`, `egui-winit`, `egui_glow`, next to the `epaint` and `egui-wgpu` already
+  there), and winit from `storytold/winit` is in `vendor/winit`, all from the same commits as
+  before. Their licences (MIT OR Apache-2.0; winit Apache-2.0) are kept with them.
+- `ecolor`, `emath`, `epaint_default_fonts`, `egui_extras` and `egui_kittest` were the same in the
+  fork as their crates.io 0.37.0 releases, so they now come from crates.io (no font files enter
+  this repository). Three patch entries that nothing used are gone.
+- The source is unchanged. eframe's default window icon is now a file of this repository, so it
+  has a row in `ATTRIBUTION.md`.
+- No Rust code is fetched from storytold any more. Still fetched: the CI workflows, the bundled
+  fonts and the language data.
