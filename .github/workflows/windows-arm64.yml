@@ -1,11 +1,13 @@
-# Windows on ARM: package the ARM64 release the way release.yml does (cross-compiled on an x64
-# runner, unsigned here), then install that MSI on a Windows 11 ARM64 runner, check the installed
-# binaries are ARM64, run the CLI natively, and uninstall. (A native ARM64 `cargo test` job is left
-# out for now: PdfCraft saw an intermittent access violation in egui UI tests there.)
+# Windows on ARM: build the ARM64 MSI the way a release does (cross-compiled on an x64 runner, with
+# packaging/windows/package.ps1, unsigned here), then install it on a Windows 11 ARM64 runner,
+# check the installed programs are ARM64, run the CLI there, and uninstall. Written for this
+# repository. (A native ARM64 `cargo test` job is left out: egui's interface tests have crashed
+# intermittently there.)
 name: Windows ARM64
 
 # Nightly on main and on pushes to `release` (dependency and runner-image drift shows up within a
-# day, and always before a release ships), and on PRs that change the Windows packaging itself.
+# day, and always before a release ships), on PRs that change the Windows packaging itself, and on
+# request (the artifact `wordku-windows-arm64` is the build to try on a device).
 on:
   schedule:
     - cron: "13 6 * * *"
@@ -24,12 +26,125 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # WiX v5, as packaging/windows/package.ps1 documents.
+  WIX_VERSION: 5.0.2
+
 jobs:
-  windows-arm64:
-    # Pinned to a commit, not @main: a change to the shared workflows reaches this repository (and, for a release, its signing secrets) only through a reviewed bump of this hash.
-    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@293de72429d3ed5d9fa92aded5e500544c0fa28f # main, 2026-11-11
-    with:
-      app-name: wordku
-      app-dir: WordKu
-      install-relative-path: Programs/Produktivitas/WordKu
-      install-scope: perUser
+  package:
+    name: package (cross-compiled on x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned craft-i18n commit
+        id: i18n
+        shell: bash
+        run: |
+          rev=$(tr -d '[:space:]' < craft-i18n.rev)
+          # A malformed file must not reach the checkout below as a ref.
+          if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error file=craft-i18n.rev::expected one 40-character commit SHA"
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
+      # Language data for proofing, embedded in the program.
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.rev }}
+          path: craft-i18n
+          persist-credentials: false
+
+      - name: Point the build at craft-i18n
+        shell: bash
+        run: |
+          echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/craft-i18n" >> "$GITHUB_ENV"
+          echo "CRAFT_I18N_REQUIRED=1" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: aarch64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-arm64
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version $env:WIX_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "installing wix failed" }
+          wix extension add -g "WixToolset.UI.wixext/$env:WIX_VERSION" "WixToolset.Util.wixext/$env:WIX_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "adding the WiX extensions failed" }
+
+      - name: Build and package (unsigned)
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Arch arm64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wordku-windows-arm64
+          path: dist/release/*
+          if-no-files-found: error
+
+  install:
+    name: install and run on ARM64
+    needs: package
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wordku-windows-arm64
+          path: dist
+
+      - name: Install the MSI, check it, run it, uninstall it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Get-ChildItem dist -Filter '*.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'no MSI in the artifact' }
+          $msi = $msi.FullName
+          # The installer's default: for the current user, no admin rights.
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Produktivitas\WordKu'
+
+          function Invoke-Msi([string[]] $Arguments) {
+            $p = Start-Process msiexec.exe -ArgumentList $Arguments -Wait -PassThru
+            return $p.ExitCode
+          }
+
+          $code = Invoke-Msi @('/i', "`"$msi`"", '/qn', '/l*v', 'install.log', 'ALLUSERS=2', 'MSIINSTALLPERUSER=1')
+          if ($code -ne 0) { Get-Content install.log -Tail 60; throw "msiexec /i exited $code" }
+
+          # Each program must be an ARM64 Windows executable: the PE header's machine field is
+          # 0xAA64 (IMAGE_FILE_MACHINE_ARM64).
+          foreach ($name in 'wordku.exe', 'wordku-cli.exe') {
+            $exe = Join-Path $dir $name
+            if (-not (Test-Path $exe)) { Get-ChildItem $dir -ErrorAction SilentlyContinue; throw "$name is not in $dir" }
+            $bytes = [System.IO.File]::ReadAllBytes($exe)
+            $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+            $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+            if ($machine -ne 0xAA64) { throw ('{0} is for machine 0x{1:X4}, not ARM64' -f $name, $machine) }
+            Write-Output "$name is ARM64"
+          }
+
+          # The CLI runs natively and lists its commands.
+          $cli = Join-Path $dir 'wordku-cli.exe'
+          $out = & $cli commands
+          if ($LASTEXITCODE -ne 0) { throw "wordku-cli commands exited $LASTEXITCODE" }
+          $count = @($out).Count
+          if ($count -lt 100) { throw "wordku-cli commands listed only $count lines" }
+          Write-Output "wordku-cli lists $count commands"
+
+          $code = Invoke-Msi @('/x', "`"$msi`"", '/qn')
+          if ($code -ne 0) { throw "msiexec /x exited $code" }
+          if (Test-Path (Join-Path $dir 'wordku.exe')) { throw 'wordku.exe is still there after uninstalling' }
+          Write-Output 'uninstalled'

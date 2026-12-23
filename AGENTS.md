@@ -119,8 +119,9 @@ Progress docs: `ROADMAP.md` (stage, headline numbers, progress log), `docs/targe
 
 ## CI workflows
 
-- Most workflows in `.github/workflows/` call the shared workflows in [`storytold/craft-common-actions`](https://github.com/storytold/craft-common-actions), **pinned to a commit hash**, not `@main`: a change there reaches this repository only through a reviewed bump of that hash.
-- This repository may have workflows of its own where no shared one does the job (`audit.yml`).
+- This repository's workflows are its own, written for it: `ci.yml` runs `gate.yml` (`cargo xtask ci`), `windows-arm64.yml` builds and tries the ARM64 MSI, and `audit.yml` checks advisories. The others still call [`storytold/craft-common-actions`](https://github.com/storytold/craft-common-actions), **pinned to a commit hash**, until they are rewritten here. That repository has no licence, so its files are not copied here: a workflow is written from scratch.
+- The check `gate / gate (ubuntu-24.04)` is required by the branch ruleset of `main`; keep the job names that make it.
+- Actions from elsewhere are pinned to a commit hash, with the version in a comment.
 - Change CI in a pull request of its own, not inside a feature or fix, and say what the change is for.
 - Dependabot pull requests are merged only when the `gate` job is green; a bump that needs code changes is closed until the code is ported.
 

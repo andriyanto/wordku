@@ -1,7 +1,7 @@
 name: CI
 
-# Quality gates for every push to main and every pull request (`cargo xtask ci`), through the
-# suite's shared gate workflow in craft-common-actions.
+# Quality gates for every push to main and every pull request (`cargo xtask ci`), through this
+# repository's own gate workflow (gate.yml).
 on:
   push:
     branches: [main]
@@ -17,12 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The job id and gate.yml's job name make the check `gate / gate (ubuntu-24.04)`, which the
+  # branch ruleset of main requires: renaming either blocks every pull request.
   gate:
-    # Pinned to a commit, not @main: a change to the shared workflows reaches this repository (and, for a release, its signing secrets) only through a reviewed bump of this hash.
-    uses: storytold/craft-common-actions/.github/workflows/gate.yml@293de72429d3ed5d9fa92aded5e500544c0fa28f # main, 2026-11-11
-    with:
-      # Same craft-fonts commit as release.yml.
-      craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-      packages: >-
-        pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
-        libgtk-3-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers
+    uses: ./.github/workflows/gate.yml
