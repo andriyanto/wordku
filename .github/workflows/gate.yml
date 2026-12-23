@@ -19,8 +19,6 @@ env:
   CARGO_TERM_COLOR: always
   # Line tables keep backtraces useful at a fraction of full debug info's size.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  # The craft-fonts commit the app is built with (the same in release builds).
-  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
 
 jobs:
   gate:
@@ -36,45 +34,37 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the pinned craft-i18n commit
-        id: i18n
+      - name: Read the pinned wordku-support commit
+        id: support
         shell: bash
         run: |
-          rev=$(tr -d '[:space:]' < craft-i18n.rev)
+          rev=$(tr -d '[:space:]' < wordku-support.rev)
           # A malformed file must not reach the checkout below as a ref.
           if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error file=craft-i18n.rev::expected one 40-character commit SHA"
+            echo "::error file=wordku-support.rev::expected one 40-character commit SHA"
             exit 1
           fi
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
 
-      # Language data for proofing (spelling word lists, hyphenation patterns): without it the
-      # proofing tests fail.
-      - name: Check out craft-i18n
+      # The fonts WordKu embeds, the proofing data and the interface translations, at the
+      # commit wordku-support.rev pins (andriyanto/wordku-support).
+      - name: Check out wordku-support
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: storytold/craft-i18n
-          ref: ${{ steps.i18n.outputs.rev }}
-          path: craft-i18n
+          repository: andriyanto/wordku-support
+          ref: ${{ steps.support.outputs.rev }}
+          path: wordku-support
           persist-credentials: false
 
-      # The fonts the app embeds. CRAFT_FONTS_REQUIRED makes a build that lost them fail here,
-      # as a release build would.
-      - name: Check out craft-fonts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: storytold/craft-fonts
-          ref: ${{ env.CRAFT_FONTS_REF }}
-          path: craft-fonts
-          persist-credentials: false
-
-      - name: Point the build at craft-i18n and craft-fonts
+      # CRAFT_*_REQUIRED makes a build that lost its fonts or translations fail here, as a
+      # release build would.
+      - name: Point the build at wordku-support
         shell: bash
         run: |
           {
-            echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/craft-i18n"
+            echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/wordku-support"
             echo "CRAFT_I18N_REQUIRED=1"
-            echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/craft-fonts"
+            echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/wordku-support"
             echo "CRAFT_FONTS_REQUIRED=1"
           } >> "$GITHUB_ENV"
 

@@ -4,10 +4,10 @@
 //! agents are unaffected. A string without a translation shows in English, so coverage can grow
 //! one entry at a time, and a missing translation never fails a build, a test or a release.
 //!
-//! The catalogs live in [storytold/craft-i18n](https://github.com/storytold/craft-i18n)
-//! (`locales/<locale>/common.tsv` and `wordcraft.tsv`), not in this repository. `build.rs` embeds
-//! them from `CRAFT_I18N_DIR` (CI and releases check out the SHA in `craft-i18n.rev`); without it
-//! the build is English only. Lookup, fallback (`pt-br` → `pt` → English, app rows over shared
+//! The catalogs live in [andriyanto/wordku-support](https://github.com/andriyanto/wordku-support)
+//! (`locales/<locale>/common.tsv` and `wordcraft.tsv`, copied from storytold/craft-i18n), not in
+//! this repository. `build.rs` embeds them from `CRAFT_I18N_DIR` (CI and releases check out that
+//! repository at the SHA in `wordku-support.rev`); without it the build is English only. Lookup, fallback (`pt-br` → `pt` → English, app rows over shared
 //! ones), plurals, language names and locale matching are the `craft-i18n` crate's (craft-libs).
 //!
 //! The `language` setting is `auto` by default: the UI follows the operating system's language
@@ -15,8 +15,8 @@
 //! catalog for it, and English otherwise. File ▸ Options ▸ Interface language picks one by hand.
 //!
 //! # Adding or changing a translation
-//! In craft-i18n: add rows to `locales/<locale>/wordcraft.tsv` (its `docs/integration.md`); they
-//! show here once `craft-i18n.rev` moves to a commit that has them. A feature PR here adds the
+//! In wordku-support: add rows to `locales/<locale>/wordcraft.tsv` (craft-i18n's format); they
+//! show here once `wordku-support.rev` moves to a commit that has them. A feature PR here adds the
 //! English only.
 //!
 //! # Adding a language

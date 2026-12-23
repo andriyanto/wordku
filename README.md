@@ -125,14 +125,15 @@ cargo run --release -p wordcraft -- --sample        # aplikasi desktop dengan do
 cargo run --release -p wordcraft -- laporan.docx    # membuka dokumen
 ```
 
-Terjemahan antarmuka serta data ejaan dan pemenggalan kata berasal dari
-[craft-i18n](https://github.com/storytold/craft-i18n). Tanpanya, antarmuka hanya berbahasa
-Inggris. Untuk menyertakannya:
+Font bawaan, terjemahan antarmuka, serta data ejaan dan pemenggalan kata berasal dari
+[wordku-support](https://github.com/andriyanto/wordku-support), pada commit yang tertulis di
+`wordku-support.rev`. Tanpanya, antarmuka hanya berbahasa Inggris. Untuk menyertakannya:
 
 ```sh
-git clone https://github.com/storytold/craft-i18n ../craft-i18n
-git -C ../craft-i18n checkout "$(cat craft-i18n.rev)"
-CRAFT_I18N_DIR="$PWD/../craft-i18n" cargo run --release -p wordcraft -- --sample
+git clone https://github.com/andriyanto/wordku-support ../wordku-support
+git -C ../wordku-support checkout "$(cat wordku-support.rev)"
+export CRAFT_I18N_DIR="$PWD/../wordku-support" CRAFT_FONTS_DIR="$PWD/../wordku-support"
+cargo run --release -p wordcraft -- --sample
 ```
 
 Paket dan pustaka di dalam kode masih bernama `wordcraft` dan `wordcraft-*`, begitu juga variabel

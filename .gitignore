@@ -8,3 +8,5 @@ plan/
 /.claude/
 /target-*/
 /craft-fonts/
+# The fonts, proofing data and translations, checked out at wordku-support.rev (CI does this).
+/wordku-support/
