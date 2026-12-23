@@ -1014,3 +1014,18 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   Windows installer's "update information" link points there, and so does an AppImage's update
   information (from the release workflow's `GITHUB_REPOSITORY`). Copies up to 1.4 still look in
   andriyanto/wordku, so the first release made in wordku-release is published there once too.
+
+## 56. One pin for the fonts, proofing data and translations: wordku-support.rev (23 December 2026)
+
+- The fonts WordKu embeds, the proofing data (`language-data/`) and the interface translations
+  (`locales/`) now come from [andriyanto/wordku-support](https://github.com/andriyanto/wordku-support),
+  pinned by one file, `wordku-support.rev`. It replaces `craft-i18n.rev` and the craft-fonts
+  commit the workflows each named; `CRAFT_FONTS_DIR` and `CRAFT_I18N_DIR` both point at the one
+  checkout. The repository holds the same files as the commits used before (craft-fonts
+  `b076417`, craft-i18n `1e51542`; only the other apps' catalogs are left out), plus the Antonio
+  font (OFL-1.1, Regular and Bold), which is now embedded.
+- The gate, printing and Windows ARM64 workflows check it out (the ARM64 build now embeds the
+  fonts too, as a release does), the Flatpak manifest names it, and the test that kept the
+  manifest and `craft-i18n.rev` equal now checks `wordku-support.rev`.
+- Language packs downloaded at run time (`crates/engine/src/packs`) still come from
+  storytold/craft-i18n's releases: that is a separate, opt-in download, not the build.
