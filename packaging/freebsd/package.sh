@@ -14,8 +14,9 @@
 #   --dry-run     print the resolved arch, target, build and archive name, then exit 0 without
 #                 building, staging or writing anything
 #
-# Needs: bash, cargo and the build dependencies listed in .github/workflows/freebsd.yml. FreeBSD's
-# install(1) has no -D, so directories are created first.
+# Needs: bash, cargo and the libraries the app builds against (no CI job builds on FreeBSD any
+# more: its workflow was removed on 23 December 2026). FreeBSD's install(1) has no -D, so
+# directories are created first.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
