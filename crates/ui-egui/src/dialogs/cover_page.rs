@@ -11,7 +11,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 
-use super::dialogs_insert::buttons;
 use super::{Dialog, Sense, Tokens, Ui, WordApp, json, vec2};
 
 /// A thumbnail's size, points (an A4 page's shape).
@@ -153,6 +152,59 @@ fn caption(ui: &Ui, label: &str, color: egui::Color32) -> std::sync::Arc<egui::G
     ui.painter().layout_job(job)
 }
 
+/// Import…: copy the cover template at `path` into the user's cover folder, under a name no
+/// file there has, and say what it is listed as (label, path, the file's time). Refused when it
+/// is no cover (it doesn't read, or isn't one page) or there is no folder to keep it in.
+fn import(app: &WordApp, path: &str) -> Result<(String, String, u64, bool), String> {
+    let from = std::path::Path::new(path);
+    wordcraft_engine::cmd::insert::cover_template(from)?;
+    let own = app.services.cover_dirs.last().ok_or_else(|| tl!("There is no cover folder to import into.").to_string())?;
+    // Already in a cover folder: nothing to copy.
+    if let Some(dir) = from.parent()
+        && app.services.cover_dirs.iter().any(|d| d == dir)
+    {
+        return Err(tl!("That file is already in a cover folder.").to_string());
+    }
+    std::fs::create_dir_all(own).map_err(|e| format!("{}: {e}", own.display()))?;
+    let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = from.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "docx".into());
+    // The first free name: "Name", then "Name (2)", "Name (3)"…; a file there is never replaced.
+    let (label, to) = (1..=999)
+        .map(|n| if n == 1 { stem.clone() } else { format!("{stem} ({n})") })
+        .map(|label| (label.clone(), own.join(format!("{label}.{ext}"))))
+        .find(|(_, to)| !to.exists())
+        .ok_or_else(|| tl!("Too many cover templates of that name.").to_string())?;
+    std::fs::copy(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let modified =
+        std::fs::metadata(&to).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    Ok((label, to.to_string_lossy().into_owned(), modified, true))
+}
+
+/// The answer of Import…'s file dialog: the picked file joins the user's covers in the open
+/// Cover Page dialog, picked; or the dialog says why it can't.
+pub(crate) fn cover_imported(app: &mut WordApp, path: &str) {
+    let result = import(app, path);
+    if let Some(Dialog::CoverPage { covers, selected, message, .. }) = &mut app.dialog {
+        add_imported(covers, selected, message, result);
+    }
+}
+
+fn add_imported(
+    covers: &mut Vec<(String, String, u64, bool)>,
+    selected: &mut Option<usize>,
+    message: &mut String,
+    result: Result<(String, String, u64, bool), String>,
+) {
+    match result {
+        Ok(cover) => {
+            message.clear();
+            covers.push(cover);
+            *selected = Some(covers.len() - 1);
+        }
+        Err(why) => *message = why,
+    }
+}
+
 /// Returns true to close.
 pub(super) fn cover_page_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     let Dialog::CoverPage { covers, skipped, selected, message } = d else {
@@ -164,9 +216,10 @@ pub(super) fn cover_page_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) 
     let mut waiting = false;
     ui.set_min_width(PER_ROW as f32 * (THUMB.x + 16.0));
     let two_folders = app.services.cover_dirs.len() > 1;
-    // The bar is always drawn: with a folder of many covers it says there is more below.
+    // The list keeps its height whatever it holds, so the buttons below stay where they are
+    // while files are read; the bar is always drawn, to say there may be more below.
     let bar = egui::scroll_area::ScrollBarVisibility::AlwaysVisible;
-    egui::ScrollArea::vertical().max_height(2.0 * (THUMB.y + 48.0) + 40.0).scroll_bar_visibility(bar).show(ui, |ui| {
+    egui::ScrollArea::vertical().max_height(2.0 * (THUMB.y + 48.0) + 40.0).auto_shrink([false, false]).scroll_bar_visibility(bar).show(ui, |ui| {
         ui.set_min_width(PER_ROW as f32 * (THUMB.x + 16.0));
         for own in [false, true] {
             // What is known of each file of this folder; the ones that are no cover are left out.
@@ -241,18 +294,24 @@ pub(super) fn cover_page_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) 
     {
         *selected = None;
     }
+    // One line of its own for what is going on, there whether it says anything or not, so
+    // nothing below it moves when the reading ends.
     let left_out = *skipped + bad;
-    if left_out > 0 {
-        let note = crate::i18n::tn(
+    let status = if waiting {
+        tl!("Reading the cover templates…").to_string()
+    } else if left_out > 0 {
+        crate::i18n::tn(
             left_out as u64,
             "{n} file left out: it isn't a readable document of one page.",
             "{n} files left out: they aren't readable documents of one page.",
-        );
-        ui.label(egui::RichText::new(note).color(t.text_dim).size(11.5));
-    }
-    if waiting {
-        ui.label(egui::RichText::new(tl!("Reading the cover templates…")).color(t.text_dim).size(11.5));
-    }
+        )
+    } else {
+        String::new()
+    };
+    ui.allocate_ui(vec2(ui.available_width(), 16.0), |ui| {
+        ui.set_min_height(16.0);
+        ui.label(egui::RichText::new(status).color(t.text_dim).size(11.5));
+    });
     // Where the templates are read from: the folder installed with the app, then the user's own
     // (the only one when the app runs without an installed folder). Each can be selected and copied.
     let dirs = &app.services.cover_dirs;
@@ -266,10 +325,50 @@ pub(super) fn cover_page_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) 
             ui.add(egui::Label::new(egui::RichText::new(line).color(t.text_dim).size(11.5)).wrap().selectable(true));
         }
     }
-    if !message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+    // The reason an import or an insert was refused, on a line that is always there.
+    ui.allocate_ui(vec2(ui.available_width(), 18.0), |ui| {
+        ui.set_min_height(18.0);
+        ui.add(egui::Label::new(egui::RichText::new(message.as_str()).color(ui.visuals().error_fg_color)).truncate());
+    });
+    // Insert, Import…, Cancel (macOS: Cancel, Import…, Insert).
+    let (mut ok, mut cancel, mut pick) = (false, false, false);
+    let can_import = !app.services.cover_dirs.is_empty() && (app.services.file_dialog.is_some() || app.services.pick_open.is_some());
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+            let insert_button = |ui: &mut Ui| ui.add_enabled(selected.is_some(), crate::widgets::primary_button(ui, tl!("Insert")));
+            let import_button = |ui: &mut Ui| {
+                ui.add_enabled(can_import, egui::Button::new(tl!("Import…")))
+                    .on_hover_text(tl!("Add a cover template from another folder to your own covers"))
+            };
+            let (okb, importb, cancelb) = if cfg!(target_os = "macos") {
+                let okb = insert_button(ui);
+                let importb = import_button(ui);
+                (okb, importb, ui.button(tl!("Cancel")))
+            } else {
+                let cancelb = ui.button(tl!("Cancel"));
+                let importb = import_button(ui);
+                (insert_button(ui), importb, cancelb)
+            };
+            cancel = cancelb.clicked() || super::cancel_key_pressed(ui);
+            ok = okb.clicked() || (selected.is_some() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            pick = importb.clicked();
+        });
+    });
+    if pick {
+        // A blocking picker answers now, while this dialog is out of `app.dialog`: add it here.
+        if app.services.file_dialog.is_none()
+            && let Some(pick_open) = &app.services.pick_open
+        {
+            if let Some(path) = pick_open("cover") {
+                let result = import(app, &path);
+                add_imported(covers, selected, message, result);
+            }
+        } else {
+            let _ =
+                app.ask_file(crate::file_dialogs::FileDialogRequest::Open { purpose: "cover".into() }, crate::file_dialogs::AfterPick::CoverTemplate);
+        }
     }
-    let (ok, cancel) = buttons(ui, "Insert", "Cancel", selected.is_some());
     if cancel {
         return true;
     }

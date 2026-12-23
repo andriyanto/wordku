@@ -1088,6 +1088,11 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   first); until then its tile is an empty page, and a file that is no cover then leaves the
   list. What was drawn is kept while the app runs, by the file's path and time. A name too long
   for its tile is cut with an ellipsis and shown whole on hover.
+- **Import…**, between Insert and Cancel, shows the file dialog (cover templates: .docx, .dotx)
+  and copies the picked file into the user's cover folder, where it joins "Yours", picked. A
+  file of that name already there is kept (the copy is "Name (2)"), and a file that is no
+  cover is refused with the reason. The status line and the line for that reason are always
+  there, and the list keeps its height, so the buttons don't move while files are read.
 - The cover is put on the document's paper with the template's margins, in a section of its own
   with no header, footer or page number, as before. What the template places from the page's
   edge keeps its place, so on paper of another size than the template's (the installed ones are

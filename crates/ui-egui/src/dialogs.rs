@@ -38,6 +38,7 @@ pub use chrome::show;
 pub(crate) use chrome::{
     block_behind, buttons, cancel_key_pressed, color_menu, drag_by_title_bar, forget_nudge, ok_cancel_responses, release_keyboard,
 };
+pub(crate) use cover_page::cover_imported;
 #[cfg(test)]
 pub(crate) use cover_page::previews_settled as cover_previews_settled;
 pub(crate) use dispatch::search_results;
