@@ -134,28 +134,16 @@ lto = "thin"
 codegen-units = 16
 debug = 0
 
-# Required by craft-pdf: the backend rejects writers that failed during unwinding.
+# Crates kept in vendor/ in place of the ones on crates.io: krilla with craft-pdf's patches (the
+# backend rejects writers that failed during unwinding), and the egui and winit forks WordKu is
+# built with (vendor/egui/README.md, vendor/winit/VENDORED.md).
 [patch.crates-io]
 krilla = { path = "vendor/craft-libs/vendor/krilla" }
-ecolor = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-emath = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 epaint = { path = "vendor/egui/epaint" }
-epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
+egui = { path = "vendor/egui/egui" }
+egui-winit = { path = "vendor/egui/egui-winit" }
 egui-wgpu = { path = "vendor/egui/egui-wgpu" }
-egui_glow = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui_extras = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-eframe = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+egui_glow = { path = "vendor/egui/egui_glow" }
+eframe = { path = "vendor/egui/eframe" }
+winit = { path = "vendor/winit" }
 
-# epaint and egui-wgpu are this repository's copies of the egui commit above, with ClearType text
-# added (vendor/egui/README.md). The egui crates take them from the same git source, so they are
-# patched there too.
-[patch."https://github.com/storytold/egui.git"]
-epaint = { path = "vendor/egui/epaint" }
-egui-wgpu = { path = "vendor/egui/egui-wgpu" }
