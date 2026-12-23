@@ -301,7 +301,9 @@ impl WordApp {
             }
             AfterPick::Export { ext } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
-                let r = if ext == "png" {
+                let r = if ext == crate::print_page::EXPORT_COVER {
+                    self.run("file.exportCoverPage", json!({"path": path}))
+                } else if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
                 } else if ext == crate::print_page::EXPORT_WORD_2003 {
                     self.run("file.saveAs", json!({"path": path, "format": ext}))
@@ -449,6 +451,13 @@ impl WordApp {
     }
 
     pub(crate) fn export_dialog(&mut self, ext: &str) {
+        if ext == crate::print_page::EXPORT_COVER {
+            // In the user's cover folder (the last one), so it is among the covers to insert.
+            let dir = self.services.cover_dirs.last().filter(|d| d.is_dir()).map(|d| d.to_string_lossy().into_owned());
+            let name = format!("{}.docx", self.title_stem());
+            let _ = self.ask_file(FileDialogRequest::Save { name, dir }, AfterPick::Export { ext: ext.to_string() });
+            return;
+        }
         let file_ext = if ext == crate::print_page::EXPORT_WORD_2003 { "xml" } else { ext };
         let name = format!("{}.{file_ext}", self.title_stem());
         let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::Export { ext: ext.to_string() });

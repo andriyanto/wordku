@@ -1093,6 +1093,14 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   file of that name already there is kept (the copy is "Name (2)"), and a file that is no
   cover is refused with the reason. The status line and the line for that reason are always
   there, and the list keeps its height, so the buttons don't move while files are read.
+- **File › Export › Cover page template (\*.docx)** (`file.exportCoverPage`) writes the
+  document's cover page alone, as it is now, to a file Insert › Cover Page takes: a cover the
+  user changed becomes a template. The choice is off without a cover. The file dialog starts
+  in the user's cover folder, so the file is listed under "Yours". The file holds the cover's
+  paragraphs, shapes and text boxes on its own page, with the styles and lists they use; the
+  text after it, headers and footers, comments, the document's properties, sources and
+  building blocks, and pictures the cover doesn't show stay behind. The document is not
+  changed. A cover that would not be one page as a file is refused, and nothing is written.
 - The cover is put on the document's paper with the template's margins, in a section of its own
   with no header, footer or page number, as before. What the template places from the page's
   edge keeps its place, so on paper of another size than the template's (the installed ones are

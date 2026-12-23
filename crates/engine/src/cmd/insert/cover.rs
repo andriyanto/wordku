@@ -186,6 +186,115 @@ pub fn cover_template(path: &std::path::Path) -> Result<Document, String> {
     Ok(doc)
 }
 
+/// The cover page of `doc` as a document of its own, to keep as a cover template: its
+/// paragraphs, shapes and text boxes on its own page (the paper and margins of its section),
+/// with the styles and lists they use. Nothing else of the document goes along: not the text
+/// after it, the headers and footers, the comments, the document's properties, its sources or
+/// its building blocks, nor a picture the cover doesn't show.
+pub fn cover_document(doc: &Document) -> Result<Document, String> {
+    let end = cover_end(doc).ok_or("the document has no cover page")?;
+    // Where its mark closes, read before anything moves.
+    let close = doc
+        .control_ranges(StoryRef::Body)
+        .into_iter()
+        .find(|r| {
+            r.start.path.depth() == 0
+                && r.start.path.last() == 0
+                && matches!(&r.control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY)
+        })
+        .map(|r| (r.end.path.last(), r.end.off));
+    let mut out = doc.clone();
+    out.body.truncate(end.saturating_add(1));
+    let obj = wordcraft_doc::para::OBJ.len_utf8();
+    // A template is plain content: the mark is put around it again when it is inserted.
+    if let Some((block, off)) = close
+        && let Some(Block::Para(p)) = out.body.get_mut(block).map(std::sync::Arc::make_mut)
+        && matches!(p.object_at(off), Some(InlineObject::ControlEnd))
+    {
+        p.delete(off, off.saturating_add(obj)).map_err(|e| e.to_string())?;
+    }
+    if let Some(Block::Para(p)) = out.body.first_mut().map(std::sync::Arc::make_mut)
+        && let Some(off) = front_mark_at(p)
+    {
+        p.delete(off, off.saturating_add(obj)).map_err(|e| e.to_string())?;
+    }
+    // Its section is the template's only one.
+    if let Some(Block::Para(p)) = out.body.last_mut().map(std::sync::Arc::make_mut)
+        && let Some(section) = p.section.take()
+    {
+        out.last_section = *section;
+    }
+    out.last_section.headers = HeaderSet::default();
+    out.last_section.footers = HeaderSet::default();
+    out.last_section.title_page = false;
+    // Comments are about the document, not part of a template: their marks go, in the cover's
+    // paragraphs and its text boxes.
+    let uncomment = |p: &mut Paragraph| {
+        let marks: Vec<usize> = p
+            .objects_with_offsets()
+            .filter(|(_, o)| matches!(o, InlineObject::CommentStart { .. } | InlineObject::CommentEnd { .. }))
+            .map(|(off, _)| off)
+            .collect();
+        for off in marks.into_iter().rev() {
+            let _ = p.delete(off, off.saturating_add(obj));
+        }
+    };
+    for b in out.body.iter_mut() {
+        super::super::paste::each_para(std::sync::Arc::make_mut(b), 0, &mut |p| uncomment(p));
+    }
+    out.comments.clear();
+    // The stories the cover shows (its text boxes, a note) stay; every other one goes.
+    let live: std::collections::BTreeSet<StoryRef> = out.counted_stories().into_iter().collect();
+    out.parts.retain(|id, _| live.contains(&StoryRef::Part(*id)));
+    for part in out.parts.values_mut() {
+        for b in part.blocks.iter_mut() {
+            super::super::paste::each_para(std::sync::Arc::make_mut(b), 0, &mut |p| uncomment(p));
+        }
+    }
+    // Only the pictures it shows (and the page's own, if the document has one).
+    let blocks: Vec<Block> = out.body.iter().map(|b| (**b).clone()).collect();
+    let mut media = out.media_of(&blocks, &out.parts);
+    if let Some(key) = out.settings.page_picture.as_ref().map(|p| p.media.clone())
+        && let Some(bytes) = out.media.get(&key)
+    {
+        media.insert(key, bytes.clone());
+    }
+    out.media = media;
+    out.core = Default::default();
+    out.custom_props.clear();
+    out.sources.clear();
+    out.glossary.clear();
+    out.passthrough.clear();
+    out.kept = Default::default();
+    // What is written must come back as a cover: one page.
+    let pages = Session::new(out.clone()).layout().pages.len();
+    if pages != 1 {
+        return Err(format!("the cover page doesn't fit one page as a template (it takes {pages})"));
+    }
+    Ok(out)
+}
+
+/// `file.exportCoverPage`: write the document's cover page to `path` as a cover template.
+pub(crate) fn export_cover_page(s: &mut Session, v: &Value) -> CmdResult {
+    // No path: the app asks where to save, as file.exportPdf does.
+    let Some(path) = p::str(v, "path") else {
+        s.push_ui_request(json!({"open": "exportCoverPage"}));
+        return Ok(json!({"exported": false}));
+    };
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let path =
+        if name.to_lowercase().ends_with(".docx") || name.to_lowercase().ends_with(".dotx") { path.to_string() } else { format!("{path}.docx") };
+    let doc = cover_document(&s.doc).map_err(CmdError::Failed)?;
+    let bytes = crate::io::save_bytes(&path, &doc).map_err(CmdError::Failed)?;
+    crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
+    Ok(json!({"path": path, "bytes": bytes.len()}))
+}
+
+/// Why there is no cover page to export.
+pub(crate) fn no_cover_page(s: &Session) -> Option<&'static str> {
+    cover_end(&s.doc).is_none().then_some("the document has no cover page")
+}
+
 /// Whether a file of this name may be a cover template.
 pub fn is_cover_name(name: &str) -> bool {
     let lower = name.to_lowercase();

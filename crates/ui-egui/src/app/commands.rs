@@ -375,6 +375,7 @@ impl WordApp {
                 | "file.saveTemplate"
                 | "file.exportPdf"
                 | "file.exportPng"
+                | "file.exportCoverPage"
                 | "file.printPdf"
                 | "file.print"
                 | "file.printMarkup"
@@ -455,6 +456,7 @@ impl WordApp {
                 }
                 "exportPdf" => self.export_dialog("pdf"),
                 "exportPng" => self.export_dialog("png"),
+                "exportCoverPage" => self.export_dialog(crate::print_page::EXPORT_COVER),
                 "insertPicture" => self.pick_picture(),
                 "addFont" => self.pick_font(),
                 "loadSystemFonts" => self.load_system_fonts(),

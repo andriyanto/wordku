@@ -463,6 +463,8 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout) {
 
 /// The export "format" of a Word 2003 XML Document: an `.xml` file saved with `format: "wordml2003"`.
 pub(crate) const EXPORT_WORD_2003: &str = "wordml2003";
+/// File › Export › Cover page template: the cover page alone (`file.exportCoverPage`).
+pub(crate) const EXPORT_COVER: &str = "cover";
 
 /// The "save a copy" formats (File › Export, and below the settings on the Print page).
 pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
@@ -485,6 +487,21 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
             app.export_dialog(ext);
         }
         ui.add_space(4.0);
+    }
+    // The cover page alone, as a template for Insert › Cover Page: there once the document has
+    // a cover. The file dialog starts in the user's cover folder, where the Cover Page dialog
+    // lists it under "Yours".
+    ui.add_space(8.0);
+    let has_cover = wordcraft_engine::cmd::insert::cover_end(&app.session.doc).is_some();
+    let button = egui::Button::new(egui::RichText::new(tl!("Cover page template (*.docx)")).font(medium(13.5))).min_size(vec2(320.0, 34.0));
+    let r = ui.add_enabled(has_cover, button);
+    let r = if has_cover {
+        r.on_hover_text(tl!("Save this document's cover page alone, to use as a cover in other documents."))
+    } else {
+        r.on_disabled_hover_text(tl!("This document has no cover page."))
+    };
+    if r.clicked() {
+        app.export_dialog(EXPORT_COVER);
     }
 }
 

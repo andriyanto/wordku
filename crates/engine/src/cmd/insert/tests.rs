@@ -916,3 +916,62 @@ fn the_cover_stays_a_cover_through_edits_on_its_page() {
     s.run("text.backspace", &json!({})).unwrap();
     assert_ne!(s.doc.plain_text(StoryRef::Body), before);
 }
+
+/// File › Export › cover page template: the document's cover as it is now, alone in a file that
+/// Insert › Cover Page takes. The text after it, the header, the comment, a picture of the text
+/// and the document's properties stay behind, and the document is not changed.
+#[test]
+fn the_cover_page_exports_as_a_template_of_its_own() {
+    let mut s = document_with_header(3);
+    s.run("insert.coverPage", &cover()).unwrap();
+    // The user's changes to the cover: a word typed, a text box drawn, a comment on it.
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+    s.run("text.insert", &json!({"text": "Annual "})).unwrap();
+    s.run("select.text", &json!({"text": "subtitle"})).unwrap();
+    s.run("review.newComment", &json!({"text": "A private remark"})).unwrap();
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+    s.run("insert.textBox", &json!({"text": "Boxed on the cover"})).unwrap();
+    // A picture in the text, after the cover.
+    let end = cover_end(&s.doc).unwrap();
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+    let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    s.run("insert.picture", &json!({"data": base64_encode(&png)})).unwrap();
+    s.doc.core.creator = "A. Writer".into();
+    assert!(!s.doc.media.is_empty() && !s.doc.comments.is_empty());
+    let (rev, before) = (s.rev(), s.doc.clone());
+
+    let dir = std::path::PathBuf::from(cover_file("unused", "x")).parent().unwrap().to_path_buf();
+    let target = dir.join("My cover");
+    let r = s.run("file.exportCoverPage", &json!({"path": target.to_string_lossy()})).unwrap();
+    let path = r["path"].as_str().unwrap().to_string();
+    assert!(path.ends_with("My cover.docx"), "{path}");
+    assert_eq!((s.rev(), &s.doc), (rev, &before), "the document is as it was");
+
+    let template = cover_template(std::path::Path::new(&path)).expect("a cover template: one page");
+    let text = template.plain_text(StoryRef::Body);
+    assert!(text.starts_with("Annual Document Title"), "{text:?}");
+    assert!(!text.contains("Paragraph"), "none of the text after the cover: {text:?}");
+    assert!(cover_end(&template).is_none(), "plain content: no cover mark");
+    assert!(template.control_ranges(StoryRef::Body).is_empty());
+    assert_eq!(template.sections().len(), 1);
+    assert!(template.parts.values().all(|p| p.kind == wordcraft_doc::PartKind::TextBox), "only its text box: {:?}", template.parts.keys());
+    assert_eq!(template.parts.len(), 1);
+    assert!(template.comments.is_empty() && template.media.is_empty());
+    assert_eq!(template.core.creator, "");
+
+    // It goes into another document as its cover, text box and all.
+    let mut other = Session::new(wordcraft_doc::Document::from_text("Other text"));
+    other.run("insert.coverPage", &json!({"file": path})).unwrap();
+    assert!(cover_end(&other.doc).is_some());
+    assert!(other.doc.plain_text(StoryRef::Body).starts_with("Annual Document Title"));
+    assert_eq!(other.doc.parts.values().filter(|p| p.kind == wordcraft_doc::PartKind::TextBox).count(), 1);
+    assert_eq!(other.layout().pages.len(), 2);
+
+    // Without a cover there is nothing to export, and nothing is written.
+    let mut plain = Session::new(wordcraft_doc::Document::from_text("No cover"));
+    let none = dir.join("None.docx");
+    assert!(plain.run("file.exportCoverPage", &json!({"path": none.to_string_lossy()})).is_err());
+    assert!(!none.exists());
+}
