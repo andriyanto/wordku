@@ -1,13 +1,14 @@
 # Quick static checks for the release pipeline (seconds, no Rust build): workflow syntax,
-# packaging shell/PowerShell scripts, and the Linux desktop/AppStream/Flatpak metadata.
+# packaging shell/PowerShell scripts, and the Linux desktop/AppStream/Flatpak metadata. Written for
+# this repository (.github/scripts/packaging-lint.sh does the file checks).
 name: Packaging lint
 
 on:
   push:
     branches: [main, release]
-    paths: [".github/workflows/**", "packaging/**", "assets/app-icon/**"]
+    paths: [".github/workflows/**", ".github/scripts/**", "packaging/**", "assets/app-icon/**"]
   pull_request:
-    paths: [".github/workflows/**", "packaging/**", "assets/app-icon/**"]
+    paths: [".github/workflows/**", ".github/scripts/**", "packaging/**", "assets/app-icon/**"]
   workflow_dispatch:
 
 permissions:
@@ -19,8 +20,44 @@ concurrency:
 
 jobs:
   lint:
-    # Pinned to a commit, not @main: a change to the shared workflows reaches this repository (and, for a release, its signing secrets) only through a reviewed bump of this hash.
-    uses: storytold/craft-common-actions/.github/workflows/packaging-lint.yml@293de72429d3ed5d9fa92aded5e500544c0fa28f # main, 2026-11-11
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the checkers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            shellcheck libxml2-utils desktop-file-utils appstream python3-yaml
+          # actionlint, as a pinned PyPI package that carries the released binary.
+          python3 -m pip install --user --disable-pip-version-check 'actionlint-py==1.7.12.25'
+
+      - name: actionlint
+        run: actionlint -color
+
+      - name: Packaging files
+        run: bash .github/scripts/packaging-lint.sh
+
+      # Every packaging script must at least parse; Windows runs them only in a release.
+      - name: PowerShell scripts parse
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($f in Get-ChildItem packaging/windows/*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) {
+              $errors | ForEach-Object { Write-Output "::error file=$($f.FullName)::$_" }
+              $failed = $true
+            } else {
+              Write-Output "ok $($f.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
 
   windows-install-policy:
     timeout-minutes: 10

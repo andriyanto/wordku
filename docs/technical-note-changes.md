@@ -1015,4 +1015,17 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - The gate's check keeps its name, `gate / gate (ubuntu-24.04)`, which the branch ruleset of
   `main` requires.
 - Still calling craft-common-actions: the release workflows, FreeBSD, Nix, packaging lint,
-  SonarCloud and the printing checks.
+  SonarCloud and the printing checks (see §54).
+
+## 54. No FreeBSD, Nix or SonarCloud workflows; packaging lint and printing written here (23 December 2026)
+
+- The FreeBSD, Nix and SonarCloud workflows are gone, at the owner's decision (with
+  `sonar-project.properties`); the Nix one had no `flake.nix` to check. `packaging/freebsd`
+  stays, but no CI job builds on FreeBSD.
+- `packaging-lint.yml` no longer calls craft-common-actions: it runs actionlint, parses the
+  PowerShell scripts, and `.github/scripts/packaging-lint.sh` runs shellcheck, checks the XML
+  files, the installer source's icons and GUIDs, the desktop entry, the AppStream metadata and
+  the two Flatpak manifests.
+- `printing.yml` checks out craft-i18n and craft-fonts itself.
+- Only the release workflows (`release.yml`, `release-unsigned.yml`) still call
+  craft-common-actions.
