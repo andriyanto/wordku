@@ -233,7 +233,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Editor", "review.spelling"),
         ],
         "Insert" => vec![
-            m("Cover Page", "insert.coverPage"),
+            m("Cover Page", "ui.coverPage"),
             c("Blank Page", "insert.blankPage"),
             c("Page Break", "insert.pageBreak"),
             m("Table", "insert.table"),

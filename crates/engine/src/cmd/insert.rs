@@ -13,7 +13,9 @@ pub(crate) use header_footer::link_to_previous;
 pub use header_footer::{editing_footer, hf_linked};
 mod cover;
 pub(crate) use cover::keep_front_pages_whole;
-pub use cover::{CoverListing, CoverTemplate, MAX_COVERS, cover_end, cover_template, front_end, front_page_off, front_pages, is_cover_name, list_covers};
+pub use cover::{
+    CoverListing, CoverTemplate, MAX_COVERS, cover_end, cover_template, front_end, front_page_off, front_pages, is_cover_name, list_covers,
+};
 mod items;
 mod links;
 mod objects;

@@ -31,6 +31,8 @@ pub fn enabled(app: &WordApp, id: &str) -> bool {
         None if id == "ui.linkTextBox" => enabled(app, "shape.link"),
         // Drawing a shape inserts one: off wherever inserting is.
         None if id == "ui.drawShape" => enabled(app, "insert.shape"),
+        // The Cover Page dialog inserts a cover: off once the document has one.
+        None if id == "ui.coverPage" => enabled(app, "insert.coverPage"),
         None if id == "ui.crop" => crate::crop::can_toggle(app),
         None => id.starts_with("ui."),
     }

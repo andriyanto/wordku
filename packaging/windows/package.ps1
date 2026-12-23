@@ -100,6 +100,19 @@ $AppNotices = Join-Path $Stage 'app-notices'
 New-Item -ItemType Directory -Force -Path $AppNotices | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root 'NOTICE'), (Join-Path $Root 'ATTRIBUTION.md') -Destination $AppNotices
 
+# ---- cover page templates ----------------------------------------------------------------------
+# Insert > Cover Page lists the templates in `Cover Pages` beside the program: the .docx and .dotx
+# files in `covers` of wordku-support, which CRAFT_FONTS_DIR is a checkout of in a release.
+$Covers = Join-Path $Stage 'Cover Pages'
+New-Item -ItemType Directory -Force -Path $Covers | Out-Null
+$HasCovers = 0
+if ($env:CRAFT_FONTS_DIR) {
+  foreach ($cover in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'covers\*') -File -Include '*.docx', '*.dotx' -ErrorAction SilentlyContinue) {
+    Copy-Item -LiteralPath $cover.FullName -Destination $Covers
+    $HasCovers = 1
+  }
+}
+
 # ---- font notices for the MSI ------------------------------------------------------------------
 # The portable ZIP already carries these notices; stage the complete files before MSI creation too.
 $Docs = Join-Path $Stage 'font-licences'
@@ -153,7 +166,7 @@ Invoke-Native "wix build" {
     -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
     -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\wordcraft.ico')" `
     -d "LicenseRtf=$LicenseRtf" `
-    -d "AppNoticesDir=$AppNotices" -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "Scope=perUserOrMachine" `
+    -d "AppNoticesDir=$AppNotices" -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "CoversDir=$Covers" -d "HasCovers=$HasCovers" -d "Scope=perUserOrMachine" `
     -o $Msi
 }
 # Check the compiled scope, path and registration contract before signing.
@@ -173,6 +186,7 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE'
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Portable }
 }
+if ($HasCovers -eq 1) { Copy-Item -Recurse -LiteralPath $Covers -Destination $Portable }
 # Builds made with craft-fonts (CRAFT_FONTS_DIR) embed its fonts: ship their licences.
 if ($env:CRAFT_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'fonts\*\OFL.txt') -ErrorAction SilentlyContinue) {

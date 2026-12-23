@@ -67,7 +67,10 @@
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="CraftSuiteFolder" Name="Produktivitas">
-        <Directory Id="INSTALLFOLDER" Name="WordKu" />
+        <Directory Id="INSTALLFOLDER" Name="WordKu">
+          <!-- Insert > Cover Page lists the templates here (apps/wordcraft/src/covers.rs). -->
+          <Directory Id="CoverPagesFolder" Name="Cover Pages" />
+        </Directory>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
@@ -78,6 +81,9 @@
       <?if $(var.HasCraftFontLicences) = 1 ?>
       <ComponentGroupRef Id="CraftFontLicences" />
       <?endif?>
+      <?if $(var.HasCovers) = 1 ?>
+      <ComponentGroupRef Id="CoverPages" />
+      <?endif?>
       <ComponentGroupRef Id="WordcraftFiles" />
     </Feature>
   </Package>
@@ -86,6 +92,11 @@
     <ComponentGroup Id="AppNotices" Directory="INSTALLFOLDER">
       <Files Include="$(var.AppNoticesDir)\**" />
     </ComponentGroup>
+    <?if $(var.HasCovers) = 1 ?>
+    <ComponentGroup Id="CoverPages" Directory="CoverPagesFolder">
+      <Files Include="$(var.CoversDir)\**" />
+    </ComponentGroup>
+    <?endif?>
     <?if $(var.HasCraftFontLicences) = 1 ?>
     <ComponentGroup Id="CraftFontLicences" Directory="INSTALLFOLDER">
       <Files Include="$(var.DocsDir)\**" />

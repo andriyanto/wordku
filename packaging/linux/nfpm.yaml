@@ -83,6 +83,9 @@ contents:
     type: tree
   - src: ${STAGE}/usr/share/doc/wordku/
     dst: /usr/share/doc/wordku/
+  # Insert › Cover Page's templates.
+  - src: ${STAGE}/usr/share/wordku/covers/
+    dst: /usr/share/wordku/covers/
     type: tree
 
 scripts:

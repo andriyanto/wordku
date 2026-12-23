@@ -1069,3 +1069,26 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Code under `cfg(target_arch = "wasm32")` in the other crates is left where it is: it is no
   longer built or checked, and goes when the code around it is next changed.
 - The CLI, the control channel and the MCP server stay.
+
+## 58. Insert › Cover Page takes a template from the cover folders (23 December 2026)
+
+- The Cover Page button is no longer a menu with one built-in cover: it opens a dialog of the
+  cover templates, each shown as a thumbnail of its page. One is picked (a click; a double
+  click inserts) and **Insert** puts it at the start of the document. The button is off once the
+  document has a cover, as before.
+- A cover template is a .docx or .dotx file of **one page**. A file that doesn't read or lays out
+  to more than one page is left out, and the dialog says how many were. The folders are read
+  each time the dialog opens: the one installed with the app (`Cover Pages` beside the program
+  on Windows, `Resources/Cover Pages` in the macOS bundle, `share/wordku/covers` on Linux; the
+  five covers of `andriyanto/wordku-support`), then the user's own, `Cover Pages` in the settings
+  folder, which the app makes and the dialog names.
+- The cover is put on the document's paper with the template's margins, in a section of its own
+  with no header, footer or page number, as before. What the template places from the page's
+  edge keeps its place, so on paper of another size than the template's (the installed ones are
+  A4) the cover is not rescaled. Its styles, pictures and text boxes come along
+  (`Document::adopt_with`).
+- The cover made in code (title, subtitle, author, date) is gone. `insert.coverPage` takes
+  `{"file": path}`; `insert.listCoverPages` lists folders; `ui.coverPage` opens the dialog.
+- The installers carry the covers (`copy_covers` in `packaging/env.sh`, `package.ps1`, the MSI's
+  `CoverPages` group); the Flatpak does not yet. `wordku-support.rev` moves to the commit that
+  has them.

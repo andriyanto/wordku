@@ -162,6 +162,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     };
     let mut close = false;
     let title = match &d {
+        Dialog::CoverPage { .. } => "Cover Page",
         Dialog::RenameDocument { .. } => "Rename Document",
         Dialog::Font { .. } => "Font",
         Dialog::Paragraph { .. } => "Paragraph",

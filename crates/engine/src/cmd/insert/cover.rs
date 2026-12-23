@@ -229,7 +229,7 @@ pub fn list_covers(dirs: &[String]) -> Result<CoverListing, CmdError> {
         let Ok((mut entries, cut)) = crate::io::list_dir(root, MAX_ENTRIES) else { continue };
         out.truncated |= cut;
         entries.retain(|e| !e.dir && is_cover_name(&e.name));
-        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        entries.sort_by_key(|e| e.name.to_lowercase());
         for e in entries {
             if out.covers.len() >= MAX_COVERS {
                 out.truncated = true;

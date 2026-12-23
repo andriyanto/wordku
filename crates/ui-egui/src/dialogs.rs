@@ -21,6 +21,7 @@ use crate::theme::{Tokens, semibold};
 
 mod bookmarks;
 mod chrome;
+mod cover_page;
 mod dispatch;
 mod find;
 mod font;
@@ -61,6 +62,14 @@ use paragraph::{para_fields, paragraph_dialog};
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "dialog", rename_all = "camelCase")]
 pub enum Dialog {
+    /// Insert › Cover Page: the templates found (label, path, the file's time), how many files
+    /// were left out, and the one picked.
+    CoverPage {
+        covers: Vec<(String, String, u64)>,
+        skipped: usize,
+        selected: Option<usize>,
+        message: String,
+    },
     RenameDocument {
         name: String,
         message: String,
@@ -508,6 +517,7 @@ impl Dialog {
 
     pub fn name(&self) -> &'static str {
         match self {
+            Dialog::CoverPage { .. } => "coverPage",
             Dialog::RenameDocument { .. } => "renameDocument",
             Dialog::Font { .. } => "font",
             Dialog::Paragraph { .. } => "paragraph",
@@ -787,6 +797,7 @@ impl Dialog {
                 }
             }
             "pasteSpecial" => Dialog::paste_special(app, &json!({})),
+            "coverPage" => Dialog::cover_page(app),
             "renameDocument" => Dialog::RenameDocument { name: app.title_stem(), message: String::new(), focus: true },
             "about" => Dialog::About { tab: 0 },
             "contributors" => Dialog::About { tab: 1 },

@@ -120,6 +120,8 @@ cp "$WORK/bin/wordku" "$APP/Contents/MacOS/WordKu"
 cp "$ROOT/assets/app-icon/wordcraft.icns" "$APP/Contents/Resources/WordKu.icns"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR).
 copy_docs "$APP/Contents/Resources"
+# Where the app looks for its installed covers: ../Resources/Cover Pages from the program.
+copy_covers "$APP/Contents/Resources/Cover Pages"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
   -e "s/@BUILD_SHA@/${WORDCRAFT_BUILD_SHA:-unknown}/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"

@@ -1250,13 +1250,53 @@ fn hovering_a_style_in_the_gallery_previews_it() {
     assert_eq!(crate::canvas::page_doc(h.state()), &doc);
 }
 
-/// Insert › Cover Page is greyed out once the document has a cover, and on again without one.
+/// Insert › Cover Page is a button that opens a dialog of the cover templates in the cover
+/// folders: the one-page ones, as tiles; one is picked and Insert puts it in. The button is
+/// greyed out once the document has a cover, and on again without one.
 #[test]
-fn the_cover_page_button_is_off_once_there_is_a_cover() {
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
-    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
-    a.run("insert.coverPage", json!({})).unwrap();
-    assert!(!crate::widgets::enabled(&a, "insert.coverPage"));
-    a.run("edit.undo", json!({})).unwrap();
-    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
+fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("wordku-cover-ui-{}", std::process::id()));
+    let own = dir.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    wordcraft_engine::io::save_path(&dir.join("Formal.docx"), &wordcraft_doc::Document::from_text("Formal cover\nAuthor")).unwrap();
+    wordcraft_engine::io::save_path(&own.join("Mine.docx"), &wordcraft_doc::Document::from_text("My cover")).unwrap();
+    let long = (0..150).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
+    wordcraft_engine::io::save_path(&own.join("Report.docx"), &wordcraft_doc::Document::from_text(&long)).unwrap();
+    let services = crate::Services { cover_dirs: vec![dir.clone(), own.clone()], ..Default::default() };
+    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), services);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.state_mut().run("ui.tab", json!({"tab": "Insert"})).unwrap();
+    h.run_steps(3);
+    assert!(crate::widgets::enabled(h.state(), "ui.coverPage"));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cover Page").click();
+    h.run_steps(3);
+    assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("coverPage"));
+    let Some(crate::dialogs::Dialog::CoverPage { covers, skipped, .. }) = &h.state().dialog else { panic!("the cover dialog") };
+    assert_eq!(covers.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Formal", "Mine"], "installed first, then the user's");
+    assert_eq!(*skipped, 1, "the two-page file is left out");
+    assert!(h.query_by_label_contains("1 file left out").is_some());
+    assert!(h.query_by_label_contains(&own.display().to_string()).is_some(), "it says where the user's own go");
+    // Nothing picked: Insert is off. A tile picks; Insert puts the cover in and closes.
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Mine").click();
+    h.run_steps(2);
+    // The dialog's Insert, not the ribbon tab of that name above it.
+    let insert =
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Insert").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap();
+    insert.click();
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none());
+    assert!(wordcraft_engine::cmd::insert::cover_end(&h.state().session.doc).is_some());
+    assert!(h.state().session.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("My cover"));
+    assert!(!crate::widgets::enabled(h.state(), "ui.coverPage") && !crate::widgets::enabled(h.state(), "insert.coverPage"));
+    assert!(h.state_mut().run("ui.coverPage", json!({})).is_err(), "no dialog for a second cover");
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    assert!(crate::widgets::enabled(h.state(), "ui.coverPage"));
 }

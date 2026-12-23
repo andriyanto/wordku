@@ -56,6 +56,21 @@ copy_docs() {
   return 0
 }
 
+# The cover page templates Insert › Cover Page lists, into the package's cover folder (made here):
+# the .docx and .dotx files in `covers/` of wordku-support, which CRAFT_FONTS_DIR is a checkout of
+# in a release. A note is always written, so the folder is never empty (nfpm needs a file in it).
+copy_covers() {
+  local dest="$1" f
+  mkdir -p "$dest"
+  printf '%s\n' "Cover page templates for WordKu (Insert > Cover Page): one-page .docx files." \
+    "Put your own in the Cover Pages folder of WordKu's settings folder, not here: an update replaces this folder." >"$dest/README.txt"
+  [[ -n "${CRAFT_FONTS_DIR:-}" ]] || return 0
+  for f in "$CRAFT_FONTS_DIR"/covers/*.docx "$CRAFT_FONTS_DIR"/covers/*.dotx; do
+    if [[ -f "$f" ]]; then cp "$f" "$dest/"; fi
+  done
+  return 0
+}
+
 # Builds made with craft-fonts (CRAFT_FONTS_DIR, set by the release workflow) embed its fonts, so
 # the package carries their licences as OFL-<family-dir>.txt. Nothing without CRAFT_FONTS_DIR.
 copy_font_licences() {
