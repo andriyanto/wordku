@@ -1,0 +1,2 @@
+# winprint.rs is formatted with rustfmt's defaults, not this repository's settings (../../rustfmt.toml):
+# this file keeps `cargo fmt --all` from reformatting a copy kept as it is.
