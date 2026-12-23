@@ -1416,3 +1416,79 @@ fn cover_page_import_copies_a_template_into_the_users_folder() {
     listed.sort();
     assert_eq!(listed, ["Proposal", "Proposal (2)"], "they are in the folder the next time");
 }
+
+/// A click on a shape brings up Shape Format, one on a picture Picture Format; leaving the object
+/// goes back to the tab shown before. Another tab chosen while it stays selected is kept, and the
+/// caret merely passing a picture in the text changes nothing.
+#[test]
+fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
+    let img = image::RgbaImage::from_pixel(60, 40, image::Rgba([10, 20, 30, 255]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    a.ui.language = "en".into();
+    a.run("text.insert", json!({"text": "Text before the picture "})).unwrap();
+    a.run("insert.picture", json!({"data": wordcraft_engine::cmd::insert::base64_encode(&png)})).unwrap();
+    let picture = wordcraft_engine::cmd::objects::selected(&a.session).unwrap().0;
+    a.run("select.collapse", json!({"end": true})).unwrap();
+    a.run("text.insert", json!({"text": " and after it."})).unwrap();
+    a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+    let shape = wordcraft_engine::cmd::objects::selected(&a.session).unwrap().0;
+    let start = a.session.doc.start_of(wordcraft_doc::StoryRef::Body);
+    a.session.sel = wordcraft_engine::Selection::caret(start.clone());
+    a.ui.tab = "Home".into();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(6);
+    assert_eq!(h.state().ui.tab, "Home");
+    let click = |h: &mut egui_kittest::Harness<'static, WordApp>, pos: &wordcraft_doc::Pos| {
+        let rect = h.state_mut().session.layout().object(pos, 0).expect("laid out").rect;
+        let at = crate::frame::to_screen(h.state().canvas.page_rects[0], h.state().canvas.scale, rect).center();
+        h.event(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        h.run_steps(3);
+    };
+    let leave = |h: &mut egui_kittest::Harness<'static, WordApp>| {
+        h.state_mut().session.sel = wordcraft_engine::Selection::caret(start.clone());
+        h.run_steps(3);
+    };
+
+    click(&mut h, &shape);
+    assert_eq!(h.state().ui.tab, "Shape Format", "a click on the shape");
+    leave(&mut h);
+    assert_eq!(h.state().ui.tab, "Home", "back to the tab shown before");
+
+    click(&mut h, &picture);
+    assert_eq!(h.state().ui.tab, "Picture Format", "a click on the picture");
+    // Another tab chosen while the picture stays selected is kept, also once it is left.
+    h.state_mut().ui.tab = "Insert".into();
+    h.run_steps(3);
+    assert_eq!(h.state().ui.tab, "Insert");
+    leave(&mut h);
+    assert_eq!(h.state().ui.tab, "Insert");
+
+    // From one object straight to the other, then away: the tab from before the first.
+    click(&mut h, &shape);
+    assert_eq!(h.state().ui.tab, "Shape Format");
+    click(&mut h, &picture);
+    assert_eq!(h.state().ui.tab, "Picture Format");
+    leave(&mut h);
+    assert_eq!(h.state().ui.tab, "Insert");
+
+    // The caret right after the picture (an arrow key past it) is not a pick.
+    let mut after = picture.clone();
+    after.off += wordcraft_doc::para::OBJ.len_utf8();
+    h.state_mut().session.sel = wordcraft_engine::Selection::caret(after);
+    h.run_steps(3);
+    assert!(has_picture_selected(&h.state().session), "Picture Format is offered there");
+    assert_eq!(h.state().ui.tab, "Insert", "but it is not brought up");
+}

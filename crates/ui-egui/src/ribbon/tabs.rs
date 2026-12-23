@@ -15,6 +15,27 @@ pub fn has_shape_selected(s: &wordcraft_engine::Session) -> bool {
     }
 }
 
+/// The tab of the picture or shape that is selected, and where the object is: Picture Format for
+/// a picture, Shape Format for a shape, text box or Drawing Canvas. `None` when the caret only
+/// sits after an object (moving through the text with the arrow keys must not change the tab),
+/// and on a canvas from Insert › Canvas, which brings up its own tab.
+pub fn object_tab(s: &wordcraft_engine::Session) -> Option<(&'static str, wordcraft_doc::Pos)> {
+    if s.sel.is_collapsed() && wordcraft_engine::cmd::canvas::selected_member(s).is_none() {
+        return None;
+    }
+    if super::canvas::canvas_selected(s) {
+        return None;
+    }
+    let (pos, _) = wordcraft_engine::cmd::objects::selected(s)?;
+    if has_picture_selected(s) {
+        Some(("Picture Format", pos))
+    } else if has_shape_selected(s) {
+        Some(("Shape Format", pos))
+    } else {
+        None
+    }
+}
+
 /// Reading controls replace editing tabs entirely. All settings are transient view controls.
 pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
     egui::Panel::top("reading_toolbar")

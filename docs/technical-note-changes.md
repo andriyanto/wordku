@@ -1124,3 +1124,18 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   Backspace or Delete at its marks all leave it the cover.
 - Still as before: deleting a selection that runs from the cover into the text removes the
   cover's end with what was selected.
+
+## 60. Picking a picture or a shape brings up its tab (23 December 2026)
+
+- Selecting a picture (a click on it) switches the ribbon to **Picture Format**; selecting a
+  shape, text box or Drawing Canvas switches it to **Shape Format**. Leaving the object goes
+  back to the tab shown before, as the Canvas and Header & Footer tabs already did
+  (`ribbon::object_tab`, `ribbon::show`).
+- It happens once for each object picked: another tab chosen while the object stays selected
+  is kept, also after the object is left. From one object straight to another, the tab to go
+  back to is the one from before the first.
+- The caret merely sitting after a picture in the text (an arrow key past it) changes nothing,
+  though the tab is offered there as before. A canvas from Insert › Canvas keeps its own tab.
+- Any way of selecting counts, a right-click too: the tab is up behind the context menu.
+- Not done: typing inside a text box goes back to the earlier tab (the box is no longer the
+  selection); moving a shape to another paragraph counts as picking it again.

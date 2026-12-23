@@ -79,11 +79,19 @@ use tabs::{
 };
 pub use tabs::{
     StripPlan, TABS, TabSpec, contextual_tabs, fit_tabs, has_chart_selected, has_picture_selected, has_shape_selected, has_smart_art_selected,
-    in_table_public, plan_strip, resolve_tab,
+    in_table_public, object_tab, plan_strip, resolve_tab,
 };
 #[cfg(test)]
 use underline::{UNDERLINE_STYLES, underline_menu};
 use view::{outlining, view};
+
+/// The object whose tab the ribbon brought up ([`object_tab`]), and the tab shown before it.
+#[derive(Clone)]
+struct ObjectTab {
+    tab: &'static str,
+    at: wordcraft_doc::Pos,
+    prev: String,
+}
 
 /// Draws the Read toolbar or the full ribbon, switching to and from the contextual Equation and
 /// Outlining tabs and showing the available tab strip.
@@ -134,6 +142,30 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         && app.ui.tab == "Canvas"
     {
         app.ui.tab = prev;
+    }
+    // Selecting a picture or a shape (a click on it) brings up Picture Format or Shape Format;
+    // leaving it goes back to the tab that was shown. It happens once for each object picked:
+    // another tab chosen while it stays selected is kept.
+    let object_prev = app.window_id("object_prev_tab");
+    let object = object_tab(&app.session).filter(|_| app.session.math.is_none());
+    let held = ui.ctx().data(|d| d.get_temp::<ObjectTab>(object_prev));
+    match (object, held) {
+        (Some((tab, at)), held) if held.as_ref().is_none_or(|h| h.tab != tab || h.at != at) => {
+            // From one object straight to another: the tab to go back to is the first one's.
+            let prev = match held {
+                Some(h) if app.ui.tab == h.tab => h.prev,
+                _ => app.ui.tab.clone(),
+            };
+            ui.ctx().data_mut(|d| d.insert_temp(object_prev, ObjectTab { tab, at, prev }));
+            app.ui.tab = tab.into();
+        }
+        (None, Some(h)) => {
+            ui.ctx().data_mut(|d| d.remove::<ObjectTab>(object_prev));
+            if app.ui.tab == h.tab {
+                app.ui.tab = h.prev;
+            }
+        }
+        _ => {}
     }
     // Outline view brings up the Outlining tab; closing it goes back.
     if app.session.view.mode == wordcraft_layout::ViewMode::Outline {
