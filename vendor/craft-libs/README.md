@@ -18,8 +18,6 @@ WordKu no longer fetches them from that repository. They are licensed `MIT OR Ap
 | `krilla` (craft-libs' patched 0.8.2, see its `README.craft.md`) | `vendor/krilla` | `1b34eba41e62138fc2438d2734523b302840b45d` |
 | `craft-print` | `crates/print` | `a3e0b5a9440d18f19422a9dca13516747b7d3181` |
 | `craft-proof` | `crates/proof` | `01315d9c92b5b0e69082d35ca56099461a1efd45` |
-| `craft-web-api` | `crates/web-api` | `fd5e2feff6ea25bed371a99cc732b3968d621505` |
-| `craft-web-host` | `crates/web-host` | `fd5e2feff6ea25bed371a99cc732b3968d621505` |
 
 The source is unchanged. Each crate is kept as Cargo packages it (`cargo vendor`): its manifest
 names its dependencies' versions instead of the craft-libs workspace's, and the files Cargo

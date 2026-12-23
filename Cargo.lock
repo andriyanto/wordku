@@ -1130,24 +1130,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-web-api"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "craft-web-host"
-version = "0.1.0"
-dependencies = [
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "craft-window"
 version = "0.1.0"
 dependencies = [
@@ -7140,27 +7122,6 @@ dependencies = [
  "winreg",
  "winsafe",
  "zip",
-]
-
-[[package]]
-name = "wordcraft-web"
-version = "1.4.0"
-dependencies = [
- "craft-web-api",
- "craft-web-host",
- "eframe",
- "egui",
- "js-sys",
- "log",
- "rfd",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wordcraft-doc",
- "wordcraft-engine",
- "wordcraft-fonts",
- "wordcraft-ui-egui",
 ]
 
 [[package]]

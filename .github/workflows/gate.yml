@@ -1,6 +1,6 @@
 name: Gate
 
-# WordKu's quality gate (`cargo xtask ci`: fmt, clippy -D warnings, tests, assets, layers, wasm),
+# WordKu's quality gate (`cargo xtask ci`: fmt, clippy -D warnings, tests, assets, layers),
 # written for this repository. ci.yml runs it for every pull request and every push to main; its
 # check, `gate / gate (ubuntu-24.04)`, is the one the branch ruleset of main requires, so the job
 # names here must stay as they are.
@@ -68,7 +68,7 @@ jobs:
             echo "CRAFT_FONTS_REQUIRED=1"
           } >> "$GITHUB_ENV"
 
-      # The tests and the wasm check need more room than a fresh runner has free.
+      # The tests need more room than a fresh runner has free.
       - name: Free disk space
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -85,7 +85,6 @@ jobs:
         with:
           toolchain: stable
           components: clippy, rustfmt
-          targets: wasm32-unknown-unknown
 
       # `cargo xtask test` uses nextest when it is installed (faster, one process per test).
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7

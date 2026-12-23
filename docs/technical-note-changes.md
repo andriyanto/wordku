@@ -1059,3 +1059,13 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   manifest and `craft-i18n.rev` equal now checks `wordku-support.rev`.
 - Language packs downloaded at run time (`crates/engine/src/packs`) still come from
   storytold/craft-i18n's releases: that is a separate, opt-in download, not the build.
+
+## 57. No web build (23 December 2026)
+
+- WordKu is built for Windows, macOS and Linux only, at the owner's decision. The browser app
+  (`apps/wordcraft-web`), its packaging (`packaging/web`), the wasm check in the gate
+  (`cargo xtask wasm`) and the printing workflow's browser check are gone, with the two vendored
+  crates only it used (`craft-web-api`, `craft-web-host`).
+- Code under `cfg(target_arch = "wasm32")` in the other crates is left where it is: it is no
+  longer built or checked, and goes when the code around it is next changed.
+- The CLI, the control channel and the MCP server stay.
