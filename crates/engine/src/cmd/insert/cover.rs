@@ -198,11 +198,13 @@ pub struct CoverTemplate {
     /// Its file name without the extension.
     pub label: String,
     pub path: String,
+    /// Which of the folders asked for it is in (its index).
+    pub dir: usize,
     /// When the file last changed, in seconds since the Unix epoch, if the system says.
     pub modified: Option<u64>,
 }
 
-/// What [`list_covers`] found.
+/// What [`list_covers`] and [`list_cover_files`] found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoverListing {
     pub covers: Vec<CoverTemplate>,
@@ -214,13 +216,27 @@ pub struct CoverListing {
 
 /// The cover templates in the folders `dirs`, in that order and by name within each: the .docx
 /// and .dotx files directly in them that are one page long. A folder that isn't there has none;
-/// a network folder is refused, like the templates folder.
+/// a network folder is refused, like the templates folder. Every file is read and laid out: for
+/// a list to show at once, [`list_cover_files`] and then [`cover_template`] for each.
 pub fn list_covers(dirs: &[String]) -> Result<CoverListing, CmdError> {
+    let mut out = list_cover_files(dirs)?;
+    let (covers, skipped): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut out.covers).into_iter().partition(|c| cover_template(std::path::Path::new(&c.path)).is_ok());
+    out.covers = covers;
+    out.skipped.extend(skipped.into_iter().filter_map(|c| std::path::Path::new(&c.path).file_name().map(|n| n.to_string_lossy().into_owned())));
+    out.skipped.sort();
+    Ok(out)
+}
+
+/// The files in the folders `dirs` that may be cover templates, by their names alone (nothing
+/// is opened): the .docx and .dotx files directly in them, at most [`MAX_COVERS`]. A file too
+/// large to be a cover is in `skipped`.
+pub fn list_cover_files(dirs: &[String]) -> Result<CoverListing, CmdError> {
     let mut out = CoverListing::default();
     if dirs.len() > MAX_DIRS {
         return Err(CmdError::Params(format!("at most {MAX_DIRS} cover folders")));
     }
-    for dir in dirs {
+    for (index, dir) in dirs.iter().enumerate() {
         super::super::user_templates::check_dir(dir)?;
         let root = std::path::Path::new(dir.trim());
         if !root.is_dir() {
@@ -235,12 +251,12 @@ pub fn list_covers(dirs: &[String]) -> Result<CoverListing, CmdError> {
                 out.truncated = true;
                 return Ok(out);
             }
-            if e.len > MAX_COVER_FILE || cover_template(&e.path).is_err() {
+            if e.len > MAX_COVER_FILE {
                 out.skipped.push(e.name);
                 continue;
             }
             let label = e.name.get(..e.name.len().saturating_sub(5)).unwrap_or(&e.name).trim_end().to_string();
-            out.covers.push(CoverTemplate { label, path: e.path.to_string_lossy().into_owned(), modified: e.modified });
+            out.covers.push(CoverTemplate { label, path: e.path.to_string_lossy().into_owned(), dir: index, modified: e.modified });
         }
     }
     Ok(out)

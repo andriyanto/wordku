@@ -1279,10 +1279,28 @@ fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() 
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Cover Page").click();
     h.run_steps(3);
     assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("coverPage"));
-    let Some(crate::dialogs::Dialog::CoverPage { covers, skipped, .. }) = &h.state().dialog else { panic!("the cover dialog") };
-    assert_eq!(covers.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Formal", "Mine"], "installed first, then the user's");
-    assert_eq!(*skipped, 1, "the two-page file is left out");
+    // The files are read on a worker; the dialog is open meanwhile.
+    for _ in 0..500 {
+        h.run_steps(2);
+        if crate::dialogs::cover_previews_settled() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(3);
+    assert!(crate::dialogs::cover_previews_settled(), "the previews were drawn");
+    // The installed folder's first, then the user's, each under its heading; the two-page file is left out.
+    let tile =
+        |h: &egui_kittest::Harness<'static, WordApp>, name: &str| h.query_by_role_and_label(egui::accesskit::Role::Button, name).map(|n| n.rect());
+    let (formal, mine) = (tile(&h, "Formal").expect("Formal"), tile(&h, "Mine").expect("Mine"));
+    assert!(tile(&h, "Report").is_none(), "a file of two pages is no cover");
+    let (default, yours) = (h.get_by_label("Default").rect(), h.get_by_label("Yours").rect());
+    assert!(
+        default.bottom() <= formal.top() + 1.0 && formal.bottom() <= yours.top() + 1.0 && yours.bottom() <= mine.top() + 1.0,
+        "{default:?} {formal:?} {yours:?} {mine:?}"
+    );
     assert!(h.query_by_label_contains("1 file left out").is_some());
+    assert!(h.query_by_label_contains("Reading the cover templates").is_none());
     // It says where both folders are: the installed one, then the user's own.
     let default = h.get_by_label(&format!("Default: {}", dir.display())).rect();
     let yours = h.get_by_label(&format!("Yours: {}", own.display())).rect();

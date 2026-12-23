@@ -15,7 +15,7 @@ mod cover;
 pub(crate) use cover::keep_front_pages_whole;
 pub use cover::{
     CoverListing, CoverTemplate, MAX_COVERS, cover_end, cover_template, front_end, front_page_off, front_pages, is_cover_name, keep_front_page_end,
-    list_covers,
+    list_cover_files, list_covers,
 };
 mod items;
 mod links;

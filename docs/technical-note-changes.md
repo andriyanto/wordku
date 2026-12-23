@@ -1083,6 +1083,11 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   five covers of `andriyanto/wordku-support`), then the user's own, `Cover Pages` in the settings
   folder, which the app makes. The dialog shows both folders' addresses
   ("Default:" and "Yours:"), which can be selected and copied.
+- The dialog opens on the files' names alone, in two parts, **Default** and **Yours**, in a list
+  that scrolls. Each file is read, checked and drawn on a worker thread (the tiles in view
+  first); until then its tile is an empty page, and a file that is no cover then leaves the
+  list. What was drawn is kept while the app runs, by the file's path and time. A name too long
+  for its tile is cut with an ellipsis and shown whole on hover.
 - The cover is put on the document's paper with the template's margins, in a section of its own
   with no header, footer or page number, as before. What the template places from the page's
   edge keeps its place, so on paper of another size than the template's (the installed ones are

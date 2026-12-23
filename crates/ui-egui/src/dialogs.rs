@@ -38,6 +38,8 @@ pub use chrome::show;
 pub(crate) use chrome::{
     block_behind, buttons, cancel_key_pressed, color_menu, drag_by_title_bar, forget_nudge, ok_cancel_responses, release_keyboard,
 };
+#[cfg(test)]
+pub(crate) use cover_page::previews_settled as cover_previews_settled;
 pub(crate) use dispatch::search_results;
 pub(crate) use find::swallow_shortcut_text;
 pub use find::{FindExtra, FindTab, GoToWhat};
@@ -62,10 +64,10 @@ use paragraph::{para_fields, paragraph_dialog};
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "dialog", rename_all = "camelCase")]
 pub enum Dialog {
-    /// Insert › Cover Page: the templates found (label, path, the file's time), how many files
-    /// were left out, and the one picked.
+    /// Insert › Cover Page: the template files found (label, path, the file's time, whether it
+    /// is in the user's own folder), how many were left out by the listing, and the one picked.
     CoverPage {
-        covers: Vec<(String, String, u64)>,
+        covers: Vec<(String, String, u64, bool)>,
         skipped: usize,
         selected: Option<usize>,
         message: String,
