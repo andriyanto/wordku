@@ -104,9 +104,18 @@ pub(super) fn cover_page_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) 
         );
         ui.label(egui::RichText::new(note).color(t.text_dim).size(11.5));
     }
-    if let [_, .., own] = app.services.cover_dirs.as_slice() {
-        let note = format!("{} {}", tl!("Your own cover templates go in:"), own.display());
-        ui.add(egui::Label::new(egui::RichText::new(note).color(t.text_dim).size(11.5)).wrap().selectable(true));
+    // Where the templates are read from: the folder installed with the app, then the user's own
+    // (the only one when the app runs without an installed folder). Each can be selected and copied.
+    let dirs = &app.services.cover_dirs;
+    if !dirs.is_empty() {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(tl!("Cover folders")).size(11.5).strong());
+        let own = dirs.len().saturating_sub(1);
+        for (i, dir) in dirs.iter().enumerate() {
+            let what = if i == own { tl!("Yours:") } else { tl!("Default:") };
+            let line = format!("{what} {}", dir.display());
+            ui.add(egui::Label::new(egui::RichText::new(line).color(t.text_dim).size(11.5)).wrap().selectable(true));
+        }
     }
     if !message.is_empty() {
         ui.colored_label(ui.visuals().error_fg_color, message.as_str());

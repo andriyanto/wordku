@@ -69,8 +69,8 @@ fn main() {
         wordcraft_ui_egui::canvas::set_subpixel_text(Some(page));
         egui_wgpu::want_lcd_text(Some(interface));
     }
-    // UI_SHOT_COVERS: a folder of cover templates for Insert › Cover Page.
-    let cover_dirs = std::env::var_os("UI_SHOT_COVERS").map(std::path::PathBuf::from).into_iter().collect();
+    // UI_SHOT_COVERS: the cover folders for Insert › Cover Page (a path list: installed, then own).
+    let cover_dirs = std::env::var_os("UI_SHOT_COVERS").map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
     let mut app = WordApp::new(Session::new(doc), Services { cover_dirs, ..Default::default() }).with_control(rx);
     // The window as on macOS; `UI_SHOT_CAPTION=1` draws it as under a system caption (Windows, Linux).
     app.integrated_titlebar = std::env::var_os("UI_SHOT_CAPTION").is_none();

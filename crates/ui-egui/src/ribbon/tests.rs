@@ -1283,7 +1283,10 @@ fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() 
     assert_eq!(covers.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Formal", "Mine"], "installed first, then the user's");
     assert_eq!(*skipped, 1, "the two-page file is left out");
     assert!(h.query_by_label_contains("1 file left out").is_some());
-    assert!(h.query_by_label_contains(&own.display().to_string()).is_some(), "it says where the user's own go");
+    // It says where both folders are: the installed one, then the user's own.
+    let default = h.get_by_label(&format!("Default: {}", dir.display())).rect();
+    let yours = h.get_by_label(&format!("Yours: {}", own.display())).rect();
+    assert!(h.query_by_label("Cover folders").is_some() && default.bottom() <= yours.top() + 1.0, "{default:?} {yours:?}");
     // Nothing picked: Insert is off. A tile picks; Insert puts the cover in and closes.
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Mine").click();
     h.run_steps(2);

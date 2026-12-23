@@ -1081,7 +1081,8 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   each time the dialog opens: the one installed with the app (`Cover Pages` beside the program
   on Windows, `Resources/Cover Pages` in the macOS bundle, `share/wordku/covers` on Linux; the
   five covers of `andriyanto/wordku-support`), then the user's own, `Cover Pages` in the settings
-  folder, which the app makes and the dialog names.
+  folder, which the app makes. The dialog shows both folders' addresses
+  ("Default:" and "Yours:"), which can be selected and copied.
 - The cover is put on the document's paper with the template's margins, in a section of its own
   with no header, footer or page number, as before. What the template places from the page's
   edge keeps its place, so on paper of another size than the template's (the installed ones are
