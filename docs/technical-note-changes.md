@@ -999,3 +999,18 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - `printing.yml` checks out craft-i18n and craft-fonts itself.
 - Only the release workflows (`release.yml`, `release-unsigned.yml`) still call
   craft-common-actions.
+
+## 55. Releases in their own repository, andriyanto/wordku-release (23 December 2026)
+
+- Releases are built and published in
+  [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release), apart from the
+  source, so its release page holds the installers and notes only. Its workflow, written there
+  from scratch, builds a chosen commit of this repository, unsigned, for the same platforms as
+  before and leaves a draft for the owner to publish (`docs/releasing.md`).
+- `release.yml` (the original project's signed release, which needed its secrets and could not
+  run here) and `release-unsigned.yml` are gone from this repository. No workflow calls
+  `storytold/craft-common-actions` any more.
+- The app looks for updates in andriyanto/wordku-release (`UPDATE_REPO`, `RELEASES_URL`), the
+  Windows installer's "update information" link points there, and so does an AppImage's update
+  information (from the release workflow's `GITHUB_REPOSITORY`). Copies up to 1.4 still look in
+  andriyanto/wordku, so the first release made in wordku-release is published there once too.

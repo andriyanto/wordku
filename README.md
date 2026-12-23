@@ -15,7 +15,8 @@
 
 > **Rilis pertama bernama WordKu adalah v1.1.0.** Rilis v1.0.0 sampai v1.0.2 di halaman
 > [Releases](https://github.com/andriyanto/wordku/releases) masih bernama WordCraft; WordKu
-> terpasang sebagai aplikasi baru di sampingnya.
+> terpasang sebagai aplikasi baru di sampingnya. Mulai 23 Desember 2026 rilis baru diterbitkan di
+> [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release/releases).
 
 ## Apa yang bisa dilakukan
 
@@ -78,7 +79,7 @@ aplikasi.
 ## Unduhan dan pemasangan
 
 Semua berkasnya ada di
-[rilis terbaru](https://github.com/andriyanto/wordku/releases/latest). `<ver>` adalah nomor versi,
+[rilis terbaru](https://github.com/andriyanto/wordku-release/releases/latest). `<ver>` adalah nomor versi,
 dan `SHA256SUMS.txt` memuat checksum setiap berkas.
 
 | Sistem | Berkas |
@@ -193,8 +194,9 @@ Cara rilis dibuat, bertanda tangan atau tidak:
 
 - Setiap perubahan masuk ke `main` lewat pull request. Banyak di antaranya disiapkan dengan agen
   AI (Claude), dan commit-nya menyebutkannya; pengelola meninjau dan menggabungkan masing-masing.
-- Berkas rilis dibangun oleh GitHub Actions di repo ini dari commit yang ada di `main`
-  ([`.github/workflows/release-unsigned.yml`](.github/workflows/release-unsigned.yml)). Tidak ada
+- Berkas rilis dibangun oleh GitHub Actions di repo
+  [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release) dari commit WordKu
+  yang dipilih pengelola (workflow `release.yml` di sana), dan diterbitkan di repo itu. Tidak ada
   yang dibangun di komputer pribadi lalu diterbitkan.
 - Rilis tetap berupa draf sampai pengelola memeriksa dan menerbitkannya.
 

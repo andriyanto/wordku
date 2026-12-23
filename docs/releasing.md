@@ -2,19 +2,27 @@
 
 ## This repository (unsigned builds)
 
-This copy has no signing certificates, so it releases through
-`.github/workflows/release-unsigned.yml` instead of the `release` branch described below:
+Releases are built and published in a repository of their own,
+[andriyanto/wordku-release](https://github.com/andriyanto/wordku-release), so the release page
+holds the installers and notes only. Its workflow (`.github/workflows/release.yml` there) builds
+a chosen commit of this repository with the data it pins (`andriyanto/wordku-support`):
 
 1. Bump the version on `main` through a pull request: `cargo xtask version set <version>`.
-2. In the Actions tab run **Release (unsigned)** on `main` with "draft" ticked.
-3. Review the draft GitHub Release `WordCraft v<version>`. Add this line to its notes, so the
+2. In andriyanto/wordku-release's Actions tab run **Release**, with the WordKu branch, tag or
+   commit to build (default `main`) and "draft" ticked.
+3. Review the draft release `WordKu v<version>` there, write its notes, and add this line, so the
    download page names the policy, then publish it:
-   `Code signing policy and privacy: https://github.com/andriyanto/wordcraft#code-signing-policy`
+   `Code signing policy and privacy: https://github.com/andriyanto/wordku#code-signing-policy`
 
 It builds macOS (universal dmg, ad-hoc signature, not notarized), Windows x64 and arm64 (MSI and
 portable zip, unsigned) and Linux x86_64 and aarch64 (AppImage, deb, rpm, tar.gz). There is no
-Android build: the project has no Android target. The rest of this page describes the release
-inherited from the original project.
+Android build: the project has no Android target. The app looks for updates there
+(`UPDATE_REPO` in `crates/ui-egui/src/lib.rs`). Copies of WordKu up to 1.4 look in
+andriyanto/wordku: the first release made in wordku-release is published in andriyanto/wordku
+too, once, so they find it.
+
+The rest of this page describes the release inherited from the original project, whose workflow
+this repository no longer has.
 
 
 1. Bump the version on `main`: `cargo xtask version set 0.2.0` (the one source of truth is

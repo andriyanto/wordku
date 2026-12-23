@@ -75,7 +75,7 @@ jobs:
           echo "CRAFT_I18N_REQUIRED=1" >> "$GITHUB_ENV"
 
       # The catalogs include CJK interface languages, so the UI tests need the suite's fonts, as in
-      # the gate (same commit as gate.yml and release.yml).
+      # the gate (same commit as gate.yml).
       - name: Check out craft-fonts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
