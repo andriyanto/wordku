@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use wordcraft_doc::para::{Float, InlineObject, ShapeKind, Wrap};
-use wordcraft_doc::props::{Align, Border, Borders, CharProps, Rgb, TabAlign, TabStop, TextColor};
+use wordcraft_doc::props::{Align, Border, Borders, CharProps, Rgb, TabAlign, TabStop};
 use wordcraft_doc::{Block, Paragraph, PartKind, Path, Pos, StoryRef, Table, para_block};
 
 use super::{delete_selection, sel_result, type_text};
@@ -11,14 +11,17 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 mod header_footer;
 pub(crate) use header_footer::link_to_previous;
 pub use header_footer::{editing_footer, hf_linked};
-mod cover;
+pub(crate) mod cover;
 pub(crate) use cover::keep_front_pages_whole;
-pub use cover::{cover_end, front_end, front_page_off, front_pages};
+pub use cover::{
+    CoverListing, CoverTemplate, MAX_COVERS, cover_end, cover_template, front_end, front_page_off, front_pages, is_cover_name, keep_front_page_end,
+    list_cover_files, list_covers,
+};
 mod items;
 mod links;
 mod objects;
 
-use cover::{blank_page, cover_page, cover_page_off};
+use cover::{blank_page, cover_page, cover_page_off, list_cover_pages};
 pub(crate) use header_footer::saved_copy;
 use header_footer::{create_hf, edit_hf, header_footer, new_empty_headers, strip_headers};
 pub use items::{DropCapState, drop_cap_state, format_date, format_date_at, format_date_parts};
@@ -38,8 +41,11 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.blankPage", "Blank Page", "Insert › Pages", blank_page)
             .params("{} (an empty page before the text, after the cover and earlier blank pages, with no header, footer or page number)"),
         CommandSpec::new("insert.coverPage", "Cover Page", "Insert › Pages", cover_page)
-            .params(r#"{"title"?: string, "subtitle"?: string, "author"?: string}"#)
+            .params(r#"{"file": string (a cover template: a one-page .docx or .dotx; see insert.listCoverPages)}; the cover is on the document's paper with the template's margins"#)
             .when(cover_page_off),
+        CommandSpec::new("insert.listCoverPages", "Cover Page Templates", "Insert › Pages", list_cover_pages)
+            .params(r#"{"dirs": [string] (cover folders, full paths)} → {"covers": [{"label", "path"}] (the one-page .docx and .dotx files in them, at most 100), "skipped": [file names left out: unreadable or not one page], "truncated": bool}"#)
+            .pure(),
         CommandSpec::new("insert.table", "Table", "Insert › Tables", table).params(r#"{"rows": n, "cols": n, "style"?: string}"#),
         CommandSpec::new("insert.picture", "Pictures", "Insert › Illustrations", picture).params(r#"{"path"?: string, "data"?: base64, "width"?: pt, "alt"?: string}"#),
         CommandSpec::new("insert.icon", "Icons", "Insert › Illustrations", icon)

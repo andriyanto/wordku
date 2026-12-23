@@ -67,6 +67,8 @@ mkdir -p "$STAGE/usr/share/icons"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
 mkdir -p "$STAGE/usr/share/doc/wordku"
 copy_docs "$STAGE/usr/share/doc/wordku"
+# Where the app looks for its installed covers: ../share/wordku/covers from the program.
+copy_covers "$STAGE/usr/share/wordku/covers"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$APP_ID.desktop"

@@ -1250,13 +1250,169 @@ fn hovering_a_style_in_the_gallery_previews_it() {
     assert_eq!(crate::canvas::page_doc(h.state()), &doc);
 }
 
-/// Insert › Cover Page is greyed out once the document has a cover, and on again without one.
+/// Insert › Cover Page is a button that opens a dialog of the cover templates in the cover
+/// folders: the one-page ones, as tiles; one is picked and Insert puts it in. The button is
+/// greyed out once the document has a cover, and on again without one.
 #[test]
-fn the_cover_page_button_is_off_once_there_is_a_cover() {
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
-    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
-    a.run("insert.coverPage", json!({})).unwrap();
-    assert!(!crate::widgets::enabled(&a, "insert.coverPage"));
-    a.run("edit.undo", json!({})).unwrap();
-    assert!(crate::widgets::enabled(&a, "insert.coverPage"));
+fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("wordku-cover-ui-{}", std::process::id()));
+    let own = dir.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    wordcraft_engine::io::save_path(&dir.join("Formal.docx"), &wordcraft_doc::Document::from_text("Formal cover\nAuthor")).unwrap();
+    wordcraft_engine::io::save_path(&own.join("Mine.docx"), &wordcraft_doc::Document::from_text("My cover")).unwrap();
+    let long = (0..150).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
+    wordcraft_engine::io::save_path(&own.join("Report.docx"), &wordcraft_doc::Document::from_text(&long)).unwrap();
+    let services = crate::Services { cover_dirs: vec![dir.clone(), own.clone()], ..Default::default() };
+    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), services);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.state_mut().run("ui.tab", json!({"tab": "Insert"})).unwrap();
+    h.run_steps(3);
+    assert!(crate::widgets::enabled(h.state(), "ui.coverPage"));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cover Page").click();
+    h.run_steps(3);
+    assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("coverPage"));
+    // The files are read on a worker; the dialog is open meanwhile.
+    for _ in 0..500 {
+        h.run_steps(2);
+        if crate::dialogs::cover_previews_settled() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(3);
+    assert!(crate::dialogs::cover_previews_settled(), "the previews were drawn");
+    // The installed folder's first, then the user's, each under its heading; the two-page file is left out.
+    let tile =
+        |h: &egui_kittest::Harness<'static, WordApp>, name: &str| h.query_by_role_and_label(egui::accesskit::Role::Button, name).map(|n| n.rect());
+    let (formal, mine) = (tile(&h, "Formal").expect("Formal"), tile(&h, "Mine").expect("Mine"));
+    assert!(tile(&h, "Report").is_none(), "a file of two pages is no cover");
+    let (default, yours) = (h.get_by_label("Default").rect(), h.get_by_label("Yours").rect());
+    assert!(
+        default.bottom() <= formal.top() + 1.0 && formal.bottom() <= yours.top() + 1.0 && yours.bottom() <= mine.top() + 1.0,
+        "{default:?} {formal:?} {yours:?} {mine:?}"
+    );
+    assert!(h.query_by_label_contains("1 file left out").is_some());
+    assert!(h.query_by_label_contains("Reading the cover templates").is_none());
+    // It says where both folders are: the installed one, then the user's own.
+    let default = h.get_by_label(&format!("Default: {}", dir.display())).rect();
+    let yours = h.get_by_label(&format!("Yours: {}", own.display())).rect();
+    assert!(h.query_by_label("Cover folders").is_some() && default.bottom() <= yours.top() + 1.0, "{default:?} {yours:?}");
+    // Nothing picked: Insert is off. A tile picks; Insert puts the cover in and closes.
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Mine").click();
+    h.run_steps(2);
+    // The dialog's Insert, not the ribbon tab of that name above it.
+    let insert =
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Insert").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap();
+    insert.click();
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none());
+    assert!(wordcraft_engine::cmd::insert::cover_end(&h.state().session.doc).is_some());
+    assert!(h.state().session.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("My cover"));
+    assert!(!crate::widgets::enabled(h.state(), "ui.coverPage") && !crate::widgets::enabled(h.state(), "insert.coverPage"));
+    assert!(h.state_mut().run("ui.coverPage", json!({})).is_err(), "no dialog for a second cover");
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    assert!(crate::widgets::enabled(h.state(), "ui.coverPage"));
+}
+
+/// Cover Page › Import… picks a cover template from anywhere and copies it into the user's cover
+/// folder: it joins "Yours", picked, ready to insert. A file already there keeps its name (the
+/// new one gets a number), and a file that is no cover is refused with the reason.
+#[test]
+fn cover_page_import_copies_a_template_into_the_users_folder() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("wordku-cover-import-{}", std::process::id()));
+    let (own, elsewhere) = (dir.join("own"), dir.join("elsewhere"));
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let good = elsewhere.join("Proposal.docx");
+    wordcraft_engine::io::save_path(&good, &wordcraft_doc::Document::from_text("Proposal cover")).unwrap();
+    let long = (0..150).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
+    let two = elsewhere.join("Long.docx");
+    wordcraft_engine::io::save_path(&two, &wordcraft_doc::Document::from_text(&long)).unwrap();
+    let pick = std::rc::Rc::new(std::cell::RefCell::new(good.to_string_lossy().into_owned()));
+    let (picked, asked) = (pick.clone(), std::rc::Rc::new(std::cell::RefCell::new(String::new())));
+    let purpose = asked.clone();
+    let services = crate::Services {
+        cover_dirs: vec![own.clone()],
+        pick_open: Some(Box::new(move |what| {
+            *purpose.borrow_mut() = what.to_string();
+            Some(picked.borrow().clone())
+        })),
+        ..Default::default()
+    };
+    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), services);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.state_mut().run("ui.coverPage", json!({})).unwrap();
+    h.run_steps(3);
+    let covers = |h: &egui_kittest::Harness<'static, WordApp>| match &h.state().dialog {
+        Some(crate::dialogs::Dialog::CoverPage { covers, selected, message, .. }) => {
+            (covers.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), *selected, message.clone())
+        }
+        _ => panic!("the cover dialog"),
+    };
+    assert!(covers(&h).0.is_empty());
+    // Import…, once the files listed so far are read (their tiles are drawn on a worker).
+    let import = |h: &mut egui_kittest::Harness<'static, WordApp>| {
+        for _ in 0..500 {
+            h.run_steps(2);
+            if crate::dialogs::cover_previews_settled() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Import…").click();
+        h.run_steps(3);
+    };
+    // Import sits between Insert and Cancel.
+    let x = |h: &egui_kittest::Harness<'static, WordApp>, name: &str| {
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, name)
+            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap()
+            .rect()
+            .center()
+            .x
+    };
+    let (insert, middle, cancel) = (x(&h, "Insert"), x(&h, "Import…"), x(&h, "Cancel"));
+    assert!((insert < middle && middle < cancel) || (cancel < middle && middle < insert), "{insert} {middle} {cancel}");
+    import(&mut h);
+    assert_eq!(asked.borrow().as_str(), "cover", "the file dialog offers cover templates");
+    assert_eq!(covers(&h), (vec!["Proposal".to_string()], Some(0), String::new()));
+    assert!(own.join("Proposal.docx").is_file() && good.is_file(), "copied, not moved");
+    // Again: a copy under a new name; the first is not replaced.
+    import(&mut h);
+    assert_eq!(covers(&h).0, ["Proposal", "Proposal (2)"]);
+    assert!(own.join("Proposal (2).docx").is_file());
+    // A file of two pages is refused, and nothing is copied.
+    *pick.borrow_mut() = two.to_string_lossy().into_owned();
+    import(&mut h);
+    let (names, _, message) = covers(&h);
+    assert!(names.len() == 2 && message.contains("one page"), "{names:?} {message:?} {:?}", own.join("Long.docx").exists());
+    assert!(!own.join("Long.docx").exists());
+    // A file from a cover folder itself is not copied onto its own folder.
+    *pick.borrow_mut() = own.join("Proposal.docx").to_string_lossy().into_owned();
+    import(&mut h);
+    assert!(covers(&h).2.contains("already in a cover folder"));
+    // The imported one is picked: Insert puts it in.
+    h.state_mut().dialog = None;
+    h.state_mut().run("ui.coverPage", json!({})).unwrap();
+    h.run_steps(2);
+    let mut listed = covers(&h).0;
+    listed.sort();
+    assert_eq!(listed, ["Proposal", "Proposal (2)"], "they are in the folder the next time");
 }

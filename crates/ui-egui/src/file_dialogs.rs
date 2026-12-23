@@ -50,6 +50,7 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
         "picture" => &[("Pictures", PICTURES)],
         "font" => &[("Fonts", wordcraft_fonts::FONT_FILE_EXTS)],
         "sources" => &[("Word sources", &["xml"]), ("All files", &["*"])],
+        "cover" => &[("Cover templates", &["docx", "dotx"])],
         "recipients" => &[("Recipient lists", wordcraft_engine::cmd::mailings::RECIPIENT_EXTENSIONS), ("All files", &["*"])],
         _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
     }
@@ -80,6 +81,8 @@ pub(crate) enum AfterPick {
     ForDialog,
     /// Put the picked document into the Compare dialog (original or revised, #412).
     ComparePath { revised: bool },
+    /// Copy the picked cover template into the user's cover folder (Cover Page › Import…).
+    CoverTemplate,
 }
 
 /// What to do once Save As has written the document.
@@ -286,6 +289,11 @@ impl WordApp {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.load_recipients(json!({"path": path}))
             }
+            AfterPick::CoverTemplate => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                crate::dialogs::cover_imported(self, &path);
+                Ok(json!({"picked": true}))
+            }
             AfterPick::ComparePath { revised } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 crate::dialogs_review::set_compare_path(self, revised, path);
@@ -293,7 +301,9 @@ impl WordApp {
             }
             AfterPick::Export { ext } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
-                let r = if ext == "png" {
+                let r = if ext == crate::print_page::EXPORT_COVER {
+                    self.run("file.exportCoverPage", json!({"path": path}))
+                } else if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
                 } else if ext == crate::print_page::EXPORT_WORD_2003 {
                     self.run("file.saveAs", json!({"path": path, "format": ext}))
@@ -441,6 +451,13 @@ impl WordApp {
     }
 
     pub(crate) fn export_dialog(&mut self, ext: &str) {
+        if ext == crate::print_page::EXPORT_COVER {
+            // In the user's cover folder (the last one), so it is among the covers to insert.
+            let dir = self.services.cover_dirs.last().filter(|d| d.is_dir()).map(|d| d.to_string_lossy().into_owned());
+            let name = format!("{}.docx", self.title_stem());
+            let _ = self.ask_file(FileDialogRequest::Save { name, dir }, AfterPick::Export { ext: ext.to_string() });
+            return;
+        }
         let file_ext = if ext == crate::print_page::EXPORT_WORD_2003 { "xml" } else { ext };
         let name = format!("{}.{file_ext}", self.title_stem());
         let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::Export { ext: ext.to_string() });

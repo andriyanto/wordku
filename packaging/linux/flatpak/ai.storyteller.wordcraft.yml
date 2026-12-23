@@ -126,6 +126,6 @@ modules:
       # keeps the two equal).
       - type: git
         url: https://github.com/andriyanto/wordku-support
-        commit: 16c6a195e312ca5688d7592bde3d86b23bb33758
+        commit: 2a77ad9b8288528025d8f215e7493609e7f10525
         dest: wordku-support
       - cargo-sources.json

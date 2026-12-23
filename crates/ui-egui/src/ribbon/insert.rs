@@ -141,14 +141,7 @@ pub(super) fn shape_gallery_for(ui: &mut Ui, app: &mut WordApp, usage: GalleryUs
 pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Pages", None, app, |ui, app| {
         stack(ui, |ui| {
-            menu_button(
-                ui,
-                app,
-                crate::widgets::MenuButtonOptions::new("coverPage", Some("Cover Page"), "Cover Page", false, "insert.coverPage"),
-                |ui, app| {
-                    mi(ui, app, "Studio cover", "insert.coverPage", json!({}));
-                },
-            );
+            small(ui, app, "coverPage", Some("Cover Page"), "Cover Page", crate::widgets::ButtonAction::new("ui.coverPage", json!({}), false));
             small(ui, app, "blankPage", Some("Blank Page"), "Blank Page", crate::widgets::ButtonAction::new("insert.blankPage", json!({}), false));
             small(ui, app, "pageBreak", Some("Page Break"), "Page Break", crate::widgets::ButtonAction::new("insert.pageBreak", json!({}), false));
         });

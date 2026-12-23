@@ -375,6 +375,7 @@ impl WordApp {
                 | "file.saveTemplate"
                 | "file.exportPdf"
                 | "file.exportPng"
+                | "file.exportCoverPage"
                 | "file.printPdf"
                 | "file.print"
                 | "file.printMarkup"
@@ -455,6 +456,7 @@ impl WordApp {
                 }
                 "exportPdf" => self.export_dialog("pdf"),
                 "exportPng" => self.export_dialog("png"),
+                "exportCoverPage" => self.export_dialog(crate::print_page::EXPORT_COVER),
                 "insertPicture" => self.pick_picture(),
                 "addFont" => self.pick_font(),
                 "loadSystemFonts" => self.load_system_fonts(),
@@ -514,6 +516,14 @@ impl WordApp {
             "ui.checkForUpdates" | "help.checkForUpdates" => {
                 crate::updates_ui::check(self);
                 Value::Null
+            }
+            // Insert › Cover Page: the templates to pick from (off once the document has a cover).
+            "ui.coverPage" => {
+                if let Some(why) = self.session.why_disabled("insert.coverPage") {
+                    return Some(Err(why.to_string()));
+                }
+                self.dialog = dialogs::Dialog::open("coverPage", self);
+                json!({"dialog": self.dialog.as_ref().map(|d| d.name())})
             }
             "ui.drawShape" => crate::shape_pen::pick(self, p),
             "ui.selectObjects" => crate::shape_pen::pick_select(self, p),

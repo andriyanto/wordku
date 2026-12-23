@@ -1,6 +1,7 @@
-//! Insert › Cover Page: a title page in a section of its own at the start of the document. It
-//! fits on one page of the document's paper and margins, shows no header, footer or page number,
-//! and the pages after it are numbered from 1.
+//! Insert › Cover Page: a title page in a section of its own at the start of the document, taken
+//! from a cover template: a one-page .docx (or .dotx) in one of the cover folders (the ones
+//! WordKu installs, and the user's own). It is on the document's paper with the template's
+//! margins, shows no header, footer or page number, and the pages after it are numbered from 1.
 //!
 //! Insert › Blank Page puts empty pages of the same kind after the cover (at the top without one),
 //! each after those already there.
@@ -14,22 +15,21 @@ use wordcraft_doc::control::{ContentControl, ControlKind};
 use wordcraft_doc::section::{Columns, HeaderSet, PageVAlign, SectionProps, SectionStart};
 use wordcraft_doc::{Document, Path};
 
-use super::items::format_date;
-use super::{Block, CharProps, CmdError, CmdResult, InlineObject, Paragraph, Rgb, Selection, Session, StoryRef, TextColor, Value, p, sel_result};
+use super::{Block, CharProps, CmdError, CmdResult, InlineObject, Paragraph, Selection, Session, StoryRef, Value, json, p, sel_result};
 
 /// The gallery Word's cover pages come from (`w:docPartGallery`).
 const GALLERY: &str = "Cover Pages";
 /// The gallery that marks a blank page made here (Insert › Blank Page).
 const BLANK_GALLERY: &str = "Blank Pages";
 
-/// The space above the title and above the author, as shares of the page's text height, before
-/// they are made smaller to fit.
-const TITLE_DOWN: f32 = 0.25;
-const AUTHOR_DOWN: f32 = 0.35;
-/// The spacing tried, from the intended down to none, until the cover fits on its page.
-const SPACING_STEPS: [f32; 5] = [1.0, 0.75, 0.5, 0.25, 0.0];
-/// Title sizes tried when even no spacing leaves it too tall (a small page, a long title).
-const TITLE_SIZES: [f32; 4] = [44.0, 32.0, 24.0, 18.0];
+/// Most cover templates listed (the folders are the user's: one may hold anything).
+pub const MAX_COVERS: usize = 100;
+/// Most entries looked at in one cover folder.
+const MAX_ENTRIES: usize = 2_000;
+/// The largest file read as a cover template: a cover is one page.
+const MAX_COVER_FILE: u64 = 32 << 20;
+/// Most cover folders listed in one call.
+const MAX_DIRS: usize = 8;
 
 /// The pages before the document's text: the cover page, then the blank pages, each a section of
 /// its own marked by a building block of its gallery ("Cover Pages", only first; "Blank Pages")
@@ -127,25 +127,261 @@ pub(super) fn cover_page_off(s: &Session) -> Option<&'static str> {
 }
 
 pub(super) fn cover_page(s: &mut Session, v: &Value) -> CmdResult {
-    let title = p::str(v, "title").unwrap_or("Document Title").to_string();
-    let subtitle = p::str(v, "subtitle").unwrap_or("Document subtitle").to_string();
-    let author = p::str(v, "author").unwrap_or(&s.author).to_string();
-    let date = format_date("MMMM d, yyyy");
-    // The paper and margins of the document's text, after any blank pages.
+    let file = p::req_str(v, "file")?;
+    let template = cover_template(std::path::Path::new(file)).map_err(CmdError::Failed)?;
+    // The paper of the document's text (after any blank pages) with the template's margins:
+    // what the template puts on its page is placed from them.
     let fronts = front_pages(&s.doc).len();
     let text = s.doc.sections().get(fronts).map(|(_, sp)| (*sp).clone()).unwrap_or_default();
-    let cover = front_section(&text);
-    let height = (cover.page_h - cover.margin_top - cover.margin_bottom).max(0.0);
-    let blocks = cover_blocks(&title, &subtitle, &author, &date, cover);
-    let count = blocks.len();
+    let mut cover = front_section(&text);
+    if let Some((_, own)) = template.sections().last() {
+        // A margin that leaves no room on this paper is not kept.
+        if own.margin_left + own.margin_right < cover.page_w && own.margin_top + own.margin_bottom < cover.page_h {
+            cover.margin_top = own.margin_top.max(0.0);
+            cover.margin_bottom = own.margin_bottom.max(0.0);
+            cover.margin_left = own.margin_left.max(0.0);
+            cover.margin_right = own.margin_right.max(0.0);
+        }
+    }
+    // Its styles, lists, pictures and text boxes come along under ids of their own, and it keeps
+    // its look where a style of ours has the same name.
+    let frag = s.doc.adopt_with(template, true);
+    let mut blocks = s.doc.adopt_fragment(&frag);
+    super::super::paste::unlink_sections(&mut blocks);
+    // The mark opens in the cover's first paragraph and closes in its last, which ends the section.
+    if !matches!(blocks.first(), Some(Block::Para(_))) {
+        blocks.insert(0, Block::Para(Paragraph::new()));
+    }
+    if blocks.len() < 2 || !matches!(blocks.last(), Some(Block::Para(_))) {
+        blocks.push(Block::Para(Paragraph::new()));
+    }
+    if let Some(Block::Para(first)) = blocks.first_mut() {
+        first.insert_object(0, mark(GALLERY), &CharProps::default())?;
+    }
+    if let Some(Block::Para(last)) = blocks.last_mut() {
+        let end = last.len();
+        last.insert_object(end, InlineObject::ControlEnd, &CharProps::default())?;
+        last.section = Some(Box::new(cover));
+    }
     for block in blocks.into_iter().rev() {
         s.doc.insert_block(StoryRef::Body, &Path::top(0), block)?;
     }
     number_text_from_one(s);
     s.touch();
-    fit(s, count, height)?;
     s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
     sel_result(s)
+}
+
+/// The document in the file at `path` if it can be a cover: it reads, and it is one page long.
+pub fn cover_template(path: &std::path::Path) -> Result<Document, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if !is_cover_name(&name) {
+        return Err(format!("{name:?} isn't a cover template (a .docx or .dotx file)"));
+    }
+    let doc = crate::io::open_path(path)?;
+    let pages = Session::new(doc.clone()).layout().pages.len();
+    if pages != 1 {
+        return Err(format!("a cover template is one page; {name:?} has {pages}"));
+    }
+    Ok(doc)
+}
+
+/// The cover page of `doc` as a document of its own, to keep as a cover template: its
+/// paragraphs, shapes and text boxes on its own page (the paper and margins of its section),
+/// with the styles and lists they use. Nothing else of the document goes along: not the text
+/// after it, the headers and footers, the comments, the document's properties, its sources or
+/// its building blocks, nor a picture the cover doesn't show.
+pub fn cover_document(doc: &Document) -> Result<Document, String> {
+    let end = cover_end(doc).ok_or("the document has no cover page")?;
+    // Where its mark closes, read before anything moves.
+    let close = doc
+        .control_ranges(StoryRef::Body)
+        .into_iter()
+        .find(|r| {
+            r.start.path.depth() == 0
+                && r.start.path.last() == 0
+                && matches!(&r.control.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == GALLERY)
+        })
+        .map(|r| (r.end.path.last(), r.end.off));
+    let mut out = doc.clone();
+    out.body.truncate(end.saturating_add(1));
+    let obj = wordcraft_doc::para::OBJ.len_utf8();
+    // A template is plain content: the mark is put around it again when it is inserted.
+    if let Some((block, off)) = close
+        && let Some(Block::Para(p)) = out.body.get_mut(block).map(std::sync::Arc::make_mut)
+        && matches!(p.object_at(off), Some(InlineObject::ControlEnd))
+    {
+        p.delete(off, off.saturating_add(obj)).map_err(|e| e.to_string())?;
+    }
+    if let Some(Block::Para(p)) = out.body.first_mut().map(std::sync::Arc::make_mut)
+        && let Some(off) = front_mark_at(p)
+    {
+        p.delete(off, off.saturating_add(obj)).map_err(|e| e.to_string())?;
+    }
+    // Its section is the template's only one.
+    if let Some(Block::Para(p)) = out.body.last_mut().map(std::sync::Arc::make_mut)
+        && let Some(section) = p.section.take()
+    {
+        out.last_section = *section;
+    }
+    out.last_section.headers = HeaderSet::default();
+    out.last_section.footers = HeaderSet::default();
+    out.last_section.title_page = false;
+    // Comments are about the document, not part of a template: their marks go, in the cover's
+    // paragraphs and its text boxes.
+    let uncomment = |p: &mut Paragraph| {
+        let marks: Vec<usize> = p
+            .objects_with_offsets()
+            .filter(|(_, o)| matches!(o, InlineObject::CommentStart { .. } | InlineObject::CommentEnd { .. }))
+            .map(|(off, _)| off)
+            .collect();
+        for off in marks.into_iter().rev() {
+            let _ = p.delete(off, off.saturating_add(obj));
+        }
+    };
+    for b in out.body.iter_mut() {
+        super::super::paste::each_para(std::sync::Arc::make_mut(b), 0, &mut |p| uncomment(p));
+    }
+    out.comments.clear();
+    // The stories the cover shows (its text boxes, a note) stay; every other one goes.
+    let live: std::collections::BTreeSet<StoryRef> = out.counted_stories().into_iter().collect();
+    out.parts.retain(|id, _| live.contains(&StoryRef::Part(*id)));
+    for part in out.parts.values_mut() {
+        for b in part.blocks.iter_mut() {
+            super::super::paste::each_para(std::sync::Arc::make_mut(b), 0, &mut |p| uncomment(p));
+        }
+    }
+    // Only the pictures it shows (and the page's own, if the document has one).
+    let blocks: Vec<Block> = out.body.iter().map(|b| (**b).clone()).collect();
+    let mut media = out.media_of(&blocks, &out.parts);
+    if let Some(key) = out.settings.page_picture.as_ref().map(|p| p.media.clone())
+        && let Some(bytes) = out.media.get(&key)
+    {
+        media.insert(key, bytes.clone());
+    }
+    out.media = media;
+    out.core = Default::default();
+    out.custom_props.clear();
+    out.sources.clear();
+    out.glossary.clear();
+    out.passthrough.clear();
+    out.kept = Default::default();
+    // What is written must come back as a cover: one page.
+    let pages = Session::new(out.clone()).layout().pages.len();
+    if pages != 1 {
+        return Err(format!("the cover page doesn't fit one page as a template (it takes {pages})"));
+    }
+    Ok(out)
+}
+
+/// `file.exportCoverPage`: write the document's cover page to `path` as a cover template.
+pub(crate) fn export_cover_page(s: &mut Session, v: &Value) -> CmdResult {
+    // No path: the app asks where to save, as file.exportPdf does.
+    let Some(path) = p::str(v, "path") else {
+        s.push_ui_request(json!({"open": "exportCoverPage"}));
+        return Ok(json!({"exported": false}));
+    };
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let path =
+        if name.to_lowercase().ends_with(".docx") || name.to_lowercase().ends_with(".dotx") { path.to_string() } else { format!("{path}.docx") };
+    let doc = cover_document(&s.doc).map_err(CmdError::Failed)?;
+    let bytes = crate::io::save_bytes(&path, &doc).map_err(CmdError::Failed)?;
+    crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
+    Ok(json!({"path": path, "bytes": bytes.len()}))
+}
+
+/// Why there is no cover page to export.
+pub(crate) fn no_cover_page(s: &Session) -> Option<&'static str> {
+    cover_end(&s.doc).is_none().then_some("the document has no cover page")
+}
+
+/// Whether a file of this name may be a cover template.
+pub fn is_cover_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    !name.starts_with('.') && !name.starts_with("~$") && (lower.ends_with(".docx") || lower.ends_with(".dotx"))
+}
+
+/// A cover template found in a cover folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoverTemplate {
+    /// Its file name without the extension.
+    pub label: String,
+    pub path: String,
+    /// Which of the folders asked for it is in (its index).
+    pub dir: usize,
+    /// When the file last changed, in seconds since the Unix epoch, if the system says.
+    pub modified: Option<u64>,
+}
+
+/// What [`list_covers`] and [`list_cover_files`] found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CoverListing {
+    pub covers: Vec<CoverTemplate>,
+    /// Files left out: they don't read, are too large, or aren't one page.
+    pub skipped: Vec<String>,
+    /// Some were not looked at (a cap was reached).
+    pub truncated: bool,
+}
+
+/// The cover templates in the folders `dirs`, in that order and by name within each: the .docx
+/// and .dotx files directly in them that are one page long. A folder that isn't there has none;
+/// a network folder is refused, like the templates folder. Every file is read and laid out: for
+/// a list to show at once, [`list_cover_files`] and then [`cover_template`] for each.
+pub fn list_covers(dirs: &[String]) -> Result<CoverListing, CmdError> {
+    let mut out = list_cover_files(dirs)?;
+    let (covers, skipped): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut out.covers).into_iter().partition(|c| cover_template(std::path::Path::new(&c.path)).is_ok());
+    out.covers = covers;
+    out.skipped.extend(skipped.into_iter().filter_map(|c| std::path::Path::new(&c.path).file_name().map(|n| n.to_string_lossy().into_owned())));
+    out.skipped.sort();
+    Ok(out)
+}
+
+/// The files in the folders `dirs` that may be cover templates, by their names alone (nothing
+/// is opened): the .docx and .dotx files directly in them, at most [`MAX_COVERS`]. A file too
+/// large to be a cover is in `skipped`.
+pub fn list_cover_files(dirs: &[String]) -> Result<CoverListing, CmdError> {
+    let mut out = CoverListing::default();
+    if dirs.len() > MAX_DIRS {
+        return Err(CmdError::Params(format!("at most {MAX_DIRS} cover folders")));
+    }
+    for (index, dir) in dirs.iter().enumerate() {
+        super::super::user_templates::check_dir(dir)?;
+        let root = std::path::Path::new(dir.trim());
+        if !root.is_dir() {
+            continue;
+        }
+        let Ok((mut entries, cut)) = crate::io::list_dir(root, MAX_ENTRIES) else { continue };
+        out.truncated |= cut;
+        entries.retain(|e| !e.dir && is_cover_name(&e.name));
+        entries.sort_by_key(|e| e.name.to_lowercase());
+        for e in entries {
+            if out.covers.len() >= MAX_COVERS {
+                out.truncated = true;
+                return Ok(out);
+            }
+            if e.len > MAX_COVER_FILE {
+                out.skipped.push(e.name);
+                continue;
+            }
+            let label = e.name.get(..e.name.len().saturating_sub(5)).unwrap_or(&e.name).trim_end().to_string();
+            out.covers.push(CoverTemplate { label, path: e.path.to_string_lossy().into_owned(), dir: index, modified: e.modified });
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn list_cover_pages(_s: &mut Session, v: &Value) -> CmdResult {
+    let dirs: Vec<String> = match v.get("dirs") {
+        Some(Value::Array(a)) => a.iter().filter_map(|d| d.as_str().map(str::to_string)).collect(),
+        _ => return Err(CmdError::Params("give `dirs`: the cover folders to list".into())),
+    };
+    let found = list_covers(&dirs)?;
+    Ok(json!({
+        "covers": found.covers.iter().map(|c| json!({"label": c.label, "path": c.path})).collect::<Vec<_>>(),
+        "skipped": found.skipped,
+        "truncated": found.truncated,
+    }))
 }
 
 /// The section of a cover or blank page: the text's paper with no margins, in one column, from
@@ -174,54 +410,28 @@ fn front_section(first: &SectionProps) -> SectionProps {
     }
 }
 
-/// Title (its border under it), subtitle, author and date; the date ends the cover's section.
-/// The building block that marks the cover opens before the title and closes after the date.
-fn cover_blocks(title: &str, subtitle: &str, author: &str, date: &str, section: SectionProps) -> Vec<Block> {
-    let accent = Rgb(0x15, 0x60, 0x82);
-    let mut t = Paragraph::with_text(title, CharProps { size: Some(TITLE_SIZES[0]), color: Some(TextColor::Rgb(accent)), ..Default::default() })
-        .styled("Title");
-    t.props.borders = Some(wordcraft_doc::props::Borders {
-        bottom: Some(wordcraft_doc::props::Border { style: wordcraft_doc::props::BorderStyle::Single, width: 2.0, color: Some(accent), space: 6.0 }),
-        ..Default::default()
-    });
-    // Built here, so these can't fail; a failure would only leave the cover unmarked.
-    let _ = t.insert_object(0, mark(GALLERY), &CharProps::default());
-    let sub = Paragraph::with_text(subtitle, CharProps::default()).styled("Subtitle");
-    let by = Paragraph::with_text(author, CharProps { bold: Some(true), color: Some(TextColor::Rgb(accent)), ..Default::default() });
-    let mut day = Paragraph::with_text(date, CharProps::default());
-    let end = day.len();
-    let _ = day.insert_object(end, InlineObject::ControlEnd, &CharProps::default());
-    day.section = Some(Box::new(section));
-    vec![Block::Para(t), Block::Para(sub), Block::Para(by), Block::Para(day)]
-}
-
-/// Space the cover's paragraphs (`count` blocks from the top) down a text area `height` tall,
-/// as far as fits on the cover's one page: less space, then a smaller title, until its last
-/// paragraph is on the first page.
-fn fit(s: &mut Session, count: usize, height: f32) -> Result<(), CmdError> {
-    let last = Path::top(count.saturating_sub(1));
-    for size in TITLE_SIZES {
-        for step in SPACING_STEPS {
-            set_spacing(s, height * TITLE_DOWN * step, height * AUTHOR_DOWN * step, size)?;
-            s.touch();
-            let len = s.doc.para(StoryRef::Body, &last).map_or(0, Paragraph::len);
-            let end = wordcraft_doc::Pos::new(StoryRef::Body, last.clone(), len);
-            if s.layout().page_of(&end) == Some(0) {
-                return Ok(());
-            }
-        }
+/// Backspace at the start of the text after a cover or blank page, and Delete at the end of
+/// one, do nothing: joining the two paragraphs would take the page's end with it (its mark's
+/// close and its section), and the page would be ordinary text again, with the text's header,
+/// margins and page number. `Some` is the command's result when it is one of these.
+pub fn keep_front_page_end(s: &mut Session, id: &str) -> Option<CmdResult> {
+    let back = matches!(id, "text.backspace" | "text.deleteWordBack");
+    if !back && !matches!(id, "text.delete" | "text.deleteWordForward") {
+        return None;
     }
-    // Nothing fits (a page smaller than the title's line): the smallest, on as many pages as it takes.
-    Ok(())
-}
-
-fn set_spacing(s: &mut Session, above_title: f32, above_author: f32, title_size: f32) -> Result<(), CmdError> {
-    let title = s.doc.para_mut(StoryRef::Body, &Path::top(0))?;
-    title.props.space_before = Some(above_title);
-    let len = title.len();
-    title.format(0, len, &|c| c.size = Some(title_size))?;
-    s.doc.para_mut(StoryRef::Body, &Path::top(2))?.props.space_before = Some(above_author);
-    Ok(())
+    let at = &s.sel.focus;
+    if !s.sel.is_collapsed() || at.story != StoryRef::Body || at.path.depth() != 0 {
+        return None;
+    }
+    let block = at.path.last();
+    let ends = front_pages(&s.doc);
+    let held = if back {
+        at.off == 0 && block > 0 && ends.iter().any(|(end, _)| end + 1 == block)
+    } else {
+        ends.iter().any(|(end, _)| *end == block)
+            && s.doc.para(StoryRef::Body, &at.path).is_some_and(|p| at.off >= p.len().saturating_sub(wordcraft_doc::para::OBJ.len_utf8()))
+    };
+    held.then(|| sel_result(s))
 }
 
 /// Most cover and blank pages put back on their page after one edit (each move is one page).

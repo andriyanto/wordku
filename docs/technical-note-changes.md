@@ -1069,3 +1069,58 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Code under `cfg(target_arch = "wasm32")` in the other crates is left where it is: it is no
   longer built or checked, and goes when the code around it is next changed.
 - The CLI, the control channel and the MCP server stay.
+
+## 58. Insert › Cover Page takes a template from the cover folders (23 December 2026)
+
+- The Cover Page button is no longer a menu with one built-in cover: it opens a dialog of the
+  cover templates, each shown as a thumbnail of its page. One is picked (a click; a double
+  click inserts) and **Insert** puts it at the start of the document. The button is off once the
+  document has a cover, as before.
+- A cover template is a .docx or .dotx file of **one page**. A file that doesn't read or lays out
+  to more than one page is left out, and the dialog says how many were. The folders are read
+  each time the dialog opens: the one installed with the app (`Cover Pages` beside the program
+  on Windows, `Resources/Cover Pages` in the macOS bundle, `share/wordku/covers` on Linux; the
+  five covers of `andriyanto/wordku-support`), then the user's own, `Cover Pages` in the settings
+  folder, which the app makes. The dialog shows both folders' addresses
+  ("Default:" and "Yours:"), which can be selected and copied.
+- The dialog opens on the files' names alone, in two parts, **Default** and **Yours**, in a list
+  that scrolls. Each file is read, checked and drawn on a worker thread (the tiles in view
+  first); until then its tile is an empty page, and a file that is no cover then leaves the
+  list. What was drawn is kept while the app runs, by the file's path and time. A name too long
+  for its tile is cut with an ellipsis and shown whole on hover.
+- **Import…**, between Insert and Cancel, shows the file dialog (cover templates: .docx, .dotx)
+  and copies the picked file into the user's cover folder, where it joins "Yours", picked. A
+  file of that name already there is kept (the copy is "Name (2)"), and a file that is no
+  cover is refused with the reason. The status line and the line for that reason are always
+  there, and the list keeps its height, so the buttons don't move while files are read.
+- **File › Export › Cover page template (\*.docx)** (`file.exportCoverPage`) writes the
+  document's cover page alone, as it is now, to a file Insert › Cover Page takes: a cover the
+  user changed becomes a template. The choice is off without a cover. The file dialog starts
+  in the user's cover folder, so the file is listed under "Yours". The file holds the cover's
+  paragraphs, shapes and text boxes on its own page, with the styles and lists they use; the
+  text after it, headers and footers, comments, the document's properties, sources and
+  building blocks, and pictures the cover doesn't show stay behind. The document is not
+  changed. A cover that would not be one page as a file is refused, and nothing is written.
+- The cover is put on the document's paper with the template's margins, in a section of its own
+  with no header, footer or page number, as before. What the template places from the page's
+  edge keeps its place, so on paper of another size than the template's (the installed ones are
+  A4) the cover is not rescaled. Its styles, pictures and text boxes come along
+  (`Document::adopt_with`).
+- The cover made in code (title, subtitle, author, date) is gone. `insert.coverPage` takes
+  `{"file": path}`; `insert.listCoverPages` lists folders; `ui.coverPage` opens the dialog.
+- The installers carry the covers (`copy_covers` in `packaging/env.sh`, `package.ps1`, the MSI's
+  `CoverPages` group); the Flatpak does not yet. `wordku-support.rev` moves to the commit that
+  has them.
+
+## 59. A cover or blank page keeps its end (23 December 2026)
+
+- Backspace at the start of the text after a cover or blank page, and Delete at the end of one,
+  joined the two paragraphs. The page's end went with it (its mark's close and its section), so
+  the page was ordinary text again: it took the text's header, margins and page number, and a
+  canvas or formula could go on it. Both keys now do nothing there
+  (`cover::keep_front_page_end`, asked before the command runs), also with Ctrl.
+- Checked and unchanged, with a test: a shape drawn on the cover, one moved onto it from the
+  text, one pasted at its start or end, Enter and pasted paragraphs before its mark, and
+  Backspace or Delete at its marks all leave it the cover.
+- Still as before: deleting a selection that runs from the cover into the text removes the
+  cover's end with what was selected.

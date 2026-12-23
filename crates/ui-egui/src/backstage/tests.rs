@@ -1255,3 +1255,66 @@ fn an_export_returns_to_the_document_and_says_where_the_file_went() {
     assert!(notice.rect.center().y > 600.0, "{:?}", notice.rect);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// File › Export › Cover page template: off without a cover; with one it asks where to save,
+/// starting in the user's cover folder, and writes the cover page alone, a file that Insert ›
+/// Cover Page takes.
+#[test]
+fn export_offers_the_cover_page_as_a_template_in_the_users_cover_folder() {
+    use std::sync::mpsc::channel;
+    let shown: std::rc::Rc<std::cell::RefCell<Vec<(crate::FileDialogRequest, std::sync::mpsc::Sender<crate::FileDialogAnswer>)>>> =
+        Default::default();
+    let log = shown.clone();
+    let dir = std::env::temp_dir().join(format!("wordku-backstage-cover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let own = dir.join("Cover Pages");
+    std::fs::create_dir_all(&own).unwrap();
+    let source = dir.join("Source.docx");
+    wordcraft_engine::io::save_path(&source, &wordcraft_doc::Document::from_text("Cover title\nCover author")).unwrap();
+    let services = Services {
+        file_dialog: Some(Box::new(move |req| {
+            let (tx, rx) = channel();
+            log.borrow_mut().push((req, tx));
+            rx
+        })),
+        cover_dirs: vec![own.clone()],
+        ..Default::default()
+    };
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("The text of the report")), services);
+    a.ui.language = "en".into();
+    a.run("ui.backstage", json!({"value": true, "page": "export"})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(4);
+    const LABEL: &str = "Cover page template (*.docx)";
+    // No cover: the choice is there, off.
+    h.get_by_label(LABEL).click();
+    h.run_steps(4);
+    assert!(shown.borrow().is_empty(), "nothing is asked without a cover");
+
+    h.state_mut().run("insert.coverPage", json!({"file": source.to_string_lossy()})).unwrap();
+    h.state_mut().run("text.insert", json!({"text": "My "})).unwrap();
+    h.state_mut().run("ui.backstage", json!({"value": true, "page": "export"})).unwrap();
+    h.run_steps(4);
+    h.get_by_label(LABEL).click();
+    h.run_steps(4);
+    let (req, tx) = shown.borrow_mut().pop().expect("it asks where to save");
+    let crate::FileDialogRequest::Save { name, dir: start } = req else { panic!("a save dialog: {req:?}") };
+    assert!(name.ends_with(".docx"), "{name}");
+    assert_eq!(start.as_deref(), Some(&*own.to_string_lossy()), "it starts in the user's cover folder");
+    let out = own.join("Mine.docx");
+    tx.send(Ok(vec![out.to_string_lossy().to_string()])).unwrap();
+    h.run_steps(6);
+    let template = wordcraft_engine::cmd::insert::cover_template(&out).expect("a one-page cover template");
+    let text = template.plain_text(wordcraft_doc::StoryRef::Body);
+    assert!(text.starts_with("My Cover title") && !text.contains("report"), "{text:?}");
+    assert!(!h.state().ui.backstage, "back on the document");
+    assert!(h.state().notice.as_ref().is_some_and(|(m, _)| m.contains("Mine.docx")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
