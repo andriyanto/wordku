@@ -972,3 +972,19 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   before the page's mark. The page was then no longer found as a blank page, so a canvas, a
   formula and a caption could be inserted there, and its text could run on to a copy of it. The
   mark is now found anywhere in the page's first paragraph (`cover::front_mark_at`).
+
+## 51. The craft-libs and winprint crates are kept in this repository (23 December 2026)
+
+- WordKu took thirteen crates from `storytold/craft-libs` (proofing, the font store and catalog,
+  PDF writing with its patched krilla, printing, the interface helpers, the web host messages)
+  and two from `storytold/winprint.rs` over git, each at a pinned commit. They are now copies in
+  `vendor/craft-libs` and `vendor/winprint.rs`, taken from those same commits, so a build no
+  longer needs those repositories. Their licences (MIT OR Apache-2.0; winprint BSD-3-Clause) are
+  in the allowlist and are kept with them; where each came from is in the folders' README.
+- The source is unchanged, so the build is the same: `Cargo.lock` keeps every version and only
+  loses the git sources. Tests, examples and benchmarks are left out (some carry font files).
+- The PDF writer's four ICC colour profiles (CC0-1.0) are now files of this repository, so they
+  have rows in `ATTRIBUTION.md`.
+- Still fetched from storytold: the egui and winit forks, the CI workflows
+  (`craft-common-actions`), the bundled fonts (`craft-fonts`) and the language data
+  (`craft-i18n`).
