@@ -715,3 +715,31 @@ fn front_pages_have_no_margins_and_take_no_canvas_formula_or_caption() {
         assert!(s.why_disabled(id).is_none(), "{id}");
     }
 }
+
+/// A shape drawn on a blank page is anchored at the start of its paragraph, before the page's
+/// mark: the page is still a blank page, and takes no canvas or formula (it lost the mark's
+/// place, so both went in).
+#[test]
+fn a_shape_drawn_on_a_blank_page_keeps_it_a_blank_page() {
+    let mut s = document_with_header(2);
+    s.run("insert.coverPage", &json!({})).unwrap();
+    s.run("insert.blankPage", &json!({})).unwrap();
+    s.run("insert.shape", &json!({"kind": "rectangle", "x": 300, "y": 100, "page": 1, "width": 150, "height": 200})).unwrap();
+    let blank = front_pages(&s.doc).get(1).map(|(end, _)| *end).expect("still a blank page");
+    let para = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(blank)).unwrap();
+    assert!(matches!(para.object_at(0), Some(wordcraft_doc::para::InlineObject::Shape { .. })), "the shape is first in the paragraph");
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(blank), para.len() - wordcraft_doc::para::OBJ.len_utf8()));
+    s.run("text.insert", &json!({"text": "notes"})).unwrap();
+    for id in ["insert.canvasBlock", "insert.canvas", "insert.formula", "references.caption"] {
+        assert!(s.run(id, &json!({})).is_err(), "{id}");
+    }
+    // A blank page drawn on before it with the shape there too: still one blank page each.
+    s.run("insert.shape", &json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 50, "height": 50})).unwrap();
+    assert_eq!(front_pages(&s.doc).len(), 2);
+    // A drawn shape on the first page of a document without a cover keeps its blank page too.
+    let mut t = document_with_header(2);
+    t.run("insert.blankPage", &json!({})).unwrap();
+    t.run("insert.shape", &json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 50, "height": 50})).unwrap();
+    assert_eq!(front_pages(&t.doc).len(), 1);
+    assert_eq!(t.layout().pages[1].number, 1);
+}

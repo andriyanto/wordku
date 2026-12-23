@@ -15435,3 +15435,46 @@ fn turned_cell_float_keeps_its_along_text_offset() {
         assert!((confined.y - reference.y).abs() < 0.01, "{direction:?}: {confined:?} vs {reference:?}");
     }
 }
+
+/// A floating object In Front of Text covers the text of the paragraphs after its anchor too,
+/// as in Word: it was drawn right after its own paragraph, so the lines below came out on top.
+/// Behind Text ones stay under every line, and an In Line with Text one where its line is.
+#[test]
+fn in_front_of_text_objects_are_drawn_after_all_the_pages_text() {
+    let mut d = Document::new();
+    let shape = |wrap| wordcraft_doc::para::InlineObject::Shape {
+        kind: wordcraft_doc::para::ShapeKind::Rectangle,
+        w: 100.0,
+        h: 200.0,
+        fill: Some(wordcraft_doc::fill::Fill::solid(wordcraft_doc::Rgb(0x15, 0x60, 0x82))),
+        stroke: None,
+        stroke_width: 1.0,
+        float: wordcraft_doc::para::Float { wrap, ..Default::default() },
+        story: None,
+        freeform: None,
+        effects: Default::default(),
+        extra: Default::default(),
+    };
+    let mut first = Paragraph::with_text("Anchor", CharProps::default());
+    first.insert_object(0, shape(Wrap::InFrontOfText), &CharProps::default()).unwrap();
+    let mut second = Paragraph::with_text("Under", CharProps::default());
+    second.insert_object(0, shape(Wrap::BehindText), &CharProps::default()).unwrap();
+    d.body = vec![
+        wordcraft_doc::para_block(first),
+        wordcraft_doc::para_block(second),
+        wordcraft_doc::para_block(Paragraph::with_text("Below one", CharProps::default())),
+        wordcraft_doc::para_block(Paragraph::with_text("Below two", CharProps::default())),
+    ];
+    let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+    let items = &l.pages[0].items;
+    let kind = |it: &Placed| match it {
+        Placed::Shape { object: Some(o), .. } if o.path.last() == 0 => "front",
+        Placed::Shape { object: Some(o), .. } if o.path.last() == 1 => "behind",
+        Placed::Lines { .. } => "text",
+        _ => "other",
+    };
+    let order: Vec<&str> = items.iter().map(kind).filter(|k| *k != "other").collect();
+    assert_eq!(order.first(), Some(&"behind"), "{order:?}");
+    assert_eq!(order.last(), Some(&"front"), "{order:?}");
+    assert_eq!(order.iter().filter(|k| **k == "text").count(), 4);
+}
