@@ -973,6 +973,36 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   formula and a caption could be inserted there, and its text could run on to a copy of it. The
   mark is now found anywhere in the page's first paragraph (`cover::front_mark_at`).
 
+## 51. The craft-libs and winprint crates are kept in this repository (23 December 2026)
+
+- WordKu took thirteen crates from `storytold/craft-libs` (proofing, the font store and catalog,
+  PDF writing with its patched krilla, printing, the interface helpers, the web host messages)
+  and two from `storytold/winprint.rs` over git, each at a pinned commit. They are now copies in
+  `vendor/craft-libs` and `vendor/winprint.rs`, taken from those same commits, so a build no
+  longer needs those repositories. Their licences (MIT OR Apache-2.0; winprint BSD-3-Clause) are
+  in the allowlist and are kept with them; where each came from is in the folders' README.
+- The source is unchanged, so the build is the same: `Cargo.lock` keeps every version and only
+  loses the git sources. Tests, examples and benchmarks are left out (some carry font files).
+- The PDF writer's four ICC colour profiles (CC0-1.0) are now files of this repository, so they
+  have rows in `ATTRIBUTION.md`.
+- Still fetched from storytold: the egui and winit forks, the CI workflows
+  (`craft-common-actions`), the bundled fonts (`craft-fonts`) and the language data
+  (`craft-i18n`).
+
+## 52. The egui and winit forks are kept in this repository (23 December 2026)
+
+- The egui crates WordKu took from `storytold/egui` over git are now copies in `vendor/egui`
+  (`egui`, `eframe`, `egui-winit`, `egui_glow`, next to the `epaint` and `egui-wgpu` already
+  there), and winit from `storytold/winit` is in `vendor/winit`, all from the same commits as
+  before. Their licences (MIT OR Apache-2.0; winit Apache-2.0) are kept with them.
+- `ecolor`, `emath`, `epaint_default_fonts`, `egui_extras` and `egui_kittest` were the same in the
+  fork as their crates.io 0.37.0 releases, so they now come from crates.io (no font files enter
+  this repository). Three patch entries that nothing used are gone.
+- The source is unchanged. eframe's default window icon is now a file of this repository, so it
+  has a row in `ATTRIBUTION.md`.
+- No Rust code is fetched from storytold any more. Still fetched: the CI workflows, the bundled
+  fonts and the language data.
+
 ## 53. CI of this repository's own: the gate and the Windows ARM64 build (23 December 2026)
 
 - The gate (`ci.yml` → `gate.yml`) and the Windows ARM64 build (`windows-arm64.yml`) no longer
