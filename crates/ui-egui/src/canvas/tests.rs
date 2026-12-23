@@ -2319,7 +2319,11 @@ fn right_click_on_a_picture_offers_wrap_text() {
     h.step();
     let picked = wordcraft_engine::cmd::objects::object_selection(&h.state().session).map(|(p, _)| p);
     assert_eq!(picked, Some(pos.clone()), "the right-click selected the picture");
-    h.get_by_label_contains("Wrap Text").hover();
+    // The picture is selected, so Picture Format is up with a Wrap Text of its own: the
+    // context menu's is the one below the ribbon.
+    let ribbon = h.state().canvas.page_rects[0].top();
+    let wrap = h.query_all_by_label_contains("Wrap Text").find(|n| n.rect().top() > ribbon).expect("Wrap Text in the context menu");
+    wrap.hover();
     for _ in 0..3 {
         h.step();
     }
