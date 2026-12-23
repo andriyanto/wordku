@@ -1092,3 +1092,16 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - The installers carry the covers (`copy_covers` in `packaging/env.sh`, `package.ps1`, the MSI's
   `CoverPages` group); the Flatpak does not yet. `wordku-support.rev` moves to the commit that
   has them.
+
+## 59. A cover or blank page keeps its end (23 December 2026)
+
+- Backspace at the start of the text after a cover or blank page, and Delete at the end of one,
+  joined the two paragraphs. The page's end went with it (its mark's close and its section), so
+  the page was ordinary text again: it took the text's header, margins and page number, and a
+  canvas or formula could go on it. Both keys now do nothing there
+  (`cover::keep_front_page_end`, asked before the command runs), also with Ctrl.
+- Checked and unchanged, with a test: a shape drawn on the cover, one moved onto it from the
+  text, one pasted at its start or end, Enter and pasted paragraphs before its mark, and
+  Backspace or Delete at its marks all leave it the cover.
+- Still as before: deleting a selection that runs from the cover into the text removes the
+  cover's end with what was selected.

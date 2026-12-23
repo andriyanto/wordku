@@ -810,3 +810,109 @@ fn a_cover_comes_from_a_one_page_template_file() {
     assert_eq!(listed["covers"].as_array().map(Vec::len), Some(2));
     assert!(u.run("insert.listCoverPages", &json!({"dirs": ["relative/folder"]})).is_err());
 }
+
+/// The cover stays the cover whatever is done on its page: a shape drawn on it, one moved onto it
+/// from the text, one pasted at its start or end, Enter and pasted paragraphs before its mark,
+/// Backspace and Delete at its marks. Backspace at the start of the text after it and Delete at
+/// its end do nothing: they joined the two paragraphs, and the cover (or a blank page) became
+/// ordinary text, with the text's header and page number.
+#[test]
+fn the_cover_stays_a_cover_through_edits_on_its_page() {
+    let fresh = || {
+        let mut t = Session::new(wordcraft_doc::Document::from_text("Annual Report"));
+        t.run("layout.margins", &json!({"top": 0, "bottom": 0, "left": 0, "right": 0})).unwrap();
+        t.run("insert.shape", &json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 80, "height": 60})).unwrap();
+        let file = std::path::PathBuf::from(cover_file("Other", "x")).with_file_name("One.docx");
+        crate::io::save_path(&file, &t.doc).unwrap();
+        let mut s = document_with_header(3);
+        s.run("insert.coverPage", &json!({"file": file.to_string_lossy()})).unwrap();
+        s
+    };
+    let top = wordcraft_doc::Path::top;
+    let at = |s: &mut Session, block: usize, off: usize| s.sel = Selection::caret(Pos::new(StoryRef::Body, top(block), off));
+    let len_of = |s: &Session, block: usize| s.doc.para(StoryRef::Body, &top(block)).unwrap().len();
+    let still = |name: &str, s: &mut Session| {
+        assert!(cover_end(&s.doc).is_some(), "{name}: still a cover");
+        assert_eq!((s.doc.sections().len(), pages_of_section(s, 0)), (2, 1), "{name}: a section of its own, one page");
+        let layout = s.layout();
+        assert!(layout.pages[0].header_story.is_none() && layout.pages[1].header_story.is_some(), "{name}: no header on it");
+        assert_eq!(layout.pages[1].number, 1, "{name}");
+        at(s, 0, 0);
+        assert!(s.run("insert.canvasBlock", &json!({})).is_err(), "{name}: no canvas on it");
+    };
+    type Edit = fn(&mut Session, usize);
+    let edits: [(&str, Edit); 11] = [
+        ("Backspace at the text's start", |s, end| {
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+            s.run("text.backspace", &json!({})).unwrap();
+        }),
+        ("Ctrl+Backspace at the text's start", |s, end| {
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+            s.run("text.deleteWordBack", &json!({})).unwrap();
+        }),
+        ("Delete at the cover's end", |s, end| {
+            let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(end)).unwrap().len();
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), len));
+            s.run("text.delete", &json!({})).unwrap();
+        }),
+        ("Delete before the closing mark", |s, end| {
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), 0));
+            s.run("text.delete", &json!({})).unwrap();
+        }),
+        ("Backspace after the closing mark", |s, end| {
+            let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(end)).unwrap().len();
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), len));
+            s.run("text.backspace", &json!({})).unwrap();
+        }),
+        ("Enter and typing before the opening mark", |s, _| {
+            s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+            s.run("text.newParagraph", &json!({})).unwrap();
+            s.run("text.insert", &json!({"text": "typed"})).unwrap();
+        }),
+        ("paragraphs pasted before the opening mark", |s, _| {
+            s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+            s.run("edit.paste", &json!({"text": "one\ntwo\nthree"})).unwrap();
+        }),
+        ("a shape drawn on it", |s, _| {
+            s.run("insert.shape", &json!({"kind": "ellipse", "x": 300, "y": 300, "page": 0, "width": 50, "height": 50})).unwrap();
+        }),
+        ("a shape moved onto it from the text", |s, _| {
+            s.run("insert.shape", &json!({"kind": "ellipse", "x": 300, "y": 300, "page": 1, "width": 50, "height": 50})).unwrap();
+            s.run("arrange.bounds", &json!({"page": 0, "x": 200, "y": 400})).unwrap();
+        }),
+        ("a shape pasted at its start", |s, _| {
+            s.run("insert.shape", &json!({"kind": "ellipse", "x": 300, "y": 300, "page": 1, "width": 50, "height": 50})).unwrap();
+            s.run("edit.copy", &json!({})).unwrap();
+            s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+            s.run("edit.paste", &json!({})).unwrap();
+        }),
+        ("a shape pasted at its end", |s, end| {
+            s.run("insert.shape", &json!({"kind": "ellipse", "x": 300, "y": 300, "page": 1, "width": 50, "height": 50})).unwrap();
+            s.run("edit.copy", &json!({})).unwrap();
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), 0));
+            s.run("edit.paste", &json!({})).unwrap();
+        }),
+    ];
+    for (name, edit) in edits {
+        let mut s = fresh();
+        let end = cover_end(&s.doc).unwrap();
+        edit(&mut s, end);
+        still(name, &mut s);
+    }
+    // A blank page keeps its end the same way, and the text below is as it was.
+    let mut s = document_with_header(3);
+    s.run("insert.blankPage", &json!({})).unwrap();
+    let end = front_end(&s.doc).unwrap();
+    let before = s.doc.plain_text(StoryRef::Body);
+    at(&mut s, end + 1, 0);
+    s.run("text.backspace", &json!({})).unwrap();
+    let len = len_of(&s, end);
+    at(&mut s, end, len);
+    s.run("text.delete", &json!({})).unwrap();
+    assert_eq!((front_pages(&s.doc).len(), s.doc.sections().len()), (1, 2));
+    assert_eq!(s.doc.plain_text(StoryRef::Body), before);
+    // Backspace elsewhere in the text still joins paragraphs.
+    at(&mut s, end + 2, 0);
+    s.run("text.backspace", &json!({})).unwrap();
+    assert_ne!(s.doc.plain_text(StoryRef::Body), before);
+}

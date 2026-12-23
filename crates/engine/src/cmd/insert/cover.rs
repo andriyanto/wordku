@@ -285,6 +285,30 @@ fn front_section(first: &SectionProps) -> SectionProps {
     }
 }
 
+/// Backspace at the start of the text after a cover or blank page, and Delete at the end of
+/// one, do nothing: joining the two paragraphs would take the page's end with it (its mark's
+/// close and its section), and the page would be ordinary text again, with the text's header,
+/// margins and page number. `Some` is the command's result when it is one of these.
+pub fn keep_front_page_end(s: &mut Session, id: &str) -> Option<CmdResult> {
+    let back = matches!(id, "text.backspace" | "text.deleteWordBack");
+    if !back && !matches!(id, "text.delete" | "text.deleteWordForward") {
+        return None;
+    }
+    let at = &s.sel.focus;
+    if !s.sel.is_collapsed() || at.story != StoryRef::Body || at.path.depth() != 0 {
+        return None;
+    }
+    let block = at.path.last();
+    let ends = front_pages(&s.doc);
+    let held = if back {
+        at.off == 0 && block > 0 && ends.iter().any(|(end, _)| end + 1 == block)
+    } else {
+        ends.iter().any(|(end, _)| *end == block)
+            && s.doc.para(StoryRef::Body, &at.path).is_some_and(|p| at.off >= p.len().saturating_sub(wordcraft_doc::para::OBJ.len_utf8()))
+    };
+    held.then(|| sel_result(s))
+}
+
 /// Most cover and blank pages put back on their page after one edit (each move is one page).
 const MAX_FRONT_FIXES: usize = 64;
 
