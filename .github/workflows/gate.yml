@@ -1,0 +1,115 @@
+name: Gate
+
+# WordKu's quality gate (`cargo xtask ci`: fmt, clippy -D warnings, tests, assets, layers, wasm),
+# written for this repository. ci.yml runs it for every pull request and every push to main; its
+# check, `gate / gate (ubuntu-24.04)`, is the one the branch ruleset of main requires, so the job
+# names here must stay as they are.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: "Runners to gate on, as a JSON array"
+        type: string
+        default: '["ubuntu-24.04"]'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Line tables keep backtraces useful at a fraction of full debug info's size.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # The craft-fonts commit the app is built with (the same in release builds).
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+
+jobs:
+  gate:
+    name: gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned craft-i18n commit
+        id: i18n
+        shell: bash
+        run: |
+          rev=$(tr -d '[:space:]' < craft-i18n.rev)
+          # A malformed file must not reach the checkout below as a ref.
+          if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error file=craft-i18n.rev::expected one 40-character commit SHA"
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
+      # Language data for proofing (spelling word lists, hyphenation patterns): without it the
+      # proofing tests fail.
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.rev }}
+          path: craft-i18n
+          persist-credentials: false
+
+      # The fonts the app embeds. CRAFT_FONTS_REQUIRED makes a build that lost them fail here,
+      # as a release build would.
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+
+      - name: Point the build at craft-i18n and craft-fonts
+        shell: bash
+        run: |
+          {
+            echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/craft-i18n"
+            echo "CRAFT_I18N_REQUIRED=1"
+            echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/craft-fonts"
+            echo "CRAFT_FONTS_REQUIRED=1"
+          } >> "$GITHUB_ENV"
+
+      # The tests and the wasm check need more room than a fresh runner has free.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev \
+            libxi-dev libgtk-3-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+
+      # `cargo xtask test` uses nextest when it is installed (faster, one process per test).
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest@0.9.150
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests read the cache main writes; only main saves it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Gate
+        run: cargo xtask ci
+
+      # The build must not need a different Cargo.lock than the one committed.
+      - name: Lockfile unchanged
+        run: git diff --exit-code -- Cargo.lock

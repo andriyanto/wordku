@@ -1002,3 +1002,17 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   has a row in `ATTRIBUTION.md`.
 - No Rust code is fetched from storytold any more. Still fetched: the CI workflows, the bundled
   fonts and the language data.
+
+## 53. CI of this repository's own: the gate and the Windows ARM64 build (23 December 2026)
+
+- The gate (`ci.yml` → `gate.yml`) and the Windows ARM64 build (`windows-arm64.yml`) no longer
+  call `storytold/craft-common-actions`. That repository has no licence, so nothing was copied
+  from it; the workflows are written here from scratch and do the same jobs: the gate runs
+  `cargo xtask ci` on Ubuntu 24.04 with craft-i18n and craft-fonts checked out, and checks that
+  `Cargo.lock` is unchanged; the ARM64 job builds the MSI with `packaging/windows/package.ps1` on
+  an x64 runner, then installs it for the current user on a Windows 11 ARM64 runner, checks that
+  `wordku.exe` and `wordku-cli.exe` are ARM64 programs, runs `wordku-cli commands` and uninstalls.
+- The gate's check keeps its name, `gate / gate (ubuntu-24.04)`, which the branch ruleset of
+  `main` requires.
+- Still calling craft-common-actions: the release workflows, FreeBSD, Nix, packaging lint,
+  SonarCloud and the printing checks.
