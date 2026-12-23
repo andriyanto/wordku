@@ -37,7 +37,6 @@ this repository no longer has.
 | Linux | x86_64 and aarch64 `.AppImage` (+ `.zsync` for AppImageUpdate), `.flatpak` bundle, `.deb`, `.rpm`, `.tar.gz`; Flathub manifest | checksums |
 | Linux riscv64 | `.tar.gz` (cross-compiled on `ubuntu-24.04`, glibc >= 2.39; CLI smoke-tested under QEMU) | checksums |
 | FreeBSD | x86_64 `.tar.gz` | checksums |
-| Web | `wordcraft-web-<version>.zip` (static site: `index.html`, wasm, glue) | none |
 
 3. The run drafts a GitHub Release `WordCraft v<version>` with `SHA256SUMS.txt`; review and publish it.
 
@@ -46,8 +45,8 @@ synced from the release manager's machine. Missing secrets
 produce unsigned builds with a warning, so forks still build.
 
 Local packaging: `packaging/macos/package.sh --arch universal`, `packaging/windows/package.ps1`,
-`packaging/linux/package.sh` (then `packaging/linux/flatpak-bundle.sh` for the Flatpak), `packaging/web/package.sh`.
+`packaging/linux/package.sh` (then `packaging/linux/flatpak-bundle.sh` for the Flatpak).
 
 Dry run: `gh workflow run release.yml --ref <branch>` builds the unsigned jobs (version, Linux,
-Linux riscv64, Flatpak, FreeBSD, web) on any branch; the signing jobs are refused there by the `release`
+Linux riscv64, Flatpak, FreeBSD) on any branch; the signing jobs are refused there by the `release`
 environment's branch rule, so no draft release is made.

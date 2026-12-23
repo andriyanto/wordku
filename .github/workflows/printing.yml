@@ -8,7 +8,6 @@ on:
       - 'Cargo*'
       - 'wordku-support.rev'
       - 'apps/wordcraft/**'
-      - 'apps/wordcraft-web/**'
       - 'crates/ui-egui/**'
       - '.github/workflows/printing.yml'
   push:
@@ -17,7 +16,6 @@ on:
       - 'Cargo*'
       - 'wordku-support.rev'
       - 'apps/wordcraft/**'
-      - 'apps/wordcraft-web/**'
       - 'crates/ui-egui/**'
       - '.github/workflows/printing.yml'
   workflow_dispatch:
@@ -105,7 +103,3 @@ jobs:
 
       - name: Native app and UI tests
         run: cargo test -p wordcraft -p wordcraft-ui-egui --locked
-
-      - name: Browser compatibility
-        if: runner.os == 'Linux'
-        run: cargo check -p wordcraft-web --target wasm32-unknown-unknown --locked

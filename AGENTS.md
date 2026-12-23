@@ -22,7 +22,7 @@ This is `andriyanto/wordku`: **WordKu**, developed on its own by its owner (it w
 1. **Never crash.** Non-test code does not panic and has no `unsafe`. Return errors, treat input as hostile, and bound recursion and allocations. New production crate roots copy the `deny` attribute from an existing crate: `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic`, `clippy::unimplemented`, `clippy::todo`, `clippy::unreachable`. Every crash fix comes with a test that panicked before the fix.
 2. **Clean room.** Learn from observed behaviour and public specifications. Do not copy another product's code, assets, strings or artwork. Check a dependency's licence before adding it.
 3. **Assets and fonts.** Every asset is original or suitably licensed, and is recorded in `ATTRIBUTION.md` in the same change. Font files are not kept in this repository.
-4. **Rust only.** No handwritten JavaScript or TypeScript, and no Tauri, Electron or webview shell. Preserve the existing web build.
+4. **Rust only.** No handwritten JavaScript or TypeScript, and no Tauri, Electron or webview shell. WordKu is built for Windows, macOS and Linux; there is no web build (it was removed on 23 December 2026).
 5. **Time goes through `jiff`.** Do not hand-roll calendar conversion. (It was `chrono` until 20 November 2026, when chrono was declared unmaintained, RUSTSEC-2026-0543.)
 6. **The output must not change by accident.** A change meant to save time or memory is compared with the build before it: rendered pages and conversions byte for byte, and for the layout, against the document laid out from scratch (`wordcraft_layout::verify_against_full`).
 
@@ -47,7 +47,7 @@ Dependencies and assets use SPDX identifiers. An expression is allowed when ever
 
 # WordCraft — instructions for agents
 
-WordCraft is a clean-room, open-source, Rust-native word processor targeting Microsoft Word parity — and going further on speed, openness and agent control. It runs natively on macOS, Windows, Linux and BSD, and on the web via WASM. Sibling projects of the original: `../photocraft` (Photoshop), `../vectorcraft` (Illustrator), `../filmcraft` (Premiere), `../lightcraft` (Lightroom), `../pdfcraft` (Acrobat), `../effectcraft` (After Effects), `../designcraft` (InDesign).
+WordCraft is a clean-room, open-source, Rust-native word processor targeting Microsoft Word parity — and going further on speed, openness and agent control. It runs natively on Windows, macOS and Linux (the original also ran on the web via WASM; this repository's web build was removed on 23 December 2026). Sibling projects of the original: `../photocraft` (Photoshop), `../vectorcraft` (Illustrator), `../filmcraft` (Premiere), `../lightcraft` (Lightroom), `../pdfcraft` (Acrobat), `../effectcraft` (After Effects), `../designcraft` (InDesign).
 
 ## Start every session here
 Read [`docs/technical-note-changes.md`](docs/technical-note-changes.md) for what this repository changed and what is still open, then [`ROADMAP.md`](ROADMAP.md), [`docs/gaps.md`](docs/gaps.md) and [`docs/roadmap.md`](docs/roadmap.md) (those three are the original project's, as of the copy). `plan/` is an optional gitignored notebook. Do not ask for it and do not stop when it is absent.
@@ -84,16 +84,16 @@ People trust WordCraft with their writing; a crash loses their work. **This outr
 | L4 | `engine` | Session, undo, **command registry**, Word feature catalog, samples, I/O dispatch |
 | L5 | `mcp` | MCP server (headless or bridged to the app) |
 | L6 | `ui-egui` | Word-style egui front end (swappable) |
-| apps | `apps/wordcraft`, `apps/wordcraft-cli`, `apps/wordcraft-web` | binaries |
+| apps | `apps/wordcraft`, `apps/wordcraft-cli` | binaries |
 | vendor | `craft-proof` (a copy of craft-libs' in `vendor/craft-libs`, used as `wordcraft-proof`, sits at L1) | proofing: spelling, grammar, hyphenation; its word lists and patterns are craft-i18n's `language-data/` (`CRAFT_I18N_DIR`) |
 
 - **Everything is a command.** User-visible behaviour = a `CommandSpec` in `crates/engine/src/cmd/*.rs` (id, label, ribbon location, shortcut, params doc, `enabled`, `run`) + tests. UI-only commands (`ui.*`) live in `crates/ui-egui/src/lib.rs`. The ribbon, shortcuts, command search, CLI, control channel and MCP all dispatch by id. Programmatic calls never open dialogs.
 - **Parity is measured:** `crates/engine/src/catalog.rs` lists Word's ribbon/menu features with command ids. `cargo xtask parity` writes `docs/parity-checklist.md`; a test enforces a floor that only rises. Implement missing ids to raise it.
 - **Layering** is enforced by `cargo xtask layers`. Nothing below L6 depends on egui/eframe/winit/rfd. The UI is thin and reads `Session` state; colours come from `theme::Tokens`.
-- **Rust only** (no handwritten JS/TS). **Never break wasm** (`cargo xtask wasm`).
+- **Rust only** (no handwritten JS/TS). Code under `cfg(target_arch = "wasm32")` is left from the web build and is no longer built or checked; remove it when you touch it.
 
 ## Quality gates
-Before every commit: `cargo xtask ci` (fmt, clippy -D warnings, tests, assets, layers, wasm). Commit after every arc of work that builds, with a task id in the message (`M2.1: line spacing dialog`).
+Before every commit: `cargo xtask ci` (fmt, clippy -D warnings, tests, assets, layers). Commit after every arc of work that builds, with a task id in the message (`M2.1: line spacing dialog`).
 
 ## Typing behaves like Word
 Typing, Enter, Backspace, Tab, lists, AutoCorrect and AutoFormat follow Word's observed behaviour in [`docs/typing-parity.md`](docs/typing-parity.md), pinned by `crates/engine/src/tests/typing.rs` (keys go through the same commands as the keyboard). Change behaviour, doc and tests together; a typing fix lands with a test there. Compare headlessly (`ui_shot`); don't drive GUIs with keystrokes on the shared machine.
