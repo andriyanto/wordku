@@ -58,6 +58,40 @@ pub(crate) fn notes_and_boxes(o: &InlineObject) -> Vec<(u32, &'static [PartKind]
     }
 }
 
+/// [`walk`] for the paragraphs that hold an object only, each with its path: a pass over a long
+/// document that looks for drawings, formulas or fields makes no path for the paragraphs of
+/// plain text, which are nearly all of them.
+pub(crate) fn walk_object_paras<'a>(bl: &'a Blocks, prefix: &mut Vec<u32>, out: &mut Vec<(Path, &'a para::Paragraph)>, depth: usize) {
+    if depth > PARA_WALK_DEPTH {
+        return;
+    }
+    for (i, b) in bl.iter().enumerate() {
+        crate::work::steps(1);
+        match &**b {
+            Block::Para(p) => {
+                if !p.objects.is_empty() {
+                    prefix.push(i as u32);
+                    out.push((Path(prefix.clone()), p));
+                    prefix.pop();
+                }
+            }
+            Block::Table(t) => {
+                prefix.push(i as u32);
+                for (r, row) in t.rows.iter().enumerate() {
+                    for (c, cell) in row.cells.iter().enumerate() {
+                        prefix.push(r as u32);
+                        prefix.push(c as u32);
+                        walk_object_paras(&cell.blocks, prefix, out, depth + 1);
+                        prefix.pop();
+                        prefix.pop();
+                    }
+                }
+                prefix.pop();
+            }
+        }
+    }
+}
+
 pub(crate) fn walk(bl: &Blocks, prefix: &mut Vec<u32>, out: &mut Vec<Path>, depth: usize) {
     if depth > PARA_WALK_DEPTH {
         return;

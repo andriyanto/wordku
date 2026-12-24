@@ -1,5 +1,5 @@
 use super::doc_state::{CellRange, EDIT_MARKS, Selection};
-use super::{CharProps, Document, PartKind, Path, Pos, Session, StoryRef, ViewMode, untitled_name};
+use super::{CharProps, Document, PartKind, Pos, Session, StoryRef, ViewMode, untitled_name};
 
 impl Session {
     /// Remember the caret as the place of an edit, for Go Back. Edits in the same paragraph as
@@ -205,11 +205,6 @@ impl Session {
     /// other Letter regions, A4 elsewhere (#838). Margins stay 2.54 cm (1") all round.
     pub fn blank_document(&self) -> Document {
         blank_document(&self.region())
-    }
-
-    /// The paragraph path the caret is in.
-    pub fn caret_path(&self) -> &Path {
-        &self.sel.focus.path
     }
 
     pub fn story(&self) -> StoryRef {

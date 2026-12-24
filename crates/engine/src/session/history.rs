@@ -53,12 +53,6 @@ impl Session {
         self.equation_join_next = true;
     }
 
-    /// Discard an equation replacement join that received no replacement (for example an empty
-    /// commit), so it cannot join a later composition's typing.
-    pub fn clear_equation_join(&mut self) {
-        self.equation_join_next = false;
-    }
-
     /// Make the next `text.insert` at the current selection join a successful body
     /// `DeleteSurrounding`'s undo step. Unlike [`Self::join_next_undo`], the promise is scoped to
     /// that exact replacement: any other command consumes and discards it, so an intervening

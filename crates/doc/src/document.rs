@@ -283,6 +283,18 @@ impl Document {
         out
     }
 
+    /// The paragraphs of a story that hold an object (a drawing, a picture, an equation, a field
+    /// mark…), each with its path, in document order (tables descended, depth-limited as
+    /// [`Self::para_paths`]). For a pass that looks for objects: it costs a path only where there
+    /// is one to look at.
+    pub fn paras_with_objects(&self, s: StoryRef) -> Vec<(Path, &crate::para::Paragraph)> {
+        let mut out = Vec::new();
+        if let Some(bl) = self.story(s) {
+            crate::text_walk::walk_object_paras(bl, &mut Vec::new(), &mut out, 0);
+        }
+        out
+    }
+
     /// First and last positions of a story.
     pub fn start_of(&self, s: StoryRef) -> Pos {
         let path = self.para_paths(s).into_iter().next().unwrap_or_else(|| Path::top(0));
