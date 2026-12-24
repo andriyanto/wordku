@@ -34,6 +34,8 @@ mod styles;
 use bookmarks::bookmark_at_caret;
 #[cfg(test)]
 use bookmarks::bookmark_names;
+#[cfg(test)]
+pub(crate) use chrome::dialog_placed_in_tests;
 pub use chrome::show;
 pub(crate) use chrome::{
     block_behind, buttons, cancel_key_pressed, color_menu, drag_by_title_bar, forget_nudge, ok_cancel_responses, release_keyboard,

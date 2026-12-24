@@ -1415,3 +1415,60 @@ Limits, and what was not tried.
   that says nothing of its usage shows no line.
 - Not shown: a cost. Claude Code reports an estimate in dollars, which is not what a
   subscription is charged, so the pane leaves it out.
+
+## 71. Audit: what a window keeps is its own with several documents open (24 December 2026)
+
+Asked: an audit of the code for things that go wrong once a second or a third document is open.
+The audit followed one question through the interface: where is something kept between frames,
+and is it kept for the window (or the document) it belongs to? Every window draws on every
+frame, each with its own document made the active one, so a value kept once for the whole app is
+read and written by every window in turn. Six faults of that kind were found and fixed; each
+has a test with two or three windows that fails without its fix.
+
+- **The ribbon stayed faded with two windows on different tabs.** The tab animations (the
+  content's slide, the underline, the contextual tabs coming and leaving) were kept in egui's
+  memory under one id. Two windows on different tabs began each other's slide again on every
+  frame: the content stayed at the start of it (a fifth as opaque, 14 points aside), a
+  contextual tab of one window kept "leaving" the other, and the frames never stopped. They are
+  kept per window now (`ribbon/tabs.rs`, the id from `WordApp::window_id`). With animations off
+  it did not show.
+- **A dialog could not be moved with a second window open.** The frames a dialog has been
+  centred for were kept once; a window with no dialog forgot them on every frame, so the dialog
+  was centred again each frame (`dialogs/chrome.rs`).
+- **Print preview could show another document's pages.** The preview's layout and page pictures
+  were kept by the document's revision alone, which is a count of one document's changes: two
+  files just opened are both at the same one. They are kept by the document and its revision
+  now (`print_page.rs`). In the test the first document's preview showed the 16 pages of the
+  second.
+- **The AI Agent typed into whichever document was active.** A text half typed went on in the
+  document of the window the user clicked, at a caret that was the first document's (in the
+  test: "offset 43 is not a character boundary"), and what a request changed was merged into
+  one undo step in the wrong document's history. A request now belongs to the document that was
+  open when it was sent: its typing, its commands (addressed to that document through the
+  control channel's `doc`) and its undo step stay there, and the window the user went to is left
+  alone. If that document is closed, the agent is told so.
+- **The formula picker came back as soon as it was closed**, with a second document open whose
+  caret was not in a formula: that window forgot the block the picker was put away for on every
+  frame. Kept per window now, with the picker's tab and category.
+- **A Format Shape drag lost its undo step, or took another document's.** The undo mark of a
+  drag in the pane was kept once: another window's pane took it as soon as it drew and merged
+  its own document's steps by it, or a window with the pane closed forgot it. Kept per window
+  now, with the gradient stop being edited.
+- Of the same kind, fixed with them: the message of a failed open or Save As on the File pages
+  (a window with File closed forgot it), the request a dialog's colour field makes for More
+  Colors (the Colors dialog could open over another document), and the label being typed in
+  Canvas › Label.
+
+Also checked, and found right: what the session keeps per document (the formulas' issues are
+swapped with the document; the clipboard and the counts cache are the app's on purpose), the
+caches a window drops when it shows another document (`sync_document`,
+`CanvasState::show_other_document`), the print queue (it holds the pages already made), and the
+caches keyed by document and revision (accessibility, language packs).
+
+A test now does the fork's own features in a first, a second and a third document in turn (a
+canvas with symbols, a shape and its line, a formula, a text typed by the agent) and checks that
+each lands in its document, leaves the other two as they were, and is undone by its own history.
+
+Not covered: this was not a reading of every line. The engine's commands were not audited one
+by one (their own tests and the two fuzzers run in CI), and nothing was run on Windows or macOS,
+where each window is a real one.

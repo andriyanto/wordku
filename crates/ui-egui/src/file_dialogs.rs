@@ -395,14 +395,15 @@ impl WordApp {
     fn fail_save_as(&mut self, error: &str) {
         self.status(error.to_string());
         if let Some(ctx) = self.ctx.clone() {
-            ctx.data_mut(|d| d.insert_temp(crate::backstage::save_as_error_id(), error.to_string()));
+            let id = crate::backstage::save_as_error_id(self);
+            ctx.data_mut(|d| d.insert_temp(id, error.to_string()));
         }
     }
 
     /// Drop a Save As page error once a later attempt has actually saved.
     fn clear_save_as_error(&mut self) {
         if let Some(ctx) = self.ctx.clone() {
-            crate::backstage::forget_save_as_error(&ctx);
+            crate::backstage::forget_save_as_error(self, &ctx);
         }
     }
 

@@ -204,8 +204,12 @@ fn underline_at(u: &Underline, now: f64) -> (f32, f32) {
     (egui::lerp(u.from.0..=u.to.0, e), egui::lerp(u.from.1..=u.to.1, e))
 }
 
-pub(super) fn slide_underline(ui: &egui::Ui, tab: &str, target: egui::Rect, color: egui::Color32, now: f64, animate: bool) {
-    let id = egui::Id::unique("tab_underline");
+/// `window` in these functions is the id of the window being drawn ([`WordApp::window_id`]): each
+/// window keeps its own tab animations. Kept once for all windows, two windows on different tabs
+/// started each other's animations again on every frame: the ribbon's content stayed faded and
+/// shifted, as at the start of its slide, and the frames never stopped.
+pub(super) fn slide_underline(ui: &egui::Ui, window: egui::Id, tab: &str, target: egui::Rect, color: egui::Color32, now: f64, animate: bool) {
+    let id = window.with("tab_underline");
     let prev: Option<Underline> = ui.ctx().data(|d| d.get_temp(id));
     let snap = Underline { tab: tab.to_owned(), from: (target.center().x, target.width()), to: (target.center().x, target.width()), start: now };
     let next = match prev {
@@ -229,8 +233,8 @@ struct TabChange {
     dir: f32,
 }
 
-pub(super) fn tab_content_entry(ctx: &egui::Context, tab: &str, index: usize, now: f64, animate: bool) -> (f32, f32) {
-    let id = egui::Id::unique("ribbon_tab_change");
+pub(super) fn tab_content_entry(ctx: &egui::Context, window: egui::Id, tab: &str, index: usize, now: f64, animate: bool) -> (f32, f32) {
+    let id = window.with("ribbon_tab_change");
     let prev: Option<TabChange> = ctx.data(|d| d.get_temp(id));
     let next = match prev {
         Some(p) if p.tab != tab => TabChange {
@@ -260,8 +264,14 @@ pub(super) fn tab_content_entry(ctx: &egui::Context, tab: &str, index: usize, no
 }
 
 /// Track contextual tabs between frames and return those still animating out.
-pub(super) fn note_contextual_tabs(ctx: &egui::Context, shown: &[(&str, usize)], now: f64, animate: bool) -> Vec<(String, usize, f64)> {
-    let (shown_id, leaving_id) = (egui::Id::unique("contextual_tabs_shown"), egui::Id::unique("contextual_tabs_leaving"));
+pub(super) fn note_contextual_tabs(
+    ctx: &egui::Context,
+    window: egui::Id,
+    shown: &[(&str, usize)],
+    now: f64,
+    animate: bool,
+) -> Vec<(String, usize, f64)> {
+    let (shown_id, leaving_id) = (window.with("contextual_tabs_shown"), window.with("contextual_tabs_leaving"));
     let prev: Option<Vec<(String, usize)>> = ctx.data(|d| d.get_temp(shown_id));
     let mut leaving: Vec<(String, usize, f64)> = ctx.data(|d| d.get_temp(leaving_id)).unwrap_or_default();
     leaving.retain(|(n, _, start)| animate && now - start < TAB_ENTRY_SECS && !shown.iter().any(|(s, _)| s == n));
@@ -275,7 +285,7 @@ pub(super) fn note_contextual_tabs(ctx: &egui::Context, shown: &[(&str, usize)],
         .collect();
     if let Some(prev) = prev {
         for (tab, _) in shown_with_ghosts.iter().filter(|(t, _)| !prev.iter().any(|(p, _)| p == t)) {
-            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("contextual_tab_entry", *tab)), now));
+            ctx.data_mut(|d| d.insert_temp(window.with(("contextual_tab_entry", *tab)), now));
         }
         for (tab, at) in prev.iter().filter(|(p, _)| animate && !shown_with_ghosts.iter().any(|(s, _)| s == p)) {
             if !leaving.iter().any(|(n, _, _)| n == tab) {
@@ -291,8 +301,8 @@ pub(super) fn note_contextual_tabs(ctx: &egui::Context, shown: &[(&str, usize)],
 }
 
 /// Return a newly shown contextual tab's progress, requesting frames until it settles.
-pub(super) fn tab_entry(ctx: &egui::Context, tab: &str, now: f64, animate: bool) -> f32 {
-    let start: Option<f64> = ctx.data(|d| d.get_temp(egui::Id::unique(("contextual_tab_entry", tab))));
+pub(super) fn tab_entry(ctx: &egui::Context, window: egui::Id, tab: &str, now: f64, animate: bool) -> f32 {
+    let start: Option<f64> = ctx.data(|d| d.get_temp(window.with(("contextual_tab_entry", tab))));
     let Some(start) = start.filter(|_| animate) else { return 1.0 };
     let p = ((now - start) / TAB_ENTRY_SECS).clamp(0.0, 1.0) as f32;
     if p < 1.0 {
@@ -409,26 +419,37 @@ pub fn in_table_public(app: &WordApp) -> bool {
     app.session.sel.focus.path.cell().is_some()
 }
 
+/// For tests: when the content of the ribbon of window `window` last began to slide in, and how
+/// many contextual tabs are still leaving it.
+#[cfg(test)]
+pub(crate) fn kept_for_tests(ctx: &egui::Context, window: egui::Id) -> (Option<f64>, usize) {
+    let change: Option<TabChange> = ctx.data(|d| d.get_temp(window.with("ribbon_tab_change")));
+    let leaving: Vec<(String, usize, f64)> = ctx.data(|d| d.get_temp(window.with("contextual_tabs_leaving"))).unwrap_or_default();
+    (change.map(|c| c.start), leaving.len())
+}
+
 #[cfg(test)]
 mod transition_tests {
+    /// The window these tests draw in.
+    const W: egui::Id = egui::Id::NULL;
     use super::*;
 
     /// Contextual tabs absent on the first frame do not animate; a newly shown one eases to rest.
     #[test]
     fn a_new_contextual_tab_eases_in() {
         let ctx = egui::Context::default();
-        note_contextual_tabs(&ctx, &[("Table Design", 1)], 1.0, true);
-        assert_eq!(tab_entry(&ctx, "Table Design", 1.0, true), 1.0, "tabs already there do not slide");
-        note_contextual_tabs(&ctx, &[("Table Design", 1), ("Picture Format", 2)], 2.0, true);
-        let at = |secs: f64| tab_entry(&ctx, "Picture Format", 2.0 + secs, true);
+        note_contextual_tabs(&ctx, W, &[("Table Design", 1)], 1.0, true);
+        assert_eq!(tab_entry(&ctx, W, "Table Design", 1.0, true), 1.0, "tabs already there do not slide");
+        note_contextual_tabs(&ctx, W, &[("Table Design", 1), ("Picture Format", 2)], 2.0, true);
+        let at = |secs: f64| tab_entry(&ctx, W, "Picture Format", 2.0 + secs, true);
         assert_eq!(at(0.0), 0.0);
         let (a, b, c) = (at(0.1), at(0.2), at(TAB_ENTRY_SECS));
         assert!(0.0 < a && a < b && b < c && c == 1.0, "{a} {b} {c}");
         assert!(a > 0.1 / TAB_ENTRY_SECS as f32, "faster than linear at the start: {a}");
         assert!(c - b < b - a, "slower at the end: {a} {b} {c}");
-        assert_eq!(tab_entry(&ctx, "Picture Format", 2.0, false), 1.0, "animations off");
-        note_contextual_tabs(&ctx, &[("Table Design", 1), ("Picture Format", 2)], 3.0, true);
-        assert_eq!(tab_entry(&ctx, "Picture Format", 3.0, true), 1.0, "staying shown does not restart it");
+        assert_eq!(tab_entry(&ctx, W, "Picture Format", 2.0, false), 1.0, "animations off");
+        note_contextual_tabs(&ctx, W, &[("Table Design", 1), ("Picture Format", 2)], 3.0, true);
+        assert_eq!(tab_entry(&ctx, W, "Picture Format", 3.0, true), 1.0, "staying shown does not restart it");
     }
 
     /// A departing contextual tab remains for one exit and stops when motion is disabled.
@@ -436,16 +457,16 @@ mod transition_tests {
     fn a_contextual_tab_that_goes_away_leaves_gently() {
         let ctx = egui::Context::default();
         let both = [("Table Design", 1), ("Picture Format", 2)];
-        assert!(note_contextual_tabs(&ctx, &both, 1.0, true).is_empty());
-        let leaving = note_contextual_tabs(&ctx, &both[..1], 2.0, true);
+        assert!(note_contextual_tabs(&ctx, W, &both, 1.0, true).is_empty());
+        let leaving = note_contextual_tabs(&ctx, W, &both[..1], 2.0, true);
         assert_eq!(leaving, vec![("Picture Format".to_string(), 2, 2.0)]);
-        assert_eq!(note_contextual_tabs(&ctx, &both[..1], 2.2, true).len(), 1, "still leaving");
-        assert!(note_contextual_tabs(&ctx, &both[..1], 2.0 + TAB_ENTRY_SECS + 0.01, true).is_empty(), "gone");
-        assert!(note_contextual_tabs(&ctx, &both, 4.0, true).is_empty());
-        assert!(note_contextual_tabs(&ctx, &both[..1], 5.0, false).is_empty(), "animations off");
-        note_contextual_tabs(&ctx, &both, 6.0, true);
-        note_contextual_tabs(&ctx, &both[..1], 7.0, true);
-        assert!(note_contextual_tabs(&ctx, &both, 7.1, true).is_empty(), "back again");
+        assert_eq!(note_contextual_tabs(&ctx, W, &both[..1], 2.2, true).len(), 1, "still leaving");
+        assert!(note_contextual_tabs(&ctx, W, &both[..1], 2.0 + TAB_ENTRY_SECS + 0.01, true).is_empty(), "gone");
+        assert!(note_contextual_tabs(&ctx, W, &both, 4.0, true).is_empty());
+        assert!(note_contextual_tabs(&ctx, W, &both[..1], 5.0, false).is_empty(), "animations off");
+        note_contextual_tabs(&ctx, W, &both, 6.0, true);
+        note_contextual_tabs(&ctx, W, &both[..1], 7.0, true);
+        assert!(note_contextual_tabs(&ctx, W, &both, 7.1, true).is_empty(), "back again");
     }
 
     #[test]
@@ -455,6 +476,7 @@ mod transition_tests {
             ctx.run_ui(egui::RawInput { time: Some(now), ..Default::default() }, |ui| {
                 slide_underline(
                     ui,
+                    W,
                     tab,
                     egui::Rect::from_min_size(egui::pos2(x - 25.0, 10.0), egui::vec2(50.0, 3.0)),
                     egui::Color32::WHITE,
@@ -467,7 +489,15 @@ mod transition_tests {
         draw("Home", 40.0, 1.0);
         draw("Insert", 140.0, 2.0);
         let frame = ctx.run_ui(egui::RawInput { time: Some(2.1), ..Default::default() }, |ui| {
-            slide_underline(ui, "Draw", egui::Rect::from_min_size(egui::pos2(215.0, 10.0), egui::vec2(50.0, 3.0)), egui::Color32::WHITE, 2.1, true);
+            slide_underline(
+                ui,
+                W,
+                "Draw",
+                egui::Rect::from_min_size(egui::pos2(215.0, 10.0), egui::vec2(50.0, 3.0)),
+                egui::Color32::WHITE,
+                2.1,
+                true,
+            );
         });
         assert!(!frame.shapes.is_empty());
     }
@@ -475,12 +505,12 @@ mod transition_tests {
     #[test]
     fn tab_content_motion_comes_from_the_new_tab_side() {
         let ctx = egui::Context::default();
-        assert_eq!(tab_content_entry(&ctx, "Home", 1, 1.0, true), (1.0, 0.0));
-        let (p, dir) = tab_content_entry(&ctx, "Insert", 2, 2.0, true);
+        assert_eq!(tab_content_entry(&ctx, W, "Home", 1, 1.0, true), (1.0, 0.0));
+        let (p, dir) = tab_content_entry(&ctx, W, "Insert", 2, 2.0, true);
         assert_eq!((p, dir), (0.0, 1.0));
-        let (p, dir) = tab_content_entry(&ctx, "Home", 1, 2.05, true);
+        let (p, dir) = tab_content_entry(&ctx, W, "Home", 1, 2.05, true);
         assert!(p < 1.0);
         assert_eq!(dir, -1.0);
-        assert_eq!(tab_content_entry(&ctx, "Draw", 3, 3.0, false), (1.0, 0.0));
+        assert_eq!(tab_content_entry(&ctx, W, "Draw", 3, 3.0, false), (1.0, 0.0));
     }
 }

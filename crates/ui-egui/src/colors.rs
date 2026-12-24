@@ -252,14 +252,16 @@ fn recent_id() -> Id {
     Id::unique("wordcraft.recentColors")
 }
 
-/// Stable storage id for the pending More Colors request.
-fn request_id() -> Id {
-    Id::unique("wordcraft.moreColorsRequest")
+/// Storage id for the pending More Colors request of the window being drawn. It is the window's
+/// own: kept once for all windows, the request a dialog's field made was taken by whichever
+/// window drew next, and the Colors dialog opened over another document.
+fn request_id(ctx: &egui::Context) -> Id {
+    Id::unique("wordcraft.moreColorsRequest").with(ctx.viewport_id())
 }
 
-/// Stable storage id for the Colors dialog's open flag.
-fn open_flag_id() -> Id {
-    Id::unique("wordcraft.colorsDialogOpen")
+/// Storage id for the Colors dialog's open flag in the window being drawn.
+fn open_flag_id(ctx: &egui::Context) -> Id {
+    Id::unique("wordcraft.colorsDialogOpen").with(ctx.viewport_id())
 }
 
 /// Removes and returns a temporary value.
@@ -354,7 +356,8 @@ pub fn field_menu(ui: &mut Ui, theme: &[Rgb], id: Id, value: &mut String) {
         }
         Some(Pick::More) => {
             let current = parse(value);
-            ui.data_mut(|d| d.insert_temp(request_id(), FieldRequest(id, current)));
+            let request = request_id(ui.ctx());
+            ui.data_mut(|d| d.insert_temp(request, FieldRequest(id, current)));
             ui.close();
         }
         None => {}
@@ -370,7 +373,8 @@ pub fn take_field(ctx: &egui::Context, id: Id, value: &mut String) {
 
 /// Whether the Colors dialog was open last frame: dialogs under it leave Enter and Escape to it.
 pub fn is_open(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(open_flag_id())).unwrap_or(false)
+    let flag = open_flag_id(ctx);
+    ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -445,11 +449,13 @@ impl ColorsDialog {
 /// Draws the Colors dialog if it is open (and opens it for a dialog field that asked).
 pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(recent_id(), app.ui.recent_colors.clone()));
-    if let Some(FieldRequest(id, current)) = ctx.data_mut(|d| take::<FieldRequest>(d, request_id())) {
+    // The ids first: they read the context, which must not be done while its data is held.
+    let (request, flag) = (request_id(ctx), open_flag_id(ctx));
+    if let Some(FieldRequest(id, current)) = ctx.data_mut(|d| take::<FieldRequest>(d, request)) {
         app.colors = Some(ColorsDialog::new(current, Target::Field(id)));
     }
     let Some(mut d) = app.colors.take() else {
-        ctx.data_mut(|m| m.insert_temp(open_flag_id(), false));
+        ctx.data_mut(|m| m.insert_temp(flag, false));
         return;
     };
     let resp = egui::Modal::new(Id::unique("wordcraft.colorsDialog")).show(ctx, |ui| body(ui, &mut d));
@@ -462,7 +468,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     }
     match done {
         Some(ok) => {
-            ctx.data_mut(|m| m.insert_temp(open_flag_id(), false));
+            ctx.data_mut(|m| m.insert_temp(flag, false));
             if ok {
                 finish(app, ctx, &d);
             }
@@ -471,7 +477,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
             }
         }
         None => {
-            ctx.data_mut(|m| m.insert_temp(open_flag_id(), true));
+            ctx.data_mut(|m| m.insert_temp(flag, true));
             app.colors = Some(d);
         }
     }

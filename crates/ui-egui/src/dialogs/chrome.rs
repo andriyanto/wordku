@@ -35,9 +35,11 @@ pub(crate) fn color_field(ui: &mut Ui, theme: &[wordcraft_doc::Rgb], value: &mut
     });
 }
 
-/// The open dialog, as (window id, frames it has been centred for).
-fn dialog_top_key() -> egui::Id {
-    egui::Id::unique("dialog_top")
+/// The dialog open in the window being drawn, as (its id, frames it has been centred for). It is
+/// the window's own: kept once for all windows, a window with no dialog forgot it on every frame,
+/// so with a second document open a dialog was centred again each frame and could not be moved.
+fn dialog_top_key(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique("dialog_top").with(ctx.viewport_id())
 }
 
 /// Frames a dialog stays centred: the first one measures it, the second centres that size.
@@ -50,7 +52,9 @@ const DIALOG_CENTRED_FRAMES: u8 = 2;
 /// bottom.
 fn place_dialog<'a>(ctx: &egui::Context, id: egui::Id, w: egui::Window<'a>) -> egui::Window<'a> {
     let w = w.pivot(egui::Align2::CENTER_TOP);
-    match ctx.data(|d| d.get_temp::<(egui::Id, u8)>(dialog_top_key())) {
+    // The key first: it reads the context, which must not be done while its data is held.
+    let key = dialog_top_key(ctx);
+    match ctx.data(|d| d.get_temp::<(egui::Id, u8)>(key)) {
         Some((open, frames)) if open == id && frames >= DIALOG_CENTRED_FRAMES => w,
         _ => w.anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0)),
     }
@@ -58,12 +62,13 @@ fn place_dialog<'a>(ctx: &egui::Context, id: egui::Id, w: egui::Window<'a>) -> e
 
 /// After a frame of a dialog: counts the frames it has been centred for.
 fn count_dialog_frame(ctx: &egui::Context, id: egui::Id) {
-    let frames = match ctx.data(|d| d.get_temp::<(egui::Id, u8)>(dialog_top_key())) {
+    let key = dialog_top_key(ctx);
+    let frames = match ctx.data(|d| d.get_temp::<(egui::Id, u8)>(key)) {
         Some((open, frames)) if open == id => frames,
         _ => 0,
     };
     if frames < DIALOG_CENTRED_FRAMES {
-        ctx.data_mut(|d| d.insert_temp(dialog_top_key(), (id, frames + 1)));
+        ctx.data_mut(|d| d.insert_temp(key, (id, frames + 1)));
     }
 }
 
@@ -157,7 +162,8 @@ pub(crate) fn release_keyboard(app: &WordApp, ctx: &egui::Context) {
 /// alert-dialog role.
 pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     let Some(mut d) = app.dialog.take() else {
-        ctx.data_mut(|d| d.remove::<(egui::Id, u8)>(dialog_top_key()));
+        let key = dialog_top_key(ctx);
+        ctx.data_mut(|d| d.remove::<(egui::Id, u8)>(key));
         return;
     };
     let mut close = false;
@@ -311,4 +317,12 @@ pub(super) fn close_button(ui: &mut Ui) -> bool {
         close |= ui.add(crate::widgets::primary_button(ui, tl!("Close"))).clicked();
     });
     close
+}
+
+/// For tests: whether the dialog of the window drawn in `viewport` is past its centred frames
+/// (it stays where it is put, and can be moved).
+#[cfg(test)]
+pub(crate) fn dialog_placed_in_tests(ctx: &egui::Context, viewport: egui::ViewportId) -> bool {
+    ctx.data(|d| d.get_temp::<(egui::Id, u8)>(egui::Id::unique("dialog_top").with(viewport)))
+        .is_some_and(|(_, frames)| frames >= DIALOG_CENTRED_FRAMES)
 }

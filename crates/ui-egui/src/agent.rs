@@ -200,6 +200,9 @@ struct Turn {
     events: Receiver<Event>,
     /// The undo history's length when the request was sent: what it changes becomes one step.
     mark: u64,
+    /// The document that was open when the request was sent: what the agent asks for is done
+    /// in it, whichever window the user goes to meanwhile.
+    doc: u64,
 }
 
 /// Start `claude -p` on `prompt`, continuing `session` and asking for `model`, with the document reachable through
@@ -576,6 +579,9 @@ struct Typing {
     caret: Option<wordcraft_engine::Selection>,
     /// The last piece's result: the whole command's.
     last: Value,
+    /// The document it is typed into: the one that was open when it began. A text half typed
+    /// does not go on in the document of another window the user clicked.
+    doc: u64,
 }
 
 /// A text of the agent's this long or longer is typed in; a shorter one goes in at once.
@@ -599,7 +605,8 @@ fn type_on(app: &mut WordApp, ctx: &egui::Context) {
     let Some(mut typing) = app.agent.typing.take() else { return };
     let cut = typing.rest.char_indices().nth(TYPED_A_FRAME).map_or(typing.rest.len(), |(i, _)| i);
     let piece: String = typing.rest.drain(..cut).collect();
-    if let Some(caret) = &typing.caret
+    if typing.doc == app.session.document_id()
+        && let Some(caret) = &typing.caret
         && app.session.sel != *caret
     {
         app.session.sel = caret.clone();
@@ -608,13 +615,32 @@ fn type_on(app: &mut WordApp, ctx: &egui::Context) {
     if let Some(p) = params.as_object_mut() {
         p.insert("text".into(), Value::String(piece));
     }
-    match app.execute("text.insert", params) {
-        Ok(v) => {
-            typing.last = v;
-            typing.caret = Some(app.session.sel.clone());
+    let typed = if typing.doc == app.session.document_id() {
+        app.execute("text.insert", params).map(|v| {
             // The page it writes on is the page that shows.
             app.canvas.scroll_to_caret = true;
             app.canvas.follow_writer = true;
+            (v, app.session.sel.clone())
+        })
+    } else {
+        // The user is in another document's window: the text goes on in its own document, at
+        // its own caret, and the window the user is in is left alone.
+        let caret = typing.caret.clone();
+        let there = app.session.with_document(typing.doc, |s| {
+            if let Some(caret) = caret {
+                s.sel = caret;
+            }
+            s.run("text.insert", &params).map(|v| (v, s.sel.clone())).map_err(|e| e.to_string())
+        });
+        match there {
+            Ok(done) => done,
+            Err(_) => Err("the document this was typed into is closed".to_string()),
+        }
+    };
+    match typed {
+        Ok((v, caret)) => {
+            typing.last = v;
+            typing.caret = Some(caret);
         }
         Err(e) => {
             let _ = typing.reply.send(json!({"ok": false, "error": e}));
@@ -962,7 +988,9 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
     a.say(Entry::User(if names.is_empty() { text.to_string() } else { format!("{text}\n[{}]", names.join(", ")).trim().to_string() }));
     a.writing.clear();
     a.allow_all = false;
-    a.turn = Some(Turn { child, events, mark });
+    let doc = app.session.document_id();
+    let a = &mut app.agent;
+    a.turn = Some(Turn { child, events, mark, doc });
     Ok(())
 }
 
@@ -993,7 +1021,19 @@ pub fn stop(app: &mut WordApp) {
     if let Some(mut turn) = turn {
         let _ = turn.child.kill();
         let _ = turn.child.wait();
+        merge_undo(app, &turn);
+    }
+}
+
+/// What a request changed becomes one step to undo, in the document it was sent for (the
+/// history's marks are a document's own: merging another document's steps by them would join
+/// steps the agent had nothing to do with).
+fn merge_undo(app: &mut WordApp, turn: &Turn) {
+    if turn.doc == app.session.document_id() {
         app.session.merge_undo_since(turn.mark);
+    } else {
+        // A document closed meanwhile has no history left to tidy.
+        let _ = app.session.with_document(turn.doc, |s| s.merge_undo_since(turn.mark));
     }
 }
 
@@ -1028,20 +1068,47 @@ fn asks(app: &WordApp, request: &ControlRequest) -> bool {
     }
 }
 
+/// Whether a request works on a document and does not say which: a command or a look at the
+/// document (a look at the window shows what the window shows).
+fn addresses_a_document(request: &ControlRequest) -> bool {
+    matches!(request.method.as_str(), "engine.execute" | "command" | "document.inspect" | "ui.render")
+        && request.params.get("doc").is_none_or(Value::is_null)
+}
+
 /// Runs a request of the agent's and answers it.
 fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
     let reply = request.reply.clone();
+    // The document the request is for: the one its request of the user's was sent for.
+    let active = app.session.document_id();
+    let home = app.agent.turn.as_ref().map_or(active, |t| t.doc);
     // A text of some length is typed in, a little each frame ([`type_on`]).
     if let Some((params, rest)) = typed_text(request) {
-        app.agent.typing = Some(Typing { reply, params, rest, caret: None, last: Value::Null });
+        app.agent.typing = Some(Typing { reply, params, rest, caret: None, last: Value::Null, doc: home });
         ctx.request_repaint();
         return;
     }
+    // The user went to another document's window meanwhile: the request is still done in its
+    // own document, which stays as it is shown in its window.
+    let elsewhere;
+    let request = if home != active && addresses_a_document(request) {
+        if !app.session.is_open(home) {
+            let _ = reply.send(json!({"ok": false, "error": "the document this was asked for is closed"}));
+            return;
+        }
+        let mut params = request.params.clone();
+        if let Some(p) = params.as_object_mut() {
+            p.insert("doc".into(), json!(home));
+        }
+        elsewhere = ControlRequest::new(request.method.clone(), params).0;
+        &elsewhere
+    } else {
+        request
+    };
     match control::handle(app, ctx, request) {
         control::Outcome::Done(v) => {
             // Where a command of the agent's left the caret is brought into view as its typing
             // is (a look, or a command that keeps the view, asks for nothing).
-            app.canvas.follow_writer = app.canvas.scroll_to_caret;
+            app.canvas.follow_writer = app.canvas.scroll_to_caret && home == active;
             let _ = reply.send(v);
         }
         control::Outcome::Screenshot { path } => control::admit_screenshot(app, ctx, path, reply),
@@ -1150,7 +1217,7 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
     if let Some(mut turn) = ended {
         let _ = turn.child.wait();
         // What the request changed is one step to undo.
-        app.session.merge_undo_since(turn.mark);
+        merge_undo(app, &turn);
         // Nothing of an ended run is left waiting.
         stop(app);
     }
@@ -1599,6 +1666,15 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
 
 /// Where Anthropic says how to install Claude Code.
 pub const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
+
+/// For tests elsewhere: the agent's channel is `requests`, and what comes in on it is allowed.
+#[cfg(test)]
+impl WordApp {
+    pub(crate) fn agent_channel_for_tests(&mut self, requests: Receiver<ControlRequest>) {
+        self.agent.channel = Some(AgentChannel { port: 1, requests });
+        self.agent.allow_all = true;
+    }
+}
 
 #[cfg(test)]
 mod tests;

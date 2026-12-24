@@ -125,27 +125,29 @@ fn choice_named(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &
     changed
 }
 
-/// The output layout, kept while the document and Print Markup setting are unchanged.
+/// The output layout, kept while the document and Print Markup setting are unchanged. The
+/// document is part of what it is kept for: a revision is a count of one document's changes, so
+/// two open documents often have the same one (two files just opened both do), and kept by the
+/// revision alone the preview of one showed the pages of the other.
 fn layout_of(app: &WordApp, ctx: &egui::Context) -> Arc<DocLayout> {
     let id = egui::Id::unique("print_page_layout");
-    let rev = app.session.rev();
-    let markup = app.session.prefs.print_markup;
-    if let Some((r, m, l)) = ctx.data(|d| d.get_temp::<(u64, bool, Arc<DocLayout>)>(id))
-        && r == rev
-        && m == markup
+    let key = (app.session.document_id(), app.session.rev(), app.session.prefs.print_markup);
+    if let Some((k, l)) = ctx.data(|d| d.get_temp::<((u64, u64, bool), Arc<DocLayout>)>(id))
+        && k == key
     {
         return l;
     }
-    let l = app.session.export_layout_with(markup);
-    ctx.data_mut(|d| d.insert_temp(id, (rev, markup, l.clone())));
+    let l = app.session.export_layout_with(key.2);
+    ctx.data_mut(|d| d.insert_temp(id, (key, l.clone())));
     l
 }
 
 /// A bounded per-cell texture cache, refreshed when the page, scale or Print Markup changes.
 fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize, cache_slot: usize, width: f32) -> Option<TextureHandle> {
     let id = egui::Id::unique(("print_page_texture", cache_slot));
-    let key = (app.session.rev(), app.session.prefs.print_markup, page, width as u32, (ctx.pixels_per_point() * 100.0) as u32);
-    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((u64, bool, usize, u32, u32), TextureHandle)>(id))
+    let ppp = (ctx.pixels_per_point() * 100.0) as u32;
+    let key = (app.session.document_id(), app.session.rev(), app.session.prefs.print_markup, page, width as u32, ppp);
+    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((u64, u64, bool, usize, u32, u32), TextureHandle)>(id))
         && k == key
     {
         return Some(t);
@@ -539,5 +541,27 @@ mod tests {
             assert_eq!(app.session.rev(), rev);
             assert_eq!(app.session.dirty, dirty);
         }
+    }
+
+    /// With two documents open at the same revision (two files just opened are), each one's
+    /// preview is its own: the layout and the page picture were kept by the revision alone, and
+    /// the second document's preview showed the first one's pages.
+    #[test]
+    fn the_preview_of_a_second_document_is_its_own() {
+        let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("First document, one page")), Services::default());
+        let ctx = egui::Context::default();
+        let first = app.session.document_id();
+        let long: String = (0..400).map(|n| format!("Line {n} of the second document.\n")).collect();
+        let second = app.session.add_document(wordcraft_doc::Document::from_text(&long));
+        assert_eq!(app.session.document_id(), second);
+        let second_rev = app.session.rev();
+        let second_layout = layout_of(&app, &ctx);
+        let second_texture = page_texture(&app, &ctx, &second_layout, 0, 0, 300.0).unwrap().id();
+        assert!(second_layout.pages.len() > 1);
+        app.session.switch_document(first).unwrap();
+        assert_eq!(app.session.rev(), second_rev, "the two documents are at the same revision");
+        let first_layout = layout_of(&app, &ctx);
+        assert_eq!(first_layout.pages.len(), 1, "the first document's own pages");
+        assert_ne!(page_texture(&app, &ctx, &first_layout, 0, 0, 300.0).unwrap().id(), second_texture, "and its own picture of them");
     }
 }

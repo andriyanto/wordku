@@ -463,8 +463,8 @@ impl WordApp {
         crate::keys::field_alt_codes(self, &ctx);
         // A failed Recent open, or a failed Save As, is news only until File closes (#2938).
         if !self.ui.backstage {
-            backstage::forget_open_error(&ctx);
-            backstage::forget_save_as_error(&ctx);
+            backstage::forget_open_error(self, &ctx);
+            backstage::forget_save_as_error(self, &ctx);
         }
         self.paint_window(ui, &ctx, t);
         if !moved(self) {
