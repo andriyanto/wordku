@@ -129,7 +129,7 @@ fn label_group(ui: &mut Ui, app: &mut WordApp) {
     stack(ui, |ui| {
         ui.add_enabled_ui(enabled, |ui| {
             // What is being typed lives here until it is set.
-            let id = egui::Id::unique("canvas_label_text");
+            let id = app.window_id("canvas_label_text");
             let mut buf = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| text.clone());
             let resp = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(130.0).hint_text(crate::tl!("Label text")));
             if resp.has_focus() {

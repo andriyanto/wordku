@@ -18,20 +18,23 @@ use wordcraft_layout::display::paint_for;
 use crate::WordApp;
 use crate::theme::Tokens;
 
-/// Stable storage id for a fill drag's undo mark.
-fn mark_id() -> Id {
-    Id::unique("format_shape.drag_mark")
+/// Storage id for a fill drag's undo mark, in the window the drag is in. It is the window's own:
+/// kept once for all windows, another window's pane took the mark as soon as it drew (no button
+/// is down there) and merged its own document's undo steps with it, or a window with the pane
+/// closed forgot it, and the drag became a step for every change.
+fn mark_id(app: &WordApp) -> Id {
+    app.window_id("format_shape.drag_mark")
 }
 
-/// Stable storage id for the gradient stop being edited.
-fn stop_id() -> Id {
-    Id::unique("format_shape.stop")
+/// Storage id for the gradient stop being edited in the window.
+fn stop_id(app: &WordApp) -> Id {
+    app.window_id("format_shape.stop")
 }
 
 /// Forgets a drag's undo mark: called while the pane is closed, so a drag cut short by closing
 /// it never merges later undo steps.
-pub fn forget_drag(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<u64>(mark_id()));
+pub fn forget_drag(app: &WordApp, ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<u64>(mark_id(app)));
 }
 
 /// The gradient a variation applied to the object at a position, and the colour it was built
@@ -73,9 +76,9 @@ pub(crate) fn current(app: &WordApp) -> Option<Option<Fill>> {
 /// Sets the selected shapes' fill. While `resp` is being dragged each change is applied and
 /// the drag becomes one undo step when the pointer is released.
 fn apply(app: &mut WordApp, ui: &Ui, fill: Option<&Fill>, resp: Option<&Response>) {
-    if resp.is_some_and(Response::dragged) && ui.data(|d| d.get_temp::<u64>(mark_id())).is_none() {
+    if resp.is_some_and(Response::dragged) && ui.data(|d| d.get_temp::<u64>(mark_id(app))).is_none() {
         let mark = app.session.undo_mark();
-        ui.data_mut(|d| d.insert_temp(mark_id(), mark));
+        ui.data_mut(|d| d.insert_temp(mark_id(app), mark));
     }
     let _ = app.run("shape.fill", shape_fill::params(fill));
 }
@@ -85,8 +88,8 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
     // A drag that applied as it went ends as one undo step.
     if !ui.input(|i| i.pointer.any_down())
         && let Some(mark) = ui.data_mut(|d| {
-            let m = d.get_temp::<u64>(mark_id());
-            d.remove::<u64>(mark_id());
+            let m = d.get_temp::<u64>(mark_id(app));
+            d.remove::<u64>(mark_id(app));
             m
         })
     {
@@ -107,9 +110,9 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
 /// Runs a command that sets one thing of the selected shape. While `resp` is being dragged each
 /// change is applied and the drag becomes one undo step when the pointer is released.
 fn set(app: &mut WordApp, ui: &Ui, command: &str, params: serde_json::Value, resp: Option<&Response>) {
-    if resp.is_some_and(Response::dragged) && ui.data(|d| d.get_temp::<u64>(mark_id())).is_none() {
+    if resp.is_some_and(Response::dragged) && ui.data(|d| d.get_temp::<u64>(mark_id(app))).is_none() {
         let mark = app.session.undo_mark();
-        ui.data_mut(|d| d.insert_temp(mark_id(), mark));
+        ui.data_mut(|d| d.insert_temp(mark_id(app), mark));
     }
     let _ = app.run(command, params);
 }
@@ -477,28 +480,28 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
     });
     ui.add_space(6.0);
     ui.label(tl!("Gradient stops"));
-    let sel = ui.data(|d| d.get_temp::<usize>(stop_id())).unwrap_or(0).min(g.stops.len().saturating_sub(1));
+    let sel = ui.data(|d| d.get_temp::<usize>(stop_id(app))).unwrap_or(0).min(g.stops.len().saturating_sub(1));
     ui.horizontal(|ui| {
         stops_bar(app, ui, g, sel);
-        let sel = ui.data(|d| d.get_temp::<usize>(stop_id())).unwrap_or(0).min(g.stops.len().saturating_sub(1));
+        let sel = ui.data(|d| d.get_temp::<usize>(stop_id(app))).unwrap_or(0).min(g.stops.len().saturating_sub(1));
         if crate::widgets::icon_button(ui, "plus", tl!("Add gradient stop")).clicked() {
             let next = g.stops.get(sel + 1).map_or(100.0, |s| s.pos);
             let here = g.stops.get(sel).map_or(0.0, |s| s.pos);
             let mut st = g.stops.clone();
             if let Some(i) = stops::add(&mut st, (here + next) / 2.0) {
-                ui.data_mut(|d| d.insert_temp(stop_id(), i));
+                ui.data_mut(|d| d.insert_temp(stop_id(app), i));
                 apply(app, ui, Some(&with(g, |g| g.stops = st)), None);
             }
         }
         if crate::widgets::icon_button(ui, "minus", tl!("Remove gradient stop")).clicked() {
             let mut st = g.stops.clone();
             if stops::remove(&mut st, sel) {
-                ui.data_mut(|d| d.insert_temp(stop_id(), sel.saturating_sub(1)));
+                ui.data_mut(|d| d.insert_temp(stop_id(app), sel.saturating_sub(1)));
                 apply(app, ui, Some(&with(g, |g| g.stops = st)), None);
             }
         }
     });
-    let sel = ui.data(|d| d.get_temp::<usize>(stop_id())).unwrap_or(0).min(g.stops.len().saturating_sub(1));
+    let sel = ui.data(|d| d.get_temp::<usize>(stop_id(app))).unwrap_or(0).min(g.stops.len().saturating_sub(1));
     let Some(stop) = g.stops.get(sel).copied() else { return };
     let set = |s: GradStop| with(g, |g| g.stops[sel] = s);
     let mut c = stop.color;
@@ -512,7 +515,7 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
         if r.changed() {
             let mut st = g.stops.clone();
             let i = stops::move_to(&mut st, sel, p);
-            ui.data_mut(|d| d.insert_temp(stop_id(), i));
+            ui.data_mut(|d| d.insert_temp(stop_id(app), i));
             apply(app, ui, Some(&with(g, |g| g.stops = st)), Some(&r));
         }
     });
@@ -560,7 +563,7 @@ fn stops_bar(app: &mut WordApp, ui: &mut Ui, g: &Gradient, sel: usize) {
         } else {
             sel
         };
-        ui.data_mut(|d| d.insert_temp(stop_id(), next));
+        ui.data_mut(|d| d.insert_temp(stop_id(app), next));
     }
     let near = |p: Pos2| {
         g.stops
@@ -573,19 +576,19 @@ fn stops_bar(app: &mut WordApp, ui: &mut Ui, g: &Gradient, sel: usize) {
     };
     let Some(p) = resp.interact_pointer_pos() else { return };
     // Whether the drag in progress began on a handle: only then does it move a stop.
-    let grab_id = Id::unique("format_shape.grabbed");
+    let grab_id = app.window_id("format_shape.grabbed");
     if resp.drag_started() || resp.clicked() {
         resp.request_focus();
         let hit = near(p);
         ui.data_mut(|d| d.insert_temp(grab_id, hit.is_some()));
         match hit {
             Some(i) => {
-                ui.data_mut(|d| d.insert_temp(stop_id(), i));
+                ui.data_mut(|d| d.insert_temp(stop_id(app), i));
             }
             None if resp.clicked() => {
                 let mut st = g.stops.clone();
                 if let Some(i) = stops::add(&mut st, pos_of(p.x)) {
-                    ui.data_mut(|d| d.insert_temp(stop_id(), i));
+                    ui.data_mut(|d| d.insert_temp(stop_id(app), i));
                     apply(app, ui, Some(&with(g, |g| g.stops = st)), None);
                 }
             }
@@ -594,7 +597,7 @@ fn stops_bar(app: &mut WordApp, ui: &mut Ui, g: &Gradient, sel: usize) {
     } else if resp.dragged() && resp.drag_delta().x != 0.0 && ui.data(|d| d.get_temp::<bool>(grab_id)).unwrap_or(false) {
         let mut st = g.stops.clone();
         let i = stops::move_to(&mut st, sel, pos_of(p.x));
-        ui.data_mut(|d| d.insert_temp(stop_id(), i));
+        ui.data_mut(|d| d.insert_temp(stop_id(app), i));
         apply(app, ui, Some(&with(g, |g| g.stops = st)), Some(&resp));
     }
 }
@@ -801,4 +804,15 @@ mod drift_tests {
         let back = pick(&mut m, "No Gradient");
         assert_eq!(back, Some(Fill::solid(wordcraft_doc::Rgb(0x15, 0x60, 0x82))));
     }
+}
+
+/// For tests: begin a drag's undo mark in the window being shown, and read it back.
+#[cfg(test)]
+pub(crate) fn begin_drag_for_tests(app: &WordApp, ctx: &egui::Context, mark: u64) {
+    ctx.data_mut(|d| d.insert_temp(mark_id(app), mark));
+}
+
+#[cfg(test)]
+pub(crate) fn drag_mark_in_tests(app: &WordApp, ctx: &egui::Context) -> Option<u64> {
+    ctx.data(|d| d.get_temp::<u64>(mark_id(app)))
 }

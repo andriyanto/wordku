@@ -79,7 +79,9 @@ pub(crate) fn notice(app: &WordApp, ctx: &egui::Context) {
     let fresh = |m: &Option<(String, f64)>| m.as_ref().filter(|(msg, at)| !msg.is_empty() && now - at < NOTICE_MS).cloned();
     // A page that says it itself (a file that didn't open, a save that failed) says it once.
     let said = |msg: &String| {
-        ctx.data(|d| [open_error_id(), personal_error_id(), save_as_error_id()].into_iter().any(|id| d.get_temp::<String>(id).as_ref() == Some(msg)))
+        ctx.data(|d| {
+            [open_error_id(app), personal_error_id(app), save_as_error_id(app)].into_iter().any(|id| d.get_temp::<String>(id).as_ref() == Some(msg))
+        })
     };
     let status = || fresh(&app.status_msg).filter(|(msg, _)| app.ui.backstage && !said(msg));
     let Some((msg, at)) = fresh(&app.notice).or_else(status) else { return };
@@ -485,7 +487,7 @@ fn new_page(app: &mut WordApp, ui: &mut Ui) {
         }
     });
     ui.add_space(8.0);
-    let error = ui.ctx().data(|d| d.get_temp::<String>(personal_error_id())).unwrap_or_default();
+    let error = ui.ctx().data(|d| d.get_temp::<String>(personal_error_id(app))).unwrap_or_default();
     if !error.is_empty() {
         ui.label(egui::RichText::new(error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
@@ -609,7 +611,7 @@ fn personal_tile(ui: &mut Ui, app: &mut WordApp, p: &PersonalTemplate) {
         let caption = ui.add(egui::Label::new(egui::RichText::new(&p.label).font(regular(12.5))).truncate().sense(Sense::click()));
         if resp.clicked() || caption.clicked() {
             let failed = open_personal(app, &p.path).err();
-            ui.ctx().data_mut(|d| d.insert_temp(personal_error_id(), failed.unwrap_or_default()));
+            ui.ctx().data_mut(|d| d.insert_temp(personal_error_id(app), failed.unwrap_or_default()));
         }
     });
 }
@@ -624,8 +626,8 @@ fn open_personal(app: &mut WordApp, path: &str) -> Result<(), String> {
 }
 
 /// Stable storage id for the personal-template listing error.
-fn personal_error_id() -> egui::Id {
-    egui::Id::unique("backstage_personal_error")
+fn personal_error_id(app: &WordApp) -> egui::Id {
+    app.window_id("backstage_personal_error")
 }
 
 /// How the × of a recent row is drawn (#2716): not at all while nothing is hovered, dimmed while
@@ -656,7 +658,7 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(tl!("Recent")).font(semibold(16.0)));
     ui.add_space(6.0);
-    let error = ui.ctx().data(|d| d.get_temp::<String>(open_error_id())).unwrap_or_default();
+    let error = ui.ctx().data(|d| d.get_temp::<String>(open_error_id(app))).unwrap_or_default();
     if !error.is_empty() {
         ui.label(egui::RichText::new(error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
@@ -712,7 +714,7 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
         }
         if resp.clicked() {
             let failed = open_recent(app, p).err();
-            ui.ctx().data_mut(|d| d.insert_temp(open_error_id(), failed.unwrap_or_default()));
+            ui.ctx().data_mut(|d| d.insert_temp(open_error_id(app), failed.unwrap_or_default()));
         }
         if xresp.clicked() {
             let _ = app.run("ui.recentRemove", json!({"path": p}));
@@ -726,29 +728,31 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
 }
 
 /// Stable storage id for the Recent list's open error.
-fn open_error_id() -> egui::Id {
-    egui::Id::unique("backstage_open_error")
+fn open_error_id(app: &WordApp) -> egui::Id {
+    // The window's own, as the two below: kept once for all windows, a window with File closed
+    // forgot the message on every frame, so with a second document open it never showed.
+    app.window_id("backstage_open_error")
 }
 
 /// Drop the Recent list's open error once File is closed, so it doesn't come back next time.
-pub(crate) fn forget_open_error(ctx: &egui::Context) {
+pub(crate) fn forget_open_error(app: &WordApp, ctx: &egui::Context) {
     ctx.data_mut(|d| {
-        d.remove::<String>(open_error_id());
-        d.remove::<String>(personal_error_id());
+        d.remove::<String>(open_error_id(app));
+        d.remove::<String>(personal_error_id(app));
     });
 }
 
 /// The Save As page's write-failure message ([`WordApp::fail_save_as`]): this page's own
 /// render loop skips the status bar, so a failed write (no permission, disk full, a bad path)
 /// needs its own place to say why, or the page just sits there with a Browse… button and no clue.
-pub(crate) fn save_as_error_id() -> egui::Id {
-    egui::Id::unique("backstage_save_as_error")
+pub(crate) fn save_as_error_id(app: &WordApp) -> egui::Id {
+    app.window_id("backstage_save_as_error")
 }
 
 /// Drop the Save As page's error once File is closed or a later save succeeds, so it doesn't
 /// come back next time.
-pub(crate) fn forget_save_as_error(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<String>(save_as_error_id()));
+pub(crate) fn forget_save_as_error(app: &WordApp, ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<String>(save_as_error_id(app)));
 }
 
 /// Open a file from the Recent list. A file that can't be opened (deleted, moved, unreadable)
@@ -783,7 +787,7 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
 /// opens it, which is not what Save As is for.
 fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
     heading(ui, "Save As");
-    let error = ui.ctx().data(|d| d.get_temp::<String>(save_as_error_id())).unwrap_or_default();
+    let error = ui.ctx().data(|d| d.get_temp::<String>(save_as_error_id(app))).unwrap_or_default();
     if !error.is_empty() {
         ui.label(egui::RichText::new(&error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);

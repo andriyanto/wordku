@@ -744,3 +744,233 @@ fn a_tab_picked_while_editing_a_header_stays_with_another_window_open() {
     frames(&ctx, &mut a, 2);
     assert_eq!(a.ui.tab, crate::DEFAULT_TAB);
 }
+
+/// With a second document open, each window's ribbon keeps its own tab animations. They were
+/// kept once for all windows: two windows on different tabs began each other's slide again on
+/// every frame, so the ribbon's content stayed faded and shifted and the frames never stopped.
+#[test]
+fn two_windows_on_different_tabs_do_not_restart_each_others_ribbon() {
+    let ctx = backend();
+    let mut a = app("First");
+    a.ui.animations = crate::theme::Animations::On;
+    frames(&ctx, &mut a, 2);
+    a.run("file.new", json!({})).unwrap();
+    a.run("ui.tab", json!({"tab": "Insert"})).unwrap();
+    a.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
+    // Long enough for every animation to end.
+    frames(&ctx, &mut a, 60);
+    assert_ne!(a.active_viewport(), ViewportId::ROOT);
+    let kept = |a: &WordApp| crate::ribbon::tabs::kept_for_tests(&ctx, a.window_id("ribbon_tabs"));
+    let before = kept(&a);
+    frames(&ctx, &mut a, 5);
+    assert_eq!(kept(&a), before, "the second window's ribbon is at rest");
+    assert_eq!(before.1, 0, "no contextual tab is leaving it");
+    focus(ViewportId::ROOT);
+    frames(&ctx, &mut a, 60);
+    assert_eq!(a.ui.tab, crate::DEFAULT_TAB);
+    let before = kept(&a);
+    frames(&ctx, &mut a, 5);
+    assert_eq!(kept(&a), before, "the first window's ribbon is at rest");
+    assert_eq!(before.1, 0, "the other window's Table tabs are not leaving this one");
+}
+
+/// A dialog stays where it is put with a second document open. The frames it had been centred
+/// for were kept once for all windows, and a window with no dialog forgot them on every frame:
+/// the dialog was centred again each frame and could not be moved.
+#[test]
+fn a_dialog_is_placed_once_with_another_window_open() {
+    let ctx = backend();
+    let mut a = app("First");
+    frames(&ctx, &mut a, 2);
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 3);
+    let child = a.active_viewport();
+    a.run("ui.dialog", json!({"name": "paragraph"})).unwrap();
+    frames(&ctx, &mut a, 6);
+    assert_eq!(prompt(&a), Some("paragraph"));
+    assert!(crate::dialogs::dialog_placed_in_tests(&ctx, child), "the dialog is past its centred frames");
+}
+
+/// What a window remembers between frames is its own with a second document open: the formula
+/// picker put away for a block, a Format Shape drag's undo mark, a failed save's message. Each
+/// was kept once for all windows, and the other window's frame forgot it (or took it).
+#[test]
+fn what_a_window_remembers_is_not_forgotten_by_another_window() {
+    let ctx = backend();
+    let mut a = app("First");
+    a.run("insert.formula", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 3);
+    let child = a.active_viewport();
+    // The first window: its picker is put away, a drag in its Format Shape pane is under way,
+    // and its Save As page says a save failed.
+    focus(ViewportId::ROOT);
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.active_viewport(), ViewportId::ROOT);
+    let block = crate::formula_picker::put_away_for_tests(&mut a, &ctx).expect("the caret is in the formula");
+    crate::format_shape::begin_drag_for_tests(&a, &ctx, 7);
+    a.ui.backstage = true;
+    let failed = crate::backstage::save_as_error_id(&a);
+    ctx.data_mut(|d| d.insert_temp(failed, "No permission".to_string()));
+    // The second window draws too: its caret is in no formula, its panes are closed, File is
+    // closed there.
+    frames(&ctx, &mut a, 3);
+    assert_eq!(a.active_viewport(), ViewportId::ROOT);
+    assert_eq!(crate::formula_picker::put_away_in_tests(&a, &ctx), Some(block), "the picker stays put away");
+    assert_eq!(crate::format_shape::drag_mark_in_tests(&a, &ctx), Some(7), "the drag's undo mark is still the first window's");
+    assert_eq!(ctx.data(|d| d.get_temp::<String>(failed)).as_deref(), Some("No permission"), "the message is still there");
+    // And the second window has none of them.
+    focus(child);
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.active_viewport(), child);
+    assert_eq!(crate::formula_picker::put_away_in_tests(&a, &ctx), None);
+    assert_eq!(crate::format_shape::drag_mark_in_tests(&a, &ctx), None);
+}
+
+/// A text the AI Agent is typing goes on in the document it began in when the user goes to
+/// another document's window. It went on in whichever document was active: the rest of the
+/// text was written into the other document, at a caret that was the first document's.
+#[test]
+fn the_agents_typing_stays_in_its_document_when_the_user_goes_to_another() {
+    let ctx = backend();
+    let mut a = app("First. ");
+    let first = a.session.document_id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.agent_channel_for_tests(rx);
+    frames(&ctx, &mut a, 2);
+    let report = "The works on site went on as planned: the foundation was poured in the first week, and the columns of the ground floor followed in the second.";
+    let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": report}}));
+    tx.send(request).unwrap();
+    frames(&ctx, &mut a, 3);
+    let some = text(&a);
+    assert!(some.len() > "First.".len() && some.len() < "First. ".len() + report.len(), "it is being typed: {some:?}");
+    // The user opens another document while it types.
+    a.run("file.new", json!({})).unwrap();
+    let second = a.session.document_id();
+    assert_ne!(second, first);
+    for _ in 0..200 {
+        frame(&ctx, &mut a);
+        if let Ok(answer) = reply.try_recv() {
+            assert_eq!(answer["ok"], true, "{answer}");
+            break;
+        }
+    }
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.session.document_id(), second, "the user's window is still the active one");
+    assert_eq!(text(&a), "", "nothing was typed into the document the user went to");
+    focus(ViewportId::ROOT);
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.session.document_id(), first);
+    assert_eq!(text(&a), format!("First. {report}"), "the whole text is in the document it was for");
+}
+
+/// What a document holds, to tell that another document's work left it alone: its text and the
+/// objects in its paragraphs.
+fn held(a: &WordApp) -> (String, usize) {
+    let objects = a.session.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.objects.len()).sum();
+    (text(a), objects)
+}
+
+/// The features work in the second and the third document as in the first, and what is done in
+/// one leaves the others as they were: a canvas with symbols, a formula, a shape and its line, a
+/// cover page, and a text of the agent's.
+#[test]
+fn the_features_work_in_a_second_and_a_third_document() {
+    let ctx = backend();
+    let mut a = app("First");
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.agent_channel_for_tests(rx);
+    frames(&ctx, &mut a, 2);
+    let first = a.session.document_id();
+    a.run("file.new", json!({})).unwrap();
+    a.run("text.insert", json!({"text": "Second"})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let second = a.session.document_id();
+    a.run("file.new", json!({})).unwrap();
+    a.run("text.insert", json!({"text": "Third"})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let third = a.session.document_id();
+    assert_eq!(a.window_count(), 3);
+
+    // The same work in each document in turn, the third first; the other two stay as they are.
+    for (doc, name) in [(third, "Third"), (first, "First"), (second, "Second")] {
+        a.run("view.switchWindows", json!({"id": doc})).unwrap();
+        frames(&ctx, &mut a, 3);
+        assert_eq!(a.session.document_id(), doc, "{name} is the active document");
+        let others: Vec<(u64, (String, usize))> = [first, second, third]
+            .into_iter()
+            .filter(|d| *d != doc)
+            .map(|d| {
+                a.session.switch_document(d).unwrap();
+                let h = held(&a);
+                (d, h)
+            })
+            .collect();
+        a.session.switch_document(doc).unwrap();
+        let before = held(&a);
+
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        a.run("text.newParagraph", json!({})).unwrap();
+        // A canvas with two symbols, one of them electrical.
+        a.run("insert.canvasBlock", json!({"height": 60})).unwrap();
+        frames(&ctx, &mut a, 2);
+        let (pos, _, _) = wordcraft_engine::cmd::canvas::selected_paper(&a.session).expect("the canvas is selected");
+        let at = a.session.layout().object(&pos, 0).unwrap().rect;
+        for kind in ["support.pin", "elec.resistor"] {
+            a.run("canvas.symbol", json!({"kind": kind, "x": at.x + 60.0, "y": at.y + 60.0, "page": 0})).unwrap();
+        }
+        frames(&ctx, &mut a, 2);
+        assert_eq!(a.ui.tab, "Canvas", "{name}: the canvas brings its tab up");
+        // A shape, and its line.
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+        a.run("shape.outline", json!({"width": 2.0, "dash": "dash"})).unwrap();
+        frames(&ctx, &mut a, 2);
+        // A formula.
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        a.run("insert.formula", json!({})).unwrap();
+        frames(&ctx, &mut a, 2);
+        assert!(!a.session.formula_block().is_empty(), "{name}: the caret is in its formula");
+        // A text of the agent's, typed in.
+        a.run("select.collapse", json!({"end": true})).unwrap();
+        let said = format!("The agent wrote this in {name}, and it is long enough to be typed in.");
+        let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": said}}));
+        tx.send(request).unwrap();
+        let mut answered = false;
+        for _ in 0..200 {
+            frame(&ctx, &mut a);
+            if let Ok(answer) = reply.try_recv() {
+                assert_eq!(answer["ok"], true, "{name}: {answer}");
+                answered = true;
+                break;
+            }
+        }
+        assert!(answered, "{name}: the agent's text was typed");
+        frames(&ctx, &mut a, 2);
+
+        assert_eq!(a.session.document_id(), doc);
+        let after = held(&a);
+        assert!(after.0.contains(&said), "{name}: {:?}", after.0);
+        assert!(after.1 >= before.1 + 2, "{name}: a canvas and a shape are in it ({} then {})", before.1, after.1);
+        for (other, was) in others {
+            a.session.switch_document(other).unwrap();
+            assert_eq!(held(&a), was, "another document changed while {name} was worked on");
+        }
+        a.session.switch_document(doc).unwrap();
+        frames(&ctx, &mut a, 2);
+    }
+    // Each can be undone to what it was, by its own history.
+    for (doc, name) in [(first, "First"), (second, "Second"), (third, "Third")] {
+        a.run("view.switchWindows", json!({"id": doc})).unwrap();
+        frames(&ctx, &mut a, 2);
+        for _ in 0..40 {
+            if a.run("edit.undo", json!({})).is_err() {
+                break;
+            }
+        }
+        let now = held(&a);
+        assert!(now.0.is_empty() || name.starts_with(&now.0), "{name} undone: {:?}", now.0);
+        assert_eq!(now.1, 0, "{name} undone: no object left");
+    }
+}

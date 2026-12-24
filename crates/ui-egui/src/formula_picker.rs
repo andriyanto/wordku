@@ -24,12 +24,12 @@ const CATEGORIES_W: f32 = 150.0;
 /// Room between the formula and the picker.
 const GAP: f32 = 14.0;
 
-fn category_id() -> Id {
-    Id::unique("formula_picker_category")
+fn category_id(app: &WordApp) -> Id {
+    app.window_id("formula_picker_category")
 }
 
-fn tab_id() -> Id {
-    Id::unique("formula_picker_tab")
+fn tab_id(app: &WordApp) -> Id {
+    app.window_id("formula_picker_tab")
 }
 
 /// The Units tab's category for the result's unit, listed first when the formula shows a result
@@ -68,8 +68,11 @@ fn categories(app: &WordApp, tab: u8) -> Vec<&'static str> {
     out
 }
 
-fn dismissed_id() -> Id {
-    Id::unique("formula_picker_dismissed")
+/// Where the window remembers the block its picker was put away for. It is the window's own:
+/// kept once for all windows, a window whose caret is outside a formula forgot it on every frame,
+/// so with a second document open the picker came back as soon as it was closed.
+fn dismissed_id(app: &WordApp) -> Id {
+    app.window_id("formula_picker_dismissed")
 }
 
 /// Where the picker goes: to the right of the line being edited (`line`, on screen), moved left
@@ -89,10 +92,10 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
     let block = app.session.formula_block();
     let Some(first) = block.first().cloned() else {
         // Out of a block: the next block shows the picker again.
-        ctx.data_mut(|d| d.remove::<wordcraft_doc::Pos>(dismissed_id()));
+        ctx.data_mut(|d| d.remove::<wordcraft_doc::Pos>(dismissed_id(app)));
         return;
     };
-    if ctx.data(|d| d.get_temp::<wordcraft_doc::Pos>(dismissed_id())).as_ref() == Some(&first) {
+    if ctx.data(|d| d.get_temp::<wordcraft_doc::Pos>(dismissed_id(app))).as_ref() == Some(&first) {
         return;
     }
     if !line.is_positive() {
@@ -102,13 +105,14 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
     let t = Tokens::get(ctx);
     // With the caret in a result with a unit, the picker offers the result's units.
     let in_result = app.session.formula_caret_in_result() && app.session.formula_result_units().is_some();
-    let was_in_result = ctx.data(|d| d.get_temp::<bool>(Id::unique("formula_picker_in_result"))).unwrap_or(false);
-    let (mut tab, mut category) = ctx.data(|d| (d.get_temp::<u8>(tab_id()).unwrap_or(FUNCTIONS).min(RESULT), d.get_temp::<String>(category_id())));
+    let was_in_result = ctx.data(|d| d.get_temp::<bool>(app.window_id("formula_picker_in_result"))).unwrap_or(false);
+    let (mut tab, mut category) =
+        ctx.data(|d| (d.get_temp::<u8>(tab_id(app)).unwrap_or(FUNCTIONS).min(RESULT), d.get_temp::<String>(category_id(app))));
     if in_result && !was_in_result {
         tab = UNITS;
         category = Some(RESULT_UNIT.to_string());
     }
-    ctx.data_mut(|d| d.insert_temp(Id::unique("formula_picker_in_result"), in_result));
+    ctx.data_mut(|d| d.insert_temp(app.window_id("formula_picker_in_result"), in_result));
     let cats = categories(app, tab);
     let mut current = category.as_deref().and_then(|c| cats.iter().position(|x| *x == c)).unwrap_or(0);
     let mut pick: Option<Pick> = None;
@@ -183,11 +187,11 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
                 }
             });
         });
-        ctx.data_mut(|d| d.insert_temp(category_id(), category.to_string()));
+        ctx.data_mut(|d| d.insert_temp(category_id(app), category.to_string()));
     });
-    ctx.data_mut(|d| d.insert_temp(tab_id(), tab));
+    ctx.data_mut(|d| d.insert_temp(tab_id(app), tab));
     if close {
-        ctx.data_mut(|d| d.insert_temp(dismissed_id(), first));
+        ctx.data_mut(|d| d.insert_temp(dismissed_id(app), first));
     }
     if let Some(pick) = pick {
         let _ = match pick {
@@ -276,6 +280,20 @@ pub(crate) fn entries(app: &WordApp, category: &str) -> Vec<(String, String, Str
         }
     }
     out
+}
+
+/// For tests: put the picker away for the block the caret is in, as its close button does, and
+/// say for which block the window being shown has it put away.
+#[cfg(test)]
+pub(crate) fn put_away_for_tests(app: &mut WordApp, ctx: &egui::Context) -> Option<wordcraft_doc::Pos> {
+    let first = app.session.formula_block().first().cloned()?;
+    ctx.data_mut(|d| d.insert_temp(dismissed_id(app), first.clone()));
+    Some(first)
+}
+
+#[cfg(test)]
+pub(crate) fn put_away_in_tests(app: &WordApp, ctx: &egui::Context) -> Option<wordcraft_doc::Pos> {
+    ctx.data(|d| d.get_temp::<wordcraft_doc::Pos>(dismissed_id(app)))
 }
 
 #[cfg(test)]

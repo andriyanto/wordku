@@ -50,7 +50,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let open = open(app);
     if !open.contains(&Pane::FormatShape) {
-        crate::format_shape::forget_drag(ui.ctx());
+        crate::format_shape::forget_drag(app, ui.ctx());
     }
     route_f6(app, ui.ctx());
     let states: Vec<(Pane, PaneState)> = open.iter().map(|pane| (*pane, pane_state(app, *pane))).collect();
