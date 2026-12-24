@@ -1515,3 +1515,18 @@ the layout takes 13 ms, against 4 ms after a typed character.
 Not covered: the engine was not read line by line. The commands of the original project were
 exercised (all of them, by the runs above) but only the newer features' code and the work done
 after every command were read.
+
+## 73. Engine: the code left from the web build is removed (24 December 2026)
+
+- The web build was removed on 23 December 2026 (note 57); `AGENTS.md` says of the code that
+  was built only for it: remove it when you touch it. The engine audit (note 72) touched the
+  engine, so its share goes: 166 places in 22 files.
+- Removed: every item under `cfg(target_arch = "wasm32")` (the stand-ins that answered "files
+  are opened through the browser", the browser's clock and time zone, Read Aloud's and the
+  language packs' refusals), 127 `cfg(not(target_arch = "wasm32"))` attributes whose items stay
+  as they are, the two conditions that were only ever true in the browser (`view.fullScreen`'s
+  and the language packs' "not available"), and the `js-sys` dependency. `jiff`'s time-zone
+  features and the font store, which were dependencies "not on wasm32", are plain dependencies.
+- Nothing the desktop app runs changed: each removed item was compiled out of it already. The
+  engine's tests, the interface's and the app's pass as before.
+- Left: the same kind of code in the other crates (about 230 places, most in `ui-egui`).

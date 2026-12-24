@@ -66,10 +66,7 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
             destination.set_file_name(if given { name.to_string() } else { format!("{name}.{ext}") });
         }
         if destination != *path {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                crate::io::rename_file(path, &destination).map_err(CmdError::Failed)?;
-            }
+            crate::io::rename_file(path, &destination).map_err(CmdError::Failed)?;
             s.path = Some(destination);
             s.relayout();
         }
@@ -317,16 +314,8 @@ fn read_document(s: &Session, path: &str, v: &Value) -> Result<(Document, bool),
 /// keeps the reader busy fails instead of freezing the app, and one that crashes it is named on
 /// the next start ([`crate::open_watch`]). In the browser, as it is.
 fn guarded(path: &str, read: impl FnOnce() -> Result<(Document, bool), String> + Send + 'static) -> Result<(Document, bool), CmdError> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _reading = crate::open_watch::Reading::start(path);
-        crate::open_watch::read_within(path, crate::open_watch::OPEN_LIMIT, read).map_err(CmdError::Failed)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-        read().map_err(CmdError::Failed)
-    }
+    let _reading = crate::open_watch::Reading::start(path);
+    crate::open_watch::read_within(path, crate::open_watch::OPEN_LIMIT, read).map_err(CmdError::Failed)
 }
 
 /// File › New from a template (#2852): a new, untitled document with the template's content,
@@ -447,16 +436,10 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Does `path` hold a Word 2003 XML Document already (so a plain save keeps that format)?
-#[cfg(not(target_arch = "wasm32"))]
 fn is_word_2003_file(path: &std::path::Path) -> bool {
     // The root element and its namespaces come first.
     let Ok(head) = crate::io::read_file_head(&path.to_string_lossy(), 64 * 1024) else { return false };
     wordcraft_docx::sniff_xml(&head) == wordcraft_docx::XmlKind::WordMl2003
-}
-
-#[cfg(target_arch = "wasm32")]
-fn is_word_2003_file(_path: &std::path::Path) -> bool {
-    false
 }
 
 fn save_as(s: &mut Session, v: &Value) -> CmdResult {

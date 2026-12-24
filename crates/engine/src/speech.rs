@@ -37,7 +37,6 @@ const MAX_SENTENCES: usize = 20_000;
 pub const MIN_RATE: f32 = 0.5;
 pub const MAX_RATE: f32 = 3.0;
 /// Words per minute at speed 1.0 (`say` and `espeak` both default to about this).
-#[cfg(not(target_arch = "wasm32"))]
 const BASE_WPM: f32 = 180.0;
 
 /// Words that end with a full stop without ending the sentence.
@@ -405,11 +404,10 @@ fn mac_default_voice_language() -> &'static str {
     })
 }
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod ssip;
 
 /// What Read Aloud says when the system has none of the speech programs it knows.
-#[cfg(not(target_arch = "wasm32"))]
 const MISSING_PROGRAM: &str = if cfg!(all(unix, not(target_os = "macos"))) {
     "Read Aloud needs a speech program: install espeak-ng or Speech Dispatcher from your distribution's packages"
 } else {
@@ -429,7 +427,7 @@ fn spd_rate(rate: f32) -> i32 {
 /// has one, region included (its voices are per region: `en-GB`, `pt-BR`). Its default language is
 /// its own setting (`en-US` unless configured), which SSIP can't ask for, so English is named too.
 /// `None` when Speech Dispatcher isn't installed.
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn speak_dispatcher(text: &str, lang: Option<&str>, rate: f32, changed: &dyn Fn() -> bool) -> Option<Spoken> {
     let stream = match ssip::connect(changed) {
         ssip::Connection::Open(s) => s,
@@ -443,7 +441,7 @@ fn speak_dispatcher(text: &str, lang: Option<&str>, rate: f32, changed: &dyn Fn(
 }
 
 /// How a sentence Speech Dispatcher handled ended, for the worker.
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn dispatcher_spoken(outcome: std::io::Result<ssip::Outcome>) -> Spoken {
     match outcome {
         Ok(ssip::Outcome::Done) => Spoken::Done,
@@ -455,16 +453,16 @@ fn dispatcher_spoken(outcome: std::io::Result<ssip::Outcome>) -> Spoken {
 }
 
 /// Why reading paused when another program cancelled or paused the sentence.
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 const HALTED_BY_OTHER: &str =
     "Speech Dispatcher kept stopping the sentence for another program (a screen reader, or a stop for every program): press Play to go on";
 
 /// Why reading paused when Speech Dispatcher never began the sentence.
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 const NOT_STARTED: &str =
     "Speech Dispatcher didn't start the sentence (other speech may be queued before it, or its speech module may be stuck): press Play to try again";
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 thread_local! {
     /// Neither espeak command was found during this reading (the worker thread lives as long as
     /// one reading): the next sentences go straight to Speech Dispatcher.
@@ -474,7 +472,7 @@ thread_local! {
 /// The language tag Speech Dispatcher is given for a sentence in `lang`: its language and region,
 /// as SSIP's `SET LANGUAGE` takes them (`sr-Latn-RS` gives `sr-RS`, `zh-Hant-TW` gives `zh-TW`),
 /// when it names a language (Word's `x-none` doesn't).
-#[cfg(any(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")), test))]
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
 fn dispatcher_language(lang: Option<&str>) -> Option<String> {
     let tag = lang.and_then(plain_tag)?;
     let primary = primary_tag(tag)?;
@@ -493,7 +491,6 @@ fn dispatcher_language(lang: Option<&str>) -> Option<String> {
 /// and the program then exited with a failure: espeak-ng does that, silently, for a voice it
 /// doesn't know, and a missing voice must never mean silence. `exited_ok` is `None` when the
 /// program didn't exit on its own (stopped, or never started).
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn retry_without_voice(gave_voice: bool, exited_ok: Option<bool>) -> bool {
     gave_voice && exited_ok == Some(false)
 }
@@ -656,11 +653,9 @@ struct Shared {
     generation: u64,
     error: Option<String>,
     /// A worker thread is running (cleared under the lock as it exits).
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     running: bool,
     /// Bumped when a reading starts: a worker thread can outlive a reading (a pause, then a new
     /// Read Aloud), and what it learnt about the system's speech programs is per reading.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     readings: u64,
 }
 
@@ -813,17 +808,6 @@ impl ReadAloud {
         })
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn ensure_worker(&mut self) {
-        let (m, _) = &*self.shared;
-        let mut s = lock(m);
-        if s.state == State::Playing && self.backend == Backend::System {
-            s.state = State::Stopped;
-            s.error = Some("Read Aloud isn't available in the browser".into());
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn ensure_worker(&mut self) {
         let mut s = lock(&self.shared.0);
         if s.state != State::Playing || s.running {
@@ -851,7 +835,6 @@ impl Drop for ReadAloud {
 }
 
 /// How a sentence ended.
-#[cfg(not(target_arch = "wasm32"))]
 enum Spoken {
     Done,
     Interrupted,
@@ -861,7 +844,6 @@ enum Spoken {
     Failed(String),
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn worker(shared: &(Mutex<Shared>, Condvar), backend: Backend) {
     let (m, cv) = shared;
     let mut reading = None;
@@ -983,7 +965,6 @@ fn windows_speech(system_root: Option<std::ffi::OsString>, rate: f32, lang: Opti
 
 /// Speak one sentence with the system's speech program, stopping early when `changed()`. When
 /// the program fails with the sentence's voice, the default voice says it instead.
-#[cfg(not(target_arch = "wasm32"))]
 fn speak(text: &str, lang: Option<&str>, rate: f32, changed: &dyn Fn() -> bool) -> Spoken {
     let (spoken, gave_voice, exited_ok) = speak_with(text, lang, rate, changed);
     if retry_without_voice(gave_voice, exited_ok) {
@@ -994,7 +975,6 @@ fn speak(text: &str, lang: Option<&str>, rate: f32, changed: &dyn Fn() -> bool) 
 
 /// [`speak`] in `lang`'s voice once: how it ended, whether the program was given a voice, and
 /// whether it exited successfully (`None` when it didn't exit on its own).
-#[cfg(not(target_arch = "wasm32"))]
 fn speak_with(text: &str, lang: Option<&str>, rate: f32, changed: &dyn Fn() -> bool) -> (Spoken, bool, Option<bool>) {
     use std::io::Write;
     use std::process::{Command, Stdio};

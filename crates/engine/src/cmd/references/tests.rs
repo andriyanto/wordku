@@ -550,7 +550,6 @@ fn caption_for_an_object_in_a_cell_stays_in_the_cell() {
 }
 
 /// A fresh scratch directory for the file-name tests below.
-#[cfg(not(target_arch = "wasm32"))]
 fn filename_scratch_dir(tag: &str) -> std::path::PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let dir = std::env::temp_dir().join(format!("wordcraft-filename-field-{tag}-{}-{nanos}", std::process::id()));
@@ -560,7 +559,6 @@ fn filename_scratch_dir(tag: &str) -> std::path::PathBuf {
 
 /// #3796: after Save As to a new name, Update Field with the caret in a header shows the new
 /// name for FILENAME and the new full path for FILENAME \p.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn filename_fields_in_a_header_follow_save_as() {
     let dir = filename_scratch_dir("save-as");
@@ -583,7 +581,6 @@ fn filename_fields_in_a_header_follow_save_as() {
 
 /// #3796: a Word-style `FILENAME \* MERGEFORMAT` field whose cached text names the old file
 /// shows the new name after Save As and Update Field.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn filename_mergeformat_field_replaces_its_cached_name_after_save_as() {
     let dir = filename_scratch_dir("mergeformat");
@@ -603,7 +600,6 @@ fn filename_mergeformat_field_replaces_its_cached_name_after_save_as() {
 
 /// #3796: renaming the document (File > Info) changes what FILENAME shows on the next Update
 /// Field; the extension stays.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn filename_field_in_a_header_follows_rename() {
     let dir = filename_scratch_dir("rename");
