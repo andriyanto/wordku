@@ -1472,3 +1472,46 @@ each lands in its document, leaves the other two as they were, and is undone by 
 Not covered: this was not a reading of every line. The engine's commands were not audited one
 by one (their own tests and the two fuzzers run in CI), and nothing was run on Windows or macOS,
 where each window is a real one.
+
+## 72. Engine audit: a keystroke no longer reads the whole document (24 December 2026)
+
+Asked: an audit of the engine (`crates/engine`, 93,600 lines in 178 files) for what is slow,
+wrong, crashes or never ends, and for dead code. What was done, and what it found:
+
+- **Every command, with junk and with very large parameters, on a document that holds the newer
+  features** (a canvas with civil and electrical symbols, a dimension line and a label, a
+  shape, a connector, a formula, a table), from nine kinds of selection: about 130,000 runs,
+  each followed by a layout and timed. No command panicked and none stalled. The longest was a
+  table of the most rows and columns (3.5 s); the next ones were pastes of 200,000 characters
+  (0.4 s).
+- **Undo after every command that changed that document**: each change was one undo step, and
+  Undo gave the document back to the last detail (compared as serialized). The only commands
+  that change it without a step are the two that make a document of their own (envelopes,
+  labels), as they should.
+- **The loops**: the 15 `loop` and 83 `while` of the engine were read for how they end; those of
+  the newer features run over a frame of at most 4000 points in steps of fixed size, or over a
+  container's paragraphs. The formula calculator already bounds its nesting, its work per
+  formula and its terms (`math_calc`).
+- **What a keystroke costs**, in a document of 4000 paragraphs: `text.insert` took 2.5 ms, of
+  which 2.3 ms was `connectors::reroute_floating`, run after every edit since note 62 to keep
+  connectors on their shapes. It looked for drawings by walking every character of every
+  paragraph (in the test: 372,295 steps for one keystroke in a document of 368,000 characters),
+  and the pass that finds formulas made a `String` for every paragraph to compare it with. Both
+  now ask the document for the paragraphs that hold an object
+  (`Document::paras_with_objects`): `text.insert` takes 0.14 ms and `format.bold` 0.13 ms
+  (it was 3.7 ms). A test counts the steps, which a busy machine cannot skew.
+- **Dead code**: two public functions nothing calls (`Session::caret_path`,
+  `Session::clear_equation_join`) are removed. No commented-out code, stray prints or
+  `allow(dead_code)` were found. The code left from the web build (`cfg(target_arch =
+  "wasm32")`, 166 places in 22 files) goes in a change of its own.
+
+The audit's checks stay as tests (`crates/engine/src/tests/audit.rs`): junk and large parameters
+on the newer features' commands, Undo after every command, and the steps of a keystroke. A
+fourth, `keystroke_cost`, prints the timings and is run by hand.
+
+Not the engine's, and left for a look at the layout: after Enter or Backspace in that document
+the layout takes 13 ms, against 4 ms after a typed character.
+
+Not covered: the engine was not read line by line. The commands of the original project were
+exercised (all of them, by the runs above) but only the newer features' code and the work done
+after every command were read.

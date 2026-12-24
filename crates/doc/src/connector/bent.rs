@@ -123,7 +123,7 @@ pub fn path_direction(segs: &[PathSeg], at_end: bool) -> Option<(f32, f32)> {
     pts.iter().skip(1).find_map(|p| {
         let (dx, dy) = (tip.0 - p.0, tip.1 - p.1);
         let len = dx.hypot(dy);
-        (len.is_finite() && len > 1e-3).then(|| (dx / len, dy / len))
+        (len.is_finite() && len > 1e-3).then_some((dx / len, dy / len))
     })
 }
 

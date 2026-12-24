@@ -202,8 +202,10 @@ struct Target {
 /// connectors.
 fn scan(s: &Session) -> (HashMap<u32, Target>, Vec<Pos>, Vec<Pos>) {
     let (mut ids, mut conns, mut groups) = (HashMap::new(), Vec::new(), Vec::new());
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(para) = s.doc.para(StoryRef::Body, &path) else { continue };
+    // Only the paragraphs that hold an object are looked at: this runs after every edit, and a
+    // pass over every character of a long document made each keystroke cost as much as the
+    // document is long.
+    for (path, para) in s.doc.paras_with_objects(StoryRef::Body) {
         for (off, obj) in para.objects_with_offsets() {
             let pos = Pos { story: StoryRef::Body, path: path.clone(), off };
             match obj {
@@ -352,9 +354,8 @@ pub fn follow_labels(
 ) -> Vec<wordcraft_geom::Rect> {
     // Each labelled connector's labels' sizes, by the connector's drawing id.
     let mut labels: HashMap<u32, Vec<(f32, f32)>> = HashMap::new();
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(para) = s.doc.para(StoryRef::Body, &path) else { continue };
-        for (_, obj) in para.objects_with_offsets() {
+    for (_, para) in s.doc.paras_with_objects(StoryRef::Body) {
+        for obj in &para.objects {
             if let InlineObject::Shape { extra, w, h, .. } = obj
                 && let Some(id) = extra.label_of
                 && labels.len() < 256

@@ -33,10 +33,14 @@ pub(crate) fn is_formula(s: &Session, at: &Pos) -> bool {
 /// formula and nothing else.
 pub(crate) fn formula_in(s: &Session, path: &Path) -> Option<Pos> {
     let para = s.doc.para(StoryRef::Body, path)?;
-    if para.text != OBJ.to_string() {
-        return None;
-    }
-    matches!(para.object_at(0), Some(InlineObject::Equation { math, .. }) if math.formula).then(|| Pos::new(StoryRef::Body, path.clone(), 0))
+    is_formula_para(para).then(|| Pos::new(StoryRef::Body, path.clone(), 0))
+}
+
+/// Whether a paragraph is a formula line: nothing but one formula.
+fn is_formula_para(para: &wordcraft_doc::para::Paragraph) -> bool {
+    para.text.len() == OBJ.len_utf8()
+        && para.text.starts_with(OBJ)
+        && matches!(para.objects.first(), Some(InlineObject::Equation { math, .. }) if math.formula)
 }
 
 /// The paragraph `step` places after (positive) or before (negative) `path` in its container.
@@ -269,7 +273,8 @@ pub(crate) fn decimal(s: &Session) -> char {
 
 /// The formula lines of the body (tables included), in document order.
 pub(crate) fn formula_lines(s: &Session) -> Vec<Pos> {
-    s.doc.para_paths(StoryRef::Body).iter().filter_map(|p| formula_in(s, p)).take(MAX_FORMULAS).collect()
+    let lines = s.doc.paras_with_objects(StoryRef::Body).into_iter().filter(|(_, para)| is_formula_para(para));
+    lines.map(|(path, _)| Pos::new(StoryRef::Body, path, 0)).take(MAX_FORMULAS).collect()
 }
 
 /// What is wrong with a formula line: an error (it has no value; red) or a warning (it may not
@@ -495,12 +500,11 @@ pub(crate) fn editing(s: &Session) -> Option<Pos> {
 /// The formulas of a document, as their linear text in order: what a command must change for the
 /// formulas to be calculated again.
 pub(crate) fn formula_texts(doc: &wordcraft_doc::Document) -> Vec<String> {
-    doc.para_paths(StoryRef::Body)
-        .iter()
-        .filter_map(|p| doc.para(StoryRef::Body, p))
-        .filter(|p| p.text == OBJ.to_string())
-        .filter_map(|p| match p.object_at(0) {
-            Some(InlineObject::Equation { linear, math, .. }) if math.formula => Some(linear.clone()),
+    doc.paras_with_objects(StoryRef::Body)
+        .into_iter()
+        .filter(|(_, p)| is_formula_para(p))
+        .filter_map(|(_, p)| match p.objects.first() {
+            Some(InlineObject::Equation { linear, .. }) => Some(linear.clone()),
             _ => None,
         })
         .take(MAX_FORMULAS)

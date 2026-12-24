@@ -24,8 +24,7 @@ pub(super) fn selected_connector(s: &Session) -> Option<Pos> {
 /// The body's drawings: where each is, and the drawing.
 fn body_shapes(s: &Session) -> Vec<(Pos, &InlineObject)> {
     let mut out = Vec::new();
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(para) = s.doc.para(StoryRef::Body, &path) else { continue };
+    for (path, para) in s.doc.paras_with_objects(StoryRef::Body) {
         for (off, obj) in para.objects_with_offsets() {
             out.push((Pos { story: StoryRef::Body, path: path.clone(), off }, obj));
         }
