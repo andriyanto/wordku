@@ -51,6 +51,51 @@ Reach the document only through the `wordku` MCP tools: read it with them before
 Every change you ask for is shown to the user, who allows or declines it; do not ask again for a change that was declined. \
 Do not use shell commands or edit files on disk. Keep answers short, and answer in the language the user writes in.";
 
+/// The tokens one request used, as Claude Code counts them at the end of a run: the request's
+/// own input, what was written to and read from the prompt cache, and the output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub input: u64,
+    pub cache_write: u64,
+    pub cache_read: u64,
+    pub output: u64,
+}
+
+impl Usage {
+    /// What the result line of a run says it used; `None` when it says nothing of it.
+    fn parse(v: &Value) -> Option<Usage> {
+        let usage = v.get("usage")?.as_object()?;
+        let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+        let used = Usage {
+            input: count("input_tokens"),
+            cache_write: count("cache_creation_input_tokens"),
+            cache_read: count("cache_read_input_tokens"),
+            output: count("output_tokens"),
+        };
+        (used != Usage::default()).then_some(used)
+    }
+    /// All that went in: the input and both sides of the cache.
+    pub fn input_total(self) -> u64 {
+        self.input.saturating_add(self.cache_write).saturating_add(self.cache_read)
+    }
+    pub fn total(self) -> u64 {
+        self.input_total().saturating_add(self.output)
+    }
+}
+
+/// A count with its thousands apart: 1,234,567.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// One thing Claude Code said on its output.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -60,8 +105,8 @@ pub enum Event {
     Delta(String),
     /// A whole message of the answer.
     Text(String),
-    /// The run ended: its last text, whether it failed, and its session.
-    Done { text: String, failed: bool, session: Option<String> },
+    /// The run ended: its last text, whether it failed, its session, and the tokens it used.
+    Done { text: String, failed: bool, session: Option<String>, usage: Option<Usage> },
     /// The program could not be run, or ended without a result.
     Failed(String),
 }
@@ -98,6 +143,7 @@ pub fn parse_line(line: &str) -> Vec<Event> {
             text: v.get("result").and_then(text).unwrap_or_default(),
             failed: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
             session: v.get("session_id").and_then(text),
+            usage: Usage::parse(&v),
         }],
         _ => Vec::new(),
     }
@@ -265,6 +311,8 @@ pub enum Entry {
         allowed: Option<bool>,
     },
     Error(String),
+    /// The tokens a finished request used.
+    Tokens(Usage),
 }
 
 /// The file the user's API key is kept in: in the agent's folder under the settings folder,
@@ -564,6 +612,9 @@ fn type_on(app: &mut WordApp, ctx: &egui::Context) {
         Ok(v) => {
             typing.last = v;
             typing.caret = Some(app.session.sel.clone());
+            // The page it writes on is the page that shows.
+            app.canvas.scroll_to_caret = true;
+            app.canvas.follow_writer = true;
         }
         Err(e) => {
             let _ = typing.reply.send(json!({"ok": false, "error": e}));
@@ -988,6 +1039,9 @@ fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
     }
     match control::handle(app, ctx, request) {
         control::Outcome::Done(v) => {
+            // Where a command of the agent's left the caret is brought into view as its typing
+            // is (a look, or a command that keeps the view, asks for nothing).
+            app.canvas.follow_writer = app.canvas.scroll_to_caret;
             let _ = reply.send(v);
         }
         control::Outcome::Screenshot { path } => control::admit_screenshot(app, ctx, path, reply),
@@ -1068,7 +1122,7 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
                     a.writing.clear();
                     a.say(Entry::Agent(t));
                 }
-                Event::Done { text, failed, session } => {
+                Event::Done { text, failed, session, usage } => {
                     a.writing.clear();
                     if let Some(id) = session {
                         a.session = Some(id);
@@ -1078,6 +1132,9 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
                         a.signed_in = SignedIn::Unknown;
                     } else if !text.trim().is_empty() && !matches!(a.entries.last(), Some(Entry::Agent(last)) if last.trim() == text.trim()) {
                         a.say(Entry::Agent(text));
+                    }
+                    if let Some(used) = usage {
+                        a.say(Entry::Tokens(used));
                     }
                     ended = a.turn.take();
                 }
@@ -1431,6 +1488,17 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                 }
                 Entry::Error(text) => {
                     ui.add(egui::Label::new(egui::RichText::new(text).color(ui.visuals().error_fg_color)).wrap());
+                }
+                Entry::Tokens(used) => {
+                    let line = crate::i18n::fmt(
+                        tl!("Tokens used: {total} (input {input}, output {output})"),
+                        &[("total", &grouped(used.total())), ("input", &grouped(used.input_total())), ("output", &grouped(used.output))],
+                    );
+                    let parts = crate::i18n::fmt(
+                        tl!("Input: {input} new, {write} written to the cache, {read} read from the cache. Counted by Claude Code for this request."),
+                        &[("input", &grouped(used.input)), ("write", &grouped(used.cache_write)), ("read", &grouped(used.cache_read))],
+                    );
+                    ui.add(egui::Label::new(egui::RichText::new(line).size(11.0).color(t.text_dim)).wrap()).on_hover_text(parts);
                 }
             }
         }

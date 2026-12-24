@@ -1394,3 +1394,24 @@ Limits, and what was not tried.
 - The numbers and the name are the owner's own, published at his request; they are not
   anybody else's details.
 - WordKu does not take or handle a payment: the page only shows where one can be sent.
+
+## 70. AI Agent: the page follows its writing, and the tokens used are shown (24 December 2026)
+
+- Asked: while the agent types, the page its caret is on should be the page that shows; and
+  after a request, the number of tokens it used, in the pane.
+- Before, the view did go along with the agent's caret, but only as far as it must: the line
+  being written stayed at the window's lower edge, and a new page showed as a strip at the
+  bottom. Now, for a frame in which the agent wrote (`canvas.follow_writer`, set by
+  `agent::type_on` and after a command of the agent's that moves the caret), the view moves
+  once the line is past three quarters of the way down the window, to put it a quarter of the
+  way down: the page being written shows below it (`canvas::update_caret_scroll`). At the end of
+  the document's last page the view cannot go further down, as before. The user's own typing is
+  unchanged.
+- Claude Code's last line of a run (`"type":"result"`) carries `usage`: `input_tokens`,
+  `cache_creation_input_tokens`, `cache_read_input_tokens` and `output_tokens`. The pane shows
+  them under the answer: "Tokens used: 38,608 (input 38,511, output 97)", where input is all
+  three input counts; the tooltip gives them apart. They are Claude Code's own count for that
+  request (a continued conversation sends its earlier part again, mostly from the cache). A run
+  that says nothing of its usage shows no line.
+- Not shown: a cost. Claude Code reports an estimate in dollars, which is not what a
+  subscription is charged, so the pane leaves it out.
