@@ -411,6 +411,11 @@ pub struct Agent {
     signed_in: SignedIn,
     /// A sign-in check or a sign-out under way: what it found.
     checking: Option<Receiver<SignedIn>>,
+    /// After Sign In… or Sign Out: until when the pane looks by itself whether Claude Code's
+    /// sign-in changed (the sign-in happens in a terminal and the browser, out of WordKu's
+    /// sight), and when it last looked.
+    watching: Option<std::time::Instant>,
+    looked: Option<std::time::Instant>,
     /// What the user asked for since the last frame.
     actions: Vec<Action>,
     /// The files attached to the request being written: sent with it, then kept in the agent's
@@ -694,7 +699,37 @@ fn binary(app: &WordApp) -> Option<PathBuf> {
 /// only starts it.
 pub fn sign_in(app: &mut WordApp) -> Result<(), String> {
     let binary = binary(app).ok_or("Claude Code is not installed.")?;
+    // Whether or not the terminal opens: the user may sign in in one of their own.
+    watch_sign_in(app);
     open_terminal(&binary, app.services.agent_dir.as_deref())
+}
+
+/// How long after Sign In… the pane goes on looking whether Claude Code is signed in, and how
+/// often it looks.
+const WATCH_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+const WATCH_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// From now on, for a while, the pane looks by itself whether Claude Code is signed in, and
+/// stops once it is: the button turns to Sign Out without a click on Check.
+pub(crate) fn watch_sign_in(app: &mut WordApp) {
+    app.agent.watching = Some(std::time::Instant::now() + WATCH_FOR);
+    app.agent.looked = None;
+}
+
+/// While a sign-in is watched for: look again when the last look is old enough.
+fn watch(app: &mut WordApp, ctx: &egui::Context) {
+    let Some(until) = app.agent.watching else { return };
+    let now = std::time::Instant::now();
+    if app.agent.signed_in == SignedIn::Yes || now >= until {
+        app.agent.watching = None;
+        return;
+    }
+    if app.agent.checking.is_none() && app.agent.looked.is_none_or(|at| now.duration_since(at) >= WATCH_EVERY) {
+        app.agent.looked = Some(now);
+        check_sign_in(app, ctx, &["auth", "status"]);
+    }
+    // Nothing else may wake the window while the user is in the browser.
+    ctx.request_repaint_after(WATCH_EVERY);
 }
 
 /// Opens a terminal window that runs `claude auth login`.
@@ -732,6 +767,7 @@ fn open_terminal(binary: &Path, dir: Option<&Path>) -> Result<(), String> {
 
 /// Sign out: `claude auth logout`.
 pub fn sign_out(app: &mut WordApp, ctx: &egui::Context) {
+    app.agent.watching = None;
     check_sign_in(app, ctx, &["auth", "logout"]);
 }
 
@@ -917,11 +953,15 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     }
+    watch(app, ctx);
     // What the run said.
     let (events, ended) = {
         let a = &mut app.agent;
         if let Some(found) = a.checking.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            a.signed_in = found;
+            // A look that could not be made says nothing: what was known stays.
+            if found != SignedIn::Unknown || a.watching.is_none() {
+                a.signed_in = found;
+            }
             a.checking = None;
         }
         let mut events = Vec::new();

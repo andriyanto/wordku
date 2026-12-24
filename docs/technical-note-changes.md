@@ -1305,3 +1305,14 @@ Limits, and what was not tried.
 - The cost: what breaks only on macOS shows after the merge, on main's run. A branch can be
   tried there first by starting the workflow by hand on it. A run on main can still end in the
   same cancellation; it is run again by hand (there is no automatic retry).
+
+## 65. AI Agent: the pane sees a sign-in by itself (24 December 2026)
+
+- First trial with a real Claude Code, on Windows ARM64: Sign In… opened the terminal and the
+  browser, the sign-in went through, and `claude auth status` reported it; but the pane went
+  on showing Sign In… until Check was pressed. The sign-in happens out of WordKu's sight, and
+  nothing looked again after it.
+- After Sign In… the pane now looks every 2 seconds, for up to 10 minutes, whether Claude Code
+  is signed in (`agent::watch`), and stops once it is: the button turns to Sign Out by itself.
+  It looks whether or not the terminal could be opened (the user may sign in in their own). A
+  look that could not be made leaves the state as it was. Check is still there.

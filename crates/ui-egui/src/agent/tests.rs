@@ -449,3 +449,57 @@ fn enter_sends_and_shift_enter_starts_a_line() {
     assert_eq!(h.state().agent.prompt, "", "and the box is empty again");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// After Sign In… the pane sees by itself that Claude Code got signed in (in its terminal and
+/// the browser, out of WordKu's sight): no click on Check is needed for Sign Out to show. It
+/// stops looking once it is signed in.
+#[cfg(unix)]
+#[test]
+fn the_pane_sees_a_sign_in_without_being_asked() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-signin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Claude Code as it answers `auth status`: signed out until the sign-in is done.
+    let script = dir.join("claude");
+    let done = dir.join("signed-in");
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\nif [ -e '{}' ]; then echo '{{\"loggedIn\": true}}'; else echo '{{\"loggedIn\": false}}'; exit 1; fi\n", done.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let services = crate::Services { agent_claude: Some(script.clone()), agent_dir: Some(dir.join("work")), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let ctx = egui::Context::default();
+    let settle = |app: &mut WordApp, what: SignedIn| {
+        for _ in 0..400 {
+            drain(app, &ctx);
+            if app.agent.signed_in == what && app.agent.checking.is_none() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
+    };
+    // The pane is opened: not signed in.
+    app.agent.act(Action::Show(true));
+    assert!(settle(&mut app, SignedIn::No));
+    // Without Sign In…, nothing looks again: the state stays as it was found.
+    std::fs::write(&done, "").unwrap();
+    for _ in 0..150 {
+        drain(&mut app, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(app.agent.signed_in, SignedIn::No, "nothing looked again by itself");
+    std::fs::remove_file(&done).unwrap();
+    // Sign In… was pressed; the sign-in is finished elsewhere a moment later.
+    watch_sign_in(&mut app);
+    assert!(settle(&mut app, SignedIn::No));
+    assert!(app.agent.watching.is_some(), "still looking");
+    std::fs::write(&done, "").unwrap();
+    assert!(settle(&mut app, SignedIn::Yes), "the pane saw the sign-in by itself");
+    drain(&mut app, &ctx);
+    assert!(app.agent.watching.is_none(), "and stopped looking");
+    let _ = std::fs::remove_dir_all(&dir);
+}
