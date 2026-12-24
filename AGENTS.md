@@ -2,6 +2,8 @@
 
 This is `andriyanto/wordku`: **WordKu**, developed on its own by its owner (it was called WordCraft until 20 November 2026; the code's package and crate names still are `wordcraft` and `wordcraft-*`, and the programs are `wordku` and `wordku-cli`), from a copy of [`storytold/wordcraft`](https://github.com/storytold/wordcraft) at commit `118eb8a` (11 November 2026). It does not track the original and is not bound by the original project's house rules; the rules below are this repository's own. What has changed since the copy, and why, is in [`docs/technical-note-changes.md`](docs/technical-note-changes.md).
 
+WordKu's own licence is `GPL-3.0-or-later` since 24 December 2026 (it was `MIT OR Apache-2.0`); what that covers, and which notices of the original must stay, is in [`docs/licensing.md`](docs/licensing.md). The allowlist below is for dependencies and assets, and is not widened by it.
+
 ## Working rules
 
 1. **The owner decides.** The owner merges pull requests and deletes their branches. An agent works on a branch, opens a pull request and reports; it does not merge.

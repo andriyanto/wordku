@@ -19,8 +19,8 @@
 
     <!-- Installer UI (#198): WixUI_Minimal is welcome + license, progress, then a finish page so
          people can see the install worked. Its dialogs and bitmaps are WiX's own
-         (WixToolset.UI.wixext); package.ps1 builds the license RTF from LICENSE-MIT and
-         LICENSE-APACHE. The finish page offers to launch WordKu (ticked by default) through
+         (WixToolset.UI.wixext); package.ps1 builds the license RTF from LICENSE,
+         LICENSE-MIT and LICENSE-APACHE. The finish page offers to launch WordKu (ticked by default) through
          WixShellExec (WixToolset.Util.wixext); silent installs (/qn) never show it. -->
     <!-- Desktop shortcut: a checkbox after the "Who should use WordKu?" page, off for a fresh
          install. An explicit command-line value (DESKTOPSHORTCUT=1 or 0) wins; otherwise the

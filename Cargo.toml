@@ -8,7 +8,7 @@ default-members = ["crates/*", "apps/wordcraft", "apps/wordcraft-cli", "xtask"]
 [workspace.package]
 version = "1.4.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-or-later"
 rust-version = "1.95"
 repository = "https://github.com/andriyanto/wordku"
 
