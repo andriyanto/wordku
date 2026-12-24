@@ -546,6 +546,8 @@ pub struct Agent {
     /// sight), and when it last looked.
     watching: Option<std::time::Instant>,
     looked: Option<std::time::Instant>,
+    /// The AI Agent tab has looked for the sign-in ([`look_for_ribbon`]).
+    ribbon_looked: bool,
     /// What the user asked for since the last frame.
     actions: Vec<Action>,
     /// The files attached to the request being written: sent with it, then kept in the agent's
@@ -790,6 +792,38 @@ pub fn entries(app: &WordApp) -> Vec<Entry> {
 /// Whether a request is being answered.
 pub fn busy(app: &WordApp) -> bool {
     app.agent.turn.is_some()
+}
+
+/// Whether a ribbon button of the agent's can be pressed now; `None` for an id that is not one
+/// of the three that depend on what the agent is doing. Stop is there only while a request is
+/// being answered. Sign In… and Sign Out are a switch: one of the two at a time, by whether
+/// Claude Code is signed in (not known yet counts as signed out, so a sign-in can be started).
+pub fn can(app: &WordApp, id: &str) -> Option<bool> {
+    let signed_in = app.agent.signed_in == SignedIn::Yes;
+    match id {
+        "ui.agentStop" => Some(busy(app)),
+        "ui.agentSignIn" => Some(!signed_in),
+        "ui.agentSignOut" => Some(signed_in),
+        _ => None,
+    }
+}
+
+/// The AI Agent tab is on screen: look once whether Claude Code is signed in, so that its
+/// Sign In… and Sign Out buttons are right before the pane was ever opened. Once only: the pane
+/// looks again when it opens, and after Sign In… and Sign Out.
+pub fn look_for_ribbon(app: &mut WordApp, ctx: &egui::Context) {
+    if app.agent.ribbon_looked {
+        return;
+    }
+    app.agent.ribbon_looked = true;
+    // A test that draws the tab does not run the Claude Code of the machine it runs on: only
+    // the one it was given.
+    if cfg!(test) && app.services.agent_claude.is_none() {
+        return;
+    }
+    if app.agent.signed_in == SignedIn::Unknown && app.agent.checking.is_none() {
+        check_sign_in(app, ctx, &["auth", "status"]);
+    }
 }
 
 /// How many of the agent's requests wait for the user.

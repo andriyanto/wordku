@@ -121,9 +121,12 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     step(&mut app);
 
     let undo_before = app.session.undo_mark();
+    // The ribbon's Stop: only while a request is being answered.
+    assert!(!crate::widgets::enabled(&app, "ui.agentStop"), "nothing to stop yet");
     app.run("ui.agentSend", json!({"text": "Make the title bold"})).unwrap();
     step(&mut app);
     assert!(busy(&app), "{:?}", entries(&app));
+    assert!(crate::widgets::enabled(&app, "ui.agentStop"), "a request is being answered");
     assert_eq!(entries(&app), [Entry::User("Make the title bold".into())]);
     until(&mut app, &|a| a.agent.session.as_deref() == Some("s-1") && a.agent.writing == "Work");
     // It was started as documented, with WordKu's MCP server and nothing in an argument that
@@ -242,6 +245,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     app.run("ui.agentStop", json!({})).unwrap();
     step(&mut app);
     assert!(!busy(&app));
+    assert!(!crate::widgets::enabled(&app, "ui.agentStop"), "stopped: nothing to stop");
     assert_eq!(again.try_recv().unwrap()["ok"], false);
     assert_eq!(waiting(&app), 0);
     app.agent.act(Action::New);
@@ -516,6 +520,61 @@ fn the_pane_sees_a_sign_in_without_being_asked() {
     assert!(settle(&mut app, SignedIn::Yes), "the pane saw the sign-in by itself");
     drain(&mut app, &ctx);
     assert!(app.agent.watching.is_none(), "and stopped looking");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The ribbon's Sign In… and Sign Out are a switch: one of the two can be pressed, by whether
+/// Claude Code is signed in. The AI Agent tab finds that out by itself, without the pane being
+/// opened, and the buttons change places after a sign-out.
+#[cfg(unix)]
+#[test]
+fn sign_in_and_sign_out_are_a_switch_on_the_ribbon() {
+    use crate::widgets::enabled;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-switch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Claude Code: signed in while the file is there; `auth logout` removes it.
+    let script = dir.join("claude");
+    let account = dir.join("signed-in");
+    std::fs::write(&account, "").unwrap();
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ \"$2\" = logout ]; then rm -f '{a}'; exit 0; fi\nif [ -e '{a}' ]; then echo '{{\"loggedIn\": true}}'; else echo '{{\"loggedIn\": false}}'; exit 1; fi\n",
+            a = account.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let services = crate::Services { agent_claude: Some(script.clone()), agent_dir: Some(dir.join("work")), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let ctx = egui::Context::default();
+    let settle = |app: &mut WordApp, what: SignedIn| {
+        for _ in 0..400 {
+            drain(app, &ctx);
+            if app.agent.signed_in == what && app.agent.checking.is_none() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
+    };
+    let switch = |app: &WordApp| (enabled(app, "ui.agentSignIn"), enabled(app, "ui.agentSignOut"));
+    // Not known yet: a sign-in can be started, there is nothing to sign out of.
+    assert_eq!(switch(&app), (true, false));
+    // The tab is shown: it looks, once, and finds the sign-in.
+    look_for_ribbon(&mut app, &ctx);
+    assert!(settle(&mut app, SignedIn::Yes), "the tab found the sign-in");
+    assert_eq!(switch(&app), (false, true), "signed in: only Sign Out");
+    look_for_ribbon(&mut app, &ctx);
+    assert!(app.agent.checking.is_none(), "it looks once");
+    // Sign Out: the switch turns.
+    app.run("ui.agentSignOut", json!({})).unwrap();
+    assert!(settle(&mut app, SignedIn::No), "signed out");
+    assert_eq!(switch(&app), (true, false), "signed out: only Sign In…");
+    // The other buttons of the tab do not depend on any of this.
+    assert!(enabled(&app, "ui.agentPane") && enabled(&app, "ui.agentNew"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
