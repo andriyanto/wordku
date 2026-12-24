@@ -1492,3 +1492,17 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
     assert!(has_picture_selected(&h.state().session), "Picture Format is offered there");
     assert_eq!(h.state().ui.tab, "Insert", "but it is not brought up");
 }
+
+/// Help › Video Tutorial opens the owner's YouTube playlist in the user's browser. The button
+/// on the Help tab runs `ui.videoTutorial`; `help.videoTutorial` is the same for the command
+/// search and the control channel.
+#[test]
+fn help_video_tutorial_opens_the_playlist_in_the_browser() {
+    assert_eq!(crate::VIDEO_TUTORIAL_URL, "https://www.youtube.com/playlist?list=PLd7CRfwocYkk");
+    for id in ["ui.videoTutorial", "help.videoTutorial"] {
+        let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        assert!(a.canvas.open_url.is_none());
+        a.run(id, json!({})).unwrap();
+        assert_eq!(a.canvas.open_url.as_deref(), Some(crate::VIDEO_TUTORIAL_URL), "{id}");
+    }
+}

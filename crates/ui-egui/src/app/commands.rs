@@ -535,6 +535,10 @@ impl WordApp {
                 self.canvas.open_url = Some(crate::COMMUNITY_URL.into());
                 Value::Null
             }
+            "ui.videoTutorial" | "help.videoTutorial" => {
+                self.canvas.open_url = Some(crate::VIDEO_TUTORIAL_URL.into());
+                Value::Null
+            }
             "ui.discussions" | "help.discussions" => {
                 self.canvas.open_url = Some(crate::DISCUSSIONS_URL.into());
                 Value::Null
@@ -1158,6 +1162,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.downloadUpdate"
             | "ui.community"
             | "ui.discussions"
+            | "ui.videoTutorial"
     ) || id.starts_with("help.")
 }
 
