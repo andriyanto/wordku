@@ -54,6 +54,7 @@ pub fn default_size(kind: SymbolKind) -> (f32, f32) {
         ChannelParabolic => (36.0, 14.0),
         ChannelCulvert => (20.0, 20.0),
         WaterLevel => (6.0, 5.0),
+        electrical => super::electrical::size(electrical),
     }
 }
 
@@ -93,6 +94,7 @@ pub fn anchor(kind: SymbolKind, w: f32, h: f32) -> (f32, f32) {
         // A channel's invert (the lowest point of its bed); the water level's surface point.
         ChannelRect | ChannelTrapezoid | ChannelTriangle | ChannelCompound | ChannelParabolic | ChannelCulvert => (w / 2.0, h),
         WaterLevel => (w / 2.0, mm(2.2)),
+        electrical => super::electrical::anchor(electrical, w, h),
     }
 }
 
@@ -115,30 +117,30 @@ fn default_label(kind: SymbolKind) -> Option<(&'static str, LabelPos)> {
 }
 
 /// Paths of a symbol, built up.
-struct Pen(Vec<FreePath>);
+pub(super) struct Pen(pub(super) Vec<FreePath>);
 
 impl Pen {
-    fn line(&mut self, pts: &[[f32; 2]]) {
+    pub(super) fn line(&mut self, pts: &[[f32; 2]]) {
         self.0.push(FreePath { pts: pts.to_vec(), closed: false });
     }
     /// An outline, not filled: back to its start.
-    fn outline(&mut self, pts: &[[f32; 2]]) {
+    pub(super) fn outline(&mut self, pts: &[[f32; 2]]) {
         let mut pts = pts.to_vec();
         if let Some(first) = pts.first().copied() {
             pts.push(first);
         }
         self.0.push(FreePath { pts, closed: false });
     }
-    fn filled(&mut self, pts: &[[f32; 2]]) {
+    pub(super) fn filled(&mut self, pts: &[[f32; 2]]) {
         self.0.push(FreePath { pts: pts.to_vec(), closed: true });
     }
-    fn ring(x: f32, y: f32, r: f32) -> Vec<[f32; 2]> {
+    pub(super) fn ring(x: f32, y: f32, r: f32) -> Vec<[f32; 2]> {
         (0..16).map(|k| k as f32 * TAU / 16.0).map(|a| [x + r * a.cos(), y + r * a.sin()]).collect()
     }
-    fn circle(&mut self, x: f32, y: f32, r: f32) {
+    pub(super) fn circle(&mut self, x: f32, y: f32, r: f32) {
         self.outline(&Self::ring(x, y, r));
     }
-    fn dot(&mut self, x: f32, y: f32, r: f32) {
+    pub(super) fn dot(&mut self, x: f32, y: f32, r: f32) {
         self.filled(&Self::ring(x, y, r));
     }
     /// A line across `x0`..`x1` at `y`, hatched at 45° below it to `depth`.
@@ -232,7 +234,7 @@ impl Pen {
         self.line(&[[x - mm(0.8), y + mm(1.8)], [x + mm(0.8), y + mm(1.8)]]);
     }
     /// An arrow from (`x0`, `y0`) with its filled head at (`x1`, `y1`).
-    fn arrow(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
+    pub(super) fn arrow(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
         let (dx, dy) = (x1 - x0, y1 - y0);
         let len = (dx * dx + dy * dy).sqrt();
         if len < 0.01 {
@@ -497,6 +499,7 @@ pub fn geometry(kind: SymbolKind, w: f32, h: f32, params: &SymbolParams) -> Free
                 row += 1;
             }
         }
+        electrical => super::electrical::draw(&mut p, electrical, w, h),
     }
     Freeform { w, h, paths: p.0, ..Default::default() }.sanitized()
 }
@@ -756,7 +759,7 @@ mod tests {
             assert_eq!(anchored(c), (x, y), "{}", kind.code());
             let (w, h, _) = c.obj.frame().unwrap();
             let (dw, dh) = default_size(kind);
-            assert!(((w / MM) - dw).abs() < 0.01 && ((h / MM) - dh).abs() < 0.01, "{}", kind.code());
+            assert!(((w / MM) - dw).abs() < 0.01 && ((h / MM) - dh).abs() < 0.01, "{} {} {} vs {dw} {dh}", kind.code(), w / MM, h / MM);
             let InlineObject::Shape { freeform: Some(ff), .. } = &c.obj else { panic!() };
             assert!(!ff.paths.is_empty(), "{}", kind.code());
             for pt in ff.paths.iter().flat_map(|p| p.pts.iter()) {
@@ -771,6 +774,46 @@ mod tests {
         let spec = registry.get("canvas.symbol").unwrap();
         for kind in SymbolKind::ALL {
             assert!(spec.params.contains(kind.code()), "{} missing from canvas.symbol's params", kind.code());
+        }
+    }
+
+    /// The electrical symbols: each has a code of its own that reads back, is drawn inside its
+    /// frame at any size, and those on a wire have their terminals on the frame's sides at the
+    /// level of their anchor, so a connector meets them.
+    #[test]
+    fn electrical_symbols_are_drawn_in_their_frames() {
+        let electrical: Vec<SymbolKind> = SymbolKind::ALL.into_iter().filter(|k| k.is_electrical()).collect();
+        assert_eq!(electrical.len(), 46);
+        for kind in electrical {
+            assert_eq!(SymbolKind::parse(kind.code()), Some(kind));
+            let (dw, dh) = default_size(kind);
+            for scale in [1.0, 3.0] {
+                let (w, h) = (dw * MM * scale, dh * MM * scale);
+                let g = geometry(kind, w, h, &SymbolParams::default());
+                assert!(!g.paths.is_empty(), "{}", kind.code());
+                for pt in g.paths.iter().flat_map(|p| p.pts.iter()) {
+                    assert!(pt[0].is_finite() && pt[1].is_finite(), "{}", kind.code());
+                    assert!(
+                        pt[0] > -0.6 && pt[0] < w + 0.6 && pt[1] > -0.6 && pt[1] < h + 0.6,
+                        "{} at ×{scale}: {pt:?} outside {w}×{h}",
+                        kind.code()
+                    );
+                }
+                let (ax, ay) = anchor(kind, w, h);
+                assert!((0.0..=w).contains(&ax) && (0.0..=h).contains(&ay), "{}", kind.code());
+            }
+        }
+        // A component on a wire: something is drawn at its anchor (the left terminal) and at the
+        // same level on the right side.
+        for code in ["elec.resistor", "elec.capacitor", "elec.inductor", "elec.diode", "elec.led", "elec.switch", "elec.fuse", "elec.battery"] {
+            let kind = SymbolKind::parse(code).unwrap();
+            let (dw, dh) = default_size(kind);
+            let (w, h) = (dw * MM, dh * MM);
+            let (ax, ay) = anchor(kind, w, h);
+            let g = geometry(kind, w, h, &SymbolParams::default());
+            let touches = |x: f32| g.paths.iter().flat_map(|p| p.pts.iter()).any(|pt| (pt[0] - x).abs() < 0.05 && (pt[1] - ay).abs() < 0.05);
+            assert_eq!(ax, 0.0, "{code}");
+            assert!(touches(0.0) && touches(w), "{code}: its terminals are not on its sides");
         }
     }
 
@@ -969,5 +1012,30 @@ mod tests {
         let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         assert_eq!(symbol_of(&children[0].obj), Some(SymbolKind::SupportRoller));
+    }
+
+    /// The electrical symbols too: each comes back from a DOCX as itself, drawn as before.
+    #[test]
+    fn electrical_symbols_round_trip_through_docx() {
+        let (mut s, f) = canvas();
+        let electrical: Vec<SymbolKind> = SymbolKind::ALL.into_iter().filter(|k| k.is_electrical()).collect();
+        for (i, kind) in electrical.iter().enumerate() {
+            let (x, y) = (10.0 + (i % 8) as f32 * 18.0, 15.0 + (i / 8) as f32 * 20.0);
+            s.run("canvas.symbol", &json!({"kind": kind.code(), "x": f.x + x * MM, "y": f.y + y * MM, "page": 0})).unwrap();
+        }
+        let before = members(&s);
+        assert_eq!(before.len(), electrical.len());
+        let bytes = wordcraft_docx::write(&s.doc).unwrap();
+        let doc = wordcraft_docx::read(&bytes).unwrap();
+        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let InlineObject::Group { children, .. } = canvas else { panic!() };
+        assert_eq!(children.len(), electrical.len());
+        for ((kind, was), now) in electrical.iter().zip(&before).zip(&children) {
+            assert_eq!(symbol_of(&now.obj), Some(*kind), "{}", kind.code());
+            let (InlineObject::Shape { freeform: Some(a), .. }, InlineObject::Shape { freeform: Some(b), .. }) = (&was.obj, &now.obj) else {
+                panic!()
+            };
+            assert_eq!(a.paths.len(), b.paths.len(), "{}", kind.code());
+        }
     }
 }

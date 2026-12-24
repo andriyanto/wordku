@@ -1591,3 +1591,41 @@ fn format_shape_pane_sets_the_line() {
     assert_eq!(extra.end_style.kind, wordcraft_doc::connector::ArrowKind::Diamond);
     assert!(h.query_all_by_label("End arrow size").next().is_some());
 }
+
+/// Canvas › Electrical Engineering › Symbols lists every electrical symbol once, by a code the
+/// engine knows, under a name; a click on a tile picks the symbol up to be placed.
+#[test]
+fn electrical_symbols_gallery_offers_every_symbol() {
+    use egui_kittest::kittest::Queryable;
+    use wordcraft_doc::connector::SymbolKind;
+    let listed: Vec<&str> = super::canvas::ELECTRICAL_GROUPS.iter().flat_map(|(_, list)| list.iter()).map(|(code, _)| *code).collect();
+    let known: Vec<&str> = SymbolKind::ALL.iter().filter(|k| k.is_electrical()).map(|k| k.code()).collect();
+    assert_eq!(listed, known, "the gallery and the engine's electrical symbols");
+    let mut names: Vec<&str> = super::canvas::ELECTRICAL_GROUPS.iter().flat_map(|(_, list)| list.iter()).map(|(_, name)| *name).collect();
+    names.sort_unstable();
+    let count = names.len();
+    names.dedup();
+    assert_eq!(names.len(), count, "no two symbols share a name");
+    // None of them is in the civil gallery.
+    assert!(super::canvas::SYMBOL_GROUPS.iter().flat_map(|(_, list)| list.iter()).all(|(code, _)| !code.starts_with("elec.")));
+
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    a.ui.language = "en".into();
+    a.run("insert.canvasBlock", json!({})).unwrap();
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(vec2(1500.0, 800.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| super::canvas::canvas(app, ui), a);
+    h.run_steps(2);
+    assert!(h.query_by_label("Zener Diode").is_none());
+    assert!(h.query_by_label("Civil Engineering Symbols").is_some(), "the civil gallery stays");
+    h.get_by_label("Electrical Engineering Symbols").click();
+    h.run_steps(3);
+    for name in ["Resistor", "Polarized Capacitor", "Circuit Breaker", "Zener Diode", "NPN Transistor", "Voltmeter", "Socket Outlet", "Junction"] {
+        assert!(h.query_by_label(name).is_some(), "{name} is in the gallery");
+    }
+    assert!(h.query_by_label("Roller").is_none(), "the civil symbols are in their own gallery");
+    h.get_by_label("Zener Diode").click();
+    h.run_steps(2);
+    assert_eq!(h.state().canvas.shape_tool.as_ref().map(|t| t.kind.as_str()), Some("symbol:elec.zener"));
+}

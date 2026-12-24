@@ -81,6 +81,11 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "flipH", Some("Flip"), "Flip the picked shape left to right", flip);
         });
     });
+    // The circuit and installation symbols: placed, snapped, turned and labelled as the civil ones.
+    group(ui, "Electrical Engineering", None, app, |ui, app| {
+        let menu = crate::widgets::MenuButtonOptions::new("elecSymbols", Some("Symbols"), "Electrical Engineering Symbols", true, "canvas.symbol");
+        menu_button(ui, app, menu, electrical_gallery);
+    });
     if let Some((kind, sizes)) = wordcraft_engine::cmd::canvas::picked_section(&app.session) {
         let name = if wordcraft_engine::cmd::canvas::is_channel(kind) { "Channel" } else { "Section" };
         group(ui, name, None, app, |ui, app| section_group(ui, app, kind, sizes));
@@ -231,15 +236,103 @@ pub(crate) const SYMBOL_GROUPS: [(&str, &[(&str, &str)]); 7] = [
     ),
 ];
 
+/// Electrical Engineering › Symbols: the groups and their symbols, by code, with the names shown.
+pub(crate) const ELECTRICAL_GROUPS: [(&str, &[(&str, &str)]); 7] = [
+    (
+        "Sources",
+        &[
+            ("elec.cell", "Cell"),
+            ("elec.battery", "Battery"),
+            ("elec.dcSource", "DC Source"),
+            ("elec.acSource", "AC Source"),
+            ("elec.currentSource", "Current Source"),
+            ("elec.ground", "Earth"),
+            ("elec.chassis", "Chassis Ground"),
+        ],
+    ),
+    (
+        "Passive Components",
+        &[
+            ("elec.resistor", "Resistor"),
+            ("elec.resistorZigzag", "Resistor (Zigzag)"),
+            ("elec.variableResistor", "Variable Resistor"),
+            ("elec.potentiometer", "Potentiometer"),
+            ("elec.capacitor", "Capacitor"),
+            ("elec.capacitorPolar", "Polarized Capacitor"),
+            ("elec.inductor", "Inductor"),
+            ("elec.transformer", "Transformer"),
+            ("elec.fuse", "Fuse"),
+            ("elec.lamp", "Lamp"),
+        ],
+    ),
+    (
+        "Switches and Protection",
+        &[
+            ("elec.switch", "Switch (Open)"),
+            ("elec.switchClosed", "Switch (Closed)"),
+            ("elec.switchTwoWay", "Two-Way Switch"),
+            ("elec.pushButton", "Push Button"),
+            ("elec.contactNo", "Contact (Normally Open)"),
+            ("elec.contactNc", "Contact (Normally Closed)"),
+            ("elec.relayCoil", "Relay Coil"),
+            ("elec.breaker", "Circuit Breaker"),
+            ("elec.isolator", "Isolator"),
+        ],
+    ),
+    (
+        "Semiconductors",
+        &[
+            ("elec.diode", "Diode"),
+            ("elec.led", "LED"),
+            ("elec.zener", "Zener Diode"),
+            ("elec.thyristor", "Thyristor"),
+            ("elec.npn", "NPN Transistor"),
+            ("elec.pnp", "PNP Transistor"),
+            ("elec.opamp", "Operational Amplifier"),
+        ],
+    ),
+    (
+        "Machines and Meters",
+        &[
+            ("elec.motor", "Motor"),
+            ("elec.generator", "Generator"),
+            ("elec.voltmeter", "Voltmeter"),
+            ("elec.ammeter", "Ammeter"),
+            ("elec.wattmeter", "Wattmeter"),
+        ],
+    ),
+    (
+        "Installation",
+        &[
+            ("elec.socket", "Socket Outlet"),
+            ("elec.wallSwitch", "Wall Switch"),
+            ("elec.distributionBoard", "Distribution Board"),
+            ("elec.antenna", "Antenna"),
+        ],
+    ),
+    ("Wiring", &[("elec.wire", "Wire"), ("elec.junction", "Junction"), ("elec.crossing", "Crossing (No Connection)"), ("elec.terminal", "Terminal")]),
+];
+
 /// Civil Engineering › Symbols: the symbols as tiles drawn from their own geometry; a click picks
 /// one up to be placed on the canvas.
 fn symbol_gallery(ui: &mut Ui, app: &mut WordApp) {
+    gallery_of(ui, app, &SYMBOL_GROUPS);
+}
+
+/// Electrical Engineering › Symbols: the circuit and installation symbols, as tiles.
+fn electrical_gallery(ui: &mut Ui, app: &mut WordApp) {
+    gallery_of(ui, app, &ELECTRICAL_GROUPS);
+}
+
+/// A gallery of symbols in groups: each a tile drawn from its own geometry; a click picks it up
+/// to be placed on the canvas.
+fn gallery_of(ui: &mut Ui, app: &mut WordApp, groups: &[(&str, &[(&str, &str)])]) {
     use egui::{Rect, Sense, vec2};
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-    for (group, symbols) in SYMBOL_GROUPS {
+    for (group, symbols) in groups {
         ui.label(egui::RichText::new(crate::tl!(group)).small().color(t.text_dim));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (code, name) in symbols.iter() {
                 let Some(kind) = wordcraft_doc::connector::SymbolKind::parse(code) else { continue };
                 let (r, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
@@ -264,7 +357,11 @@ fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::con
     let pt = 72.0 / 25.4;
     let (w, h) = (wmm * pt, hmm * pt);
     let g = wordcraft_engine::cmd::canvas::symbol_geometry(kind, w, h, &Default::default());
-    let k = (r.width() / w.max(1.0)).min(r.height() / h.max(1.0));
+    let mut k = (r.width() / w.max(1.0)).min(r.height() / h.max(1.0));
+    if kind.is_electrical() {
+        // A junction or a terminal is a small dot beside the components, as on the canvas.
+        k = k.min(r.width() / (7.0 * pt));
+    }
     let origin = r.center() - egui::vec2(w * k / 2.0, h * k / 2.0);
     let at = |p: &[f32; 2]| origin + egui::vec2(p[0] * k, p[1] * k);
     for path in &g.paths {

@@ -421,10 +421,103 @@ pub enum SymbolKind {
     ChannelCulvert,
     #[serde(rename = "water.level")]
     WaterLevel,
+    // Electrical engineering (Canvas › Electrical Engineering): circuit and installation symbols.
+    #[serde(rename = "elec.cell")]
+    ElecCell,
+    #[serde(rename = "elec.battery")]
+    ElecBattery,
+    #[serde(rename = "elec.dcSource")]
+    ElecDcSource,
+    #[serde(rename = "elec.acSource")]
+    ElecAcSource,
+    #[serde(rename = "elec.currentSource")]
+    ElecCurrentSource,
+    #[serde(rename = "elec.ground")]
+    ElecGround,
+    #[serde(rename = "elec.chassis")]
+    ElecChassis,
+    #[serde(rename = "elec.resistor")]
+    ElecResistor,
+    #[serde(rename = "elec.resistorZigzag")]
+    ElecResistorZigzag,
+    #[serde(rename = "elec.variableResistor")]
+    ElecVariableResistor,
+    #[serde(rename = "elec.potentiometer")]
+    ElecPotentiometer,
+    #[serde(rename = "elec.capacitor")]
+    ElecCapacitor,
+    #[serde(rename = "elec.capacitorPolar")]
+    ElecCapacitorPolar,
+    #[serde(rename = "elec.inductor")]
+    ElecInductor,
+    #[serde(rename = "elec.transformer")]
+    ElecTransformer,
+    #[serde(rename = "elec.fuse")]
+    ElecFuse,
+    #[serde(rename = "elec.lamp")]
+    ElecLamp,
+    #[serde(rename = "elec.switch")]
+    ElecSwitch,
+    #[serde(rename = "elec.switchClosed")]
+    ElecSwitchClosed,
+    #[serde(rename = "elec.switchTwoWay")]
+    ElecSwitchTwoWay,
+    #[serde(rename = "elec.pushButton")]
+    ElecPushButton,
+    #[serde(rename = "elec.contactNo")]
+    ElecContactNo,
+    #[serde(rename = "elec.contactNc")]
+    ElecContactNc,
+    #[serde(rename = "elec.relayCoil")]
+    ElecRelayCoil,
+    #[serde(rename = "elec.breaker")]
+    ElecBreaker,
+    #[serde(rename = "elec.isolator")]
+    ElecIsolator,
+    #[serde(rename = "elec.diode")]
+    ElecDiode,
+    #[serde(rename = "elec.led")]
+    ElecLed,
+    #[serde(rename = "elec.zener")]
+    ElecZener,
+    #[serde(rename = "elec.thyristor")]
+    ElecThyristor,
+    #[serde(rename = "elec.npn")]
+    ElecNpn,
+    #[serde(rename = "elec.pnp")]
+    ElecPnp,
+    #[serde(rename = "elec.opamp")]
+    ElecOpamp,
+    #[serde(rename = "elec.motor")]
+    ElecMotor,
+    #[serde(rename = "elec.generator")]
+    ElecGenerator,
+    #[serde(rename = "elec.voltmeter")]
+    ElecVoltmeter,
+    #[serde(rename = "elec.ammeter")]
+    ElecAmmeter,
+    #[serde(rename = "elec.wattmeter")]
+    ElecWattmeter,
+    #[serde(rename = "elec.socket")]
+    ElecSocket,
+    #[serde(rename = "elec.wallSwitch")]
+    ElecWallSwitch,
+    #[serde(rename = "elec.distributionBoard")]
+    ElecDistributionBoard,
+    #[serde(rename = "elec.antenna")]
+    ElecAntenna,
+    #[serde(rename = "elec.wire")]
+    ElecWire,
+    #[serde(rename = "elec.junction")]
+    ElecJunction,
+    #[serde(rename = "elec.crossing")]
+    ElecCrossing,
+    #[serde(rename = "elec.terminal")]
+    ElecTerminal,
 }
 
 impl SymbolKind {
-    pub const ALL: [SymbolKind; 32] = [
+    pub const ALL: [SymbolKind; 78] = [
         SymbolKind::SupportPin,
         SymbolKind::SupportRoller,
         SymbolKind::SupportFixed,
@@ -457,6 +550,52 @@ impl SymbolKind {
         SymbolKind::ChannelParabolic,
         SymbolKind::ChannelCulvert,
         SymbolKind::WaterLevel,
+        SymbolKind::ElecCell,
+        SymbolKind::ElecBattery,
+        SymbolKind::ElecDcSource,
+        SymbolKind::ElecAcSource,
+        SymbolKind::ElecCurrentSource,
+        SymbolKind::ElecGround,
+        SymbolKind::ElecChassis,
+        SymbolKind::ElecResistor,
+        SymbolKind::ElecResistorZigzag,
+        SymbolKind::ElecVariableResistor,
+        SymbolKind::ElecPotentiometer,
+        SymbolKind::ElecCapacitor,
+        SymbolKind::ElecCapacitorPolar,
+        SymbolKind::ElecInductor,
+        SymbolKind::ElecTransformer,
+        SymbolKind::ElecFuse,
+        SymbolKind::ElecLamp,
+        SymbolKind::ElecSwitch,
+        SymbolKind::ElecSwitchClosed,
+        SymbolKind::ElecSwitchTwoWay,
+        SymbolKind::ElecPushButton,
+        SymbolKind::ElecContactNo,
+        SymbolKind::ElecContactNc,
+        SymbolKind::ElecRelayCoil,
+        SymbolKind::ElecBreaker,
+        SymbolKind::ElecIsolator,
+        SymbolKind::ElecDiode,
+        SymbolKind::ElecLed,
+        SymbolKind::ElecZener,
+        SymbolKind::ElecThyristor,
+        SymbolKind::ElecNpn,
+        SymbolKind::ElecPnp,
+        SymbolKind::ElecOpamp,
+        SymbolKind::ElecMotor,
+        SymbolKind::ElecGenerator,
+        SymbolKind::ElecVoltmeter,
+        SymbolKind::ElecAmmeter,
+        SymbolKind::ElecWattmeter,
+        SymbolKind::ElecSocket,
+        SymbolKind::ElecWallSwitch,
+        SymbolKind::ElecDistributionBoard,
+        SymbolKind::ElecAntenna,
+        SymbolKind::ElecWire,
+        SymbolKind::ElecJunction,
+        SymbolKind::ElecCrossing,
+        SymbolKind::ElecTerminal,
     ];
     /// Its code, in commands and files (`support.pin`).
     pub fn code(self) -> &'static str {
@@ -493,7 +632,57 @@ impl SymbolKind {
             SymbolKind::ChannelParabolic => "channel.parabolic",
             SymbolKind::ChannelCulvert => "channel.culvert",
             SymbolKind::WaterLevel => "water.level",
+            SymbolKind::ElecCell => "elec.cell",
+            SymbolKind::ElecBattery => "elec.battery",
+            SymbolKind::ElecDcSource => "elec.dcSource",
+            SymbolKind::ElecAcSource => "elec.acSource",
+            SymbolKind::ElecCurrentSource => "elec.currentSource",
+            SymbolKind::ElecGround => "elec.ground",
+            SymbolKind::ElecChassis => "elec.chassis",
+            SymbolKind::ElecResistor => "elec.resistor",
+            SymbolKind::ElecResistorZigzag => "elec.resistorZigzag",
+            SymbolKind::ElecVariableResistor => "elec.variableResistor",
+            SymbolKind::ElecPotentiometer => "elec.potentiometer",
+            SymbolKind::ElecCapacitor => "elec.capacitor",
+            SymbolKind::ElecCapacitorPolar => "elec.capacitorPolar",
+            SymbolKind::ElecInductor => "elec.inductor",
+            SymbolKind::ElecTransformer => "elec.transformer",
+            SymbolKind::ElecFuse => "elec.fuse",
+            SymbolKind::ElecLamp => "elec.lamp",
+            SymbolKind::ElecSwitch => "elec.switch",
+            SymbolKind::ElecSwitchClosed => "elec.switchClosed",
+            SymbolKind::ElecSwitchTwoWay => "elec.switchTwoWay",
+            SymbolKind::ElecPushButton => "elec.pushButton",
+            SymbolKind::ElecContactNo => "elec.contactNo",
+            SymbolKind::ElecContactNc => "elec.contactNc",
+            SymbolKind::ElecRelayCoil => "elec.relayCoil",
+            SymbolKind::ElecBreaker => "elec.breaker",
+            SymbolKind::ElecIsolator => "elec.isolator",
+            SymbolKind::ElecDiode => "elec.diode",
+            SymbolKind::ElecLed => "elec.led",
+            SymbolKind::ElecZener => "elec.zener",
+            SymbolKind::ElecThyristor => "elec.thyristor",
+            SymbolKind::ElecNpn => "elec.npn",
+            SymbolKind::ElecPnp => "elec.pnp",
+            SymbolKind::ElecOpamp => "elec.opamp",
+            SymbolKind::ElecMotor => "elec.motor",
+            SymbolKind::ElecGenerator => "elec.generator",
+            SymbolKind::ElecVoltmeter => "elec.voltmeter",
+            SymbolKind::ElecAmmeter => "elec.ammeter",
+            SymbolKind::ElecWattmeter => "elec.wattmeter",
+            SymbolKind::ElecSocket => "elec.socket",
+            SymbolKind::ElecWallSwitch => "elec.wallSwitch",
+            SymbolKind::ElecDistributionBoard => "elec.distributionBoard",
+            SymbolKind::ElecAntenna => "elec.antenna",
+            SymbolKind::ElecWire => "elec.wire",
+            SymbolKind::ElecJunction => "elec.junction",
+            SymbolKind::ElecCrossing => "elec.crossing",
+            SymbolKind::ElecTerminal => "elec.terminal",
         }
+    }
+    /// Whether it is an electrical symbol (`elec.…`).
+    pub fn is_electrical(self) -> bool {
+        self.code().starts_with("elec.")
     }
     pub fn parse(code: &str) -> Option<SymbolKind> {
         SymbolKind::ALL.into_iter().find(|k| k.code() == code)

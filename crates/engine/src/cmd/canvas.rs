@@ -12,6 +12,7 @@
 
 mod arrange;
 mod dimension;
+mod electrical;
 mod label;
 mod paper;
 mod symbol;
@@ -108,7 +109,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"x": pt, "y": pt, "x1": pt, "y1": pt, "page"?: n, "ends"?: "arrow|tick|dot" (default arrow), "text"?: its measure, typed as its label}  (a dimension line on the selected canvas between two page points, its ends on the snap points and straight when nearly so; with no points and a dimension line picked, changes its `ends`)"#)
             .when(paper::no_paper),
         CommandSpec::new("canvas.symbol", "Civil Engineering", "Canvas › Civil Engineering", symbol::symbol)
-            .params(r#"{"kind": "support.pin|support.roller|support.fixed|support.hinge|support.spring|member.beam|member.column|member.truss|load.point|load.uniform|load.triangular|load.trapezoidal|load.moment|hatch.ground|hatch.soil|axis.grid|axis.center|section.rect|section.i|section.channel|section.angle|section.pipe|section.rebar|section.bar|section.stirrup|channel.rect|channel.trapezoid|channel.triangle|channel.compound|channel.parabolic|channel.culvert|water.level", "x": pt, "y": pt, "page"?: n, "width"?: pt, "height"?: pt, "label"?: text (empty: none)}  (a civil-engineering symbol on the selected canvas: its anchor at the page point at its usual size, or drawn over the box given; then picked, with its usual label)"#)
+            .params(r#"{"kind": "support.pin|support.roller|support.fixed|support.hinge|support.spring|member.beam|member.column|member.truss|load.point|load.uniform|load.triangular|load.trapezoidal|load.moment|hatch.ground|hatch.soil|axis.grid|axis.center|section.rect|section.i|section.channel|section.angle|section.pipe|section.rebar|section.bar|section.stirrup|channel.rect|channel.trapezoid|channel.triangle|channel.compound|channel.parabolic|channel.culvert|water.level|elec.cell|elec.battery|elec.dcSource|elec.acSource|elec.currentSource|elec.ground|elec.chassis|elec.resistor|elec.resistorZigzag|elec.variableResistor|elec.potentiometer|elec.capacitor|elec.capacitorPolar|elec.inductor|elec.transformer|elec.fuse|elec.lamp|elec.switch|elec.switchClosed|elec.switchTwoWay|elec.pushButton|elec.contactNo|elec.contactNc|elec.relayCoil|elec.breaker|elec.isolator|elec.diode|elec.led|elec.zener|elec.thyristor|elec.npn|elec.pnp|elec.opamp|elec.motor|elec.generator|elec.voltmeter|elec.ammeter|elec.wattmeter|elec.socket|elec.wallSwitch|elec.distributionBoard|elec.antenna|elec.wire|elec.junction|elec.crossing|elec.terminal", "x": pt, "y": pt, "page"?: n, "width"?: pt, "height"?: pt, "label"?: text (empty: none)}  (a civil-engineering or electrical (elec.…) symbol on the selected canvas: its anchor at the page point at its usual size, or drawn over the box given; then picked, with its usual label)"#)
             .when(paper::no_paper),
         CommandSpec::new("canvas.section", "Section", "Canvas › Civil Engineering", symbol::section)
             .params(r#"{"web"?: mm, "flange"?: mm (I, channel), "wall"?: mm (angle, pipe), "cover"?: mm, "top"?: bars, "bottom"?: bars, "bar"?: mm (reinforced section), "water"?: percent of the depth, "slope"?: m of 1 : m (open channel)}  (the picked section's sizes on the page; its width and height are its frame's; returns them)"#)
