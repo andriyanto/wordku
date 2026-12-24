@@ -396,7 +396,13 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Full Screen", "view.fullScreen"),
             c("Macros", "tools.macros"),
         ],
-        "Help" => vec![d("Help", "about"), c("Join the Community", "ui.community"), c("Discussions", "ui.discussions"), d("Commands", "commands")],
+        "Help" => vec![
+            d("Help", "about"),
+            c("Video Tutorial", "ui.videoTutorial"),
+            c("Join the Community", "ui.community"),
+            c("Discussions", "ui.discussions"),
+            d("Commands", "commands"),
+        ],
         "Table Design" => {
             vec![m("Shading", "table.shading"), m("Borders", "table.borders"), c("Border Painter", "table.borderPainter")]
         }

@@ -1139,3 +1139,12 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Any way of selecting counts, a right-click too: the tab is up behind the context menu.
 - Not done: typing inside a text box goes back to the earlier tab (the box is no longer the
   selection); moving a shape to another paragraph counts as picking it again.
+
+## 61. Help › Video Tutorial (24 December 2026)
+
+- The Help tab has a **Video Tutorial** button beside Help. It opens the owner's playlist of
+  WordKu tutorials on YouTube (`VIDEO_TUTORIAL_URL`,
+  `https://www.youtube.com/playlist?list=PLd7CRfwocYkk`) in the user's browser, the way Join
+  the Community and Discussions open their pages. The command is `ui.videoTutorial`
+  (`help.videoTutorial`).
+- The address is compiled in: a new playlist needs a new release.
