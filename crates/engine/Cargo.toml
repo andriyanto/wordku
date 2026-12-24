@@ -29,23 +29,16 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
-jiff = { workspace = true }
+# With the local time zone's offset, for Insert ▸ Date & Time and date fields (#1707).
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 regex = { workspace = true }
 regex-automata = { workspace = true }
 image = { workspace = true }
 zeroize = { workspace = true }
-
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-# The browser clock for `now_iso` (`SystemTime::now()` panics on wasm32-unknown-unknown).
-js-sys = "0.3"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 getrandom = { workspace = true }
 # Language packs (CP4.3): downloaded, verified and unpacked by the suite's font store.
 craft-font-store = { workspace = true }
 craft-font-catalog = { workspace = true }
-# The local time zone's offset for Insert ▸ Date & Time and date fields (#1707); the web asks the browser's Date.
-jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 
 [target.'cfg(unix)'.dependencies]
 # O_NONBLOCK, so a path swapped for a named pipe can't block `open` (#3666).

@@ -15,17 +15,11 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("proof.installPack", "Install Language Pack", "File › Options › Language", install)
             .params(r#"{"locale": string (a pack's locale from proof.packs, like nl or pt-pt)} — downloads, verifies (sha256) and installs it; spelling and hyphenation in that language use it at once. Needs downloading on (only the person in the app can turn it on). Opens nothing. In the app it runs in the background and returns {"started": true}: follow it with proof.packs ("installing", then "installed" or "errors"); elsewhere it returns when installed."#)
-            .pure()
-            .when(available),
+            .pure(),
         CommandSpec::new("proof.removePack", "Remove Language Pack", "File › Options › Language", remove)
             .params(r#"{"locale": string} — removes the installed pack. Opens nothing."#)
-            .pure()
-            .when(available),
+            .pure(),
     ]
-}
-
-fn available(_: &Session) -> Option<&'static str> {
-    if cfg!(target_arch = "wasm32") { Some("Language packs aren't available in the browser") } else { None }
 }
 
 fn locale_param(v: &Value) -> Result<String, CmdError> {

@@ -843,7 +843,6 @@ fn citation_source_lookups_keep_first_duplicates_case_and_style_order() {
     assert_eq!(sources::bib_order(&s.doc, style("IEEE"), None), vec![0, 1, 2, 3, 4]);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn citation_refresh_source_lookup_work_scales_with_document_size() {
     fn doc(n: usize) -> Session {

@@ -528,19 +528,9 @@ pub fn iso_from_unix_secs(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{hms}Z")
 }
 
-/// Seconds since the Unix epoch (UTC): the system clock, or the browser's on the web.
+/// Seconds since the Unix epoch (UTC), by the system clock.
 pub fn now_unix() -> u64 {
-    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-    }
-    // `SystemTime::now()` panics on wasm32-unknown-unknown, so ask the browser's clock.
-    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-    {
-        let ms = js_sys::Date::now();
-        // Clamp a NaN or pre-epoch clock to 0 rather than fail.
-        if ms.is_finite() && ms > 0.0 { (ms / 1000.0) as u64 } else { 0 }
-    }
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// ISO-8601 timestamp (UTC, seconds).
@@ -554,31 +544,12 @@ pub fn local_offset_secs(unix: u64) -> i64 {
     system_offset_secs(unix).clamp(-26 * 3600, 26 * 3600)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn system_offset_secs(unix: u64) -> i64 {
     let Some(at) = i64::try_from(unix).ok().and_then(|secs| jiff::Timestamp::from_second(secs).ok()) else {
         return 0;
     };
     // The system zone (`TZ`, `/etc/localtime`, Windows' setting); UTC when it can't be read.
     i64::from(jiff::tz::TimeZone::system().to_offset(at).seconds())
-}
-
-/// On the web the browser's `Date` gives the offset directly (jiff's zone isn't used there).
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-fn system_offset_secs(unix: u64) -> i64 {
-    let ms = (unix as f64) * 1000.0;
-    if !ms.is_finite() {
-        return 0;
-    }
-    // `getTimezoneOffset` is minutes *west* of UTC (UTC+13 gives -780); NaN for an invalid date.
-    let west_min = js_sys::Date::new(&js_sys::wasm_bindgen::JsValue::from_f64(ms)).get_timezone_offset();
-    if west_min.is_finite() && west_min.abs() <= 26.0 * 60.0 { -(west_min as i64) * 60 } else { 0 }
-}
-
-/// Other wasm targets (WASI) have neither a system zone nor a browser: UTC.
-#[cfg(all(target_arch = "wasm32", not(target_os = "unknown")))]
-fn system_offset_secs(_unix: u64) -> i64 {
-    0
 }
 
 /// The local civil date and time now: see [`local_civil`].

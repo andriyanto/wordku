@@ -331,7 +331,6 @@ pub(crate) fn print_pdf_to_file(s: &mut Session, v: &Value) -> Result<Value, Cmd
     let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
     let (bytes, plan) = s.print_pdf(v)?;
     // Through `io`, so an agent confined to an automation write root (#769) can't print elsewhere.
-    #[cfg(not(target_arch = "wasm32"))]
     crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
     Ok(json!({"path": path, "pages": plan.pages.len(), "chosen": plan.chosen, "copies": plan.copies, "bytes": bytes.len()}))
 }
@@ -406,14 +405,11 @@ mod tests {
             let (saved, _) = s.print_pdf(&params).unwrap();
             assert!(links(&saved), "{params}");
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let path = std::env::temp_dir().join(format!("wc-print-links-{}.pdf", std::process::id()));
-            s.run("file.printPdf", &json!({"path": path.to_string_lossy()})).unwrap();
-            let saved = std::fs::read(&path).unwrap();
-            let _ = std::fs::remove_file(&path);
-            assert!(links(&saved), "Save these pages as PDF keeps the link");
-        }
+        let path = std::env::temp_dir().join(format!("wc-print-links-{}.pdf", std::process::id()));
+        s.run("file.printPdf", &json!({"path": path.to_string_lossy()})).unwrap();
+        let saved = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(links(&saved), "Save these pages as PDF keeps the link");
     }
 
     /// Scale to paper size (#2108): the PDF goes on the chosen paper; the document keeps its size.
@@ -449,7 +445,6 @@ mod tests {
     }
 
     /// `file.printPdf` writes only inside the automation write root when there is one (#769).
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn print_pdf_to_file_is_held_to_the_write_root() {
         use crate::file_access::{AutomationRoots, confine};

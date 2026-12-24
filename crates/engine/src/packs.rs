@@ -21,7 +21,6 @@ use serde::Serialize;
 
 use crate::{CmdError, Session};
 
-#[cfg(not(target_arch = "wasm32"))]
 mod store;
 
 /// Longest locale tag taken, in bytes (BCP 47 tags in practice stay under 20).
@@ -68,30 +67,20 @@ pub struct Installed {
     pub path: PathBuf,
 }
 
-/// Stops a download. On the desktop it is the font store's own flag, which a download watches
-/// even while the server sends nothing.
+/// Stops a download: the font store's own flag, which a download watches even while the server
+/// sends nothing.
 #[derive(Clone, Debug, Default)]
-pub struct Cancel(#[cfg(not(target_arch = "wasm32"))] pub(crate) craft_font_store::Cancel, #[cfg(target_arch = "wasm32")] Arc<AtomicBool>);
+pub struct Cancel(pub(crate) craft_font_store::Cancel);
 
 impl Cancel {
     pub fn new() -> Self {
         Self::default()
     }
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn cancel(&self) {
         self.0.cancel();
     }
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn is_cancelled(&self) -> bool {
         self.0.is_cancelled()
-    }
-    #[cfg(target_arch = "wasm32")]
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-    #[cfg(target_arch = "wasm32")]
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
     }
 }
 
@@ -155,7 +144,6 @@ pub fn set_backend(backend: Option<Arc<dyn Backend>>) {
 /// never can). The pack index is the pinned one, or `CRAFT_LANGUAGE_PACK_INDEX` (a URL or a path,
 /// for testing packs before they are published), which the font store reads itself. Returns
 /// whether there is a store folder.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn use_font_store(user: bool) -> bool {
     match store::FontStoreBackend::new(user) {
         Some(b) => {
@@ -167,7 +155,6 @@ pub fn use_font_store(user: bool) -> bool {
 }
 
 /// [`use_font_store`] with the store in `dir` instead of the person's (`ui_shot`, tests).
-#[cfg(not(target_arch = "wasm32"))]
 pub fn use_font_store_in(dir: PathBuf, user: bool) {
     set_backend(Some(Arc::new(store::FontStoreBackend::in_dir(dir, user))));
 }
@@ -258,11 +245,7 @@ pub fn parse_locale(raw: &str) -> Result<String, CmdError> {
 }
 
 fn no_store() -> String {
-    if cfg!(target_arch = "wasm32") {
-        "Language packs aren't available in the browser".into()
-    } else {
-        "there is no font store folder for language packs".into()
-    }
+    "there is no font store folder for language packs".into()
 }
 
 fn network_off() -> String {
@@ -370,9 +353,6 @@ pub fn set_background(notify: Option<Notify>) {
 }
 
 fn background() -> Option<Notify> {
-    if cfg!(target_arch = "wasm32") {
-        return None;
-    }
     BACKGROUND.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
@@ -545,14 +525,8 @@ pub fn start_refresh() -> Result<bool, String> {
     Ok(true)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn spawn(f: impl FnOnce() + Send + 'static) -> Result<(), String> {
     std::thread::Builder::new().name("language-pack".into()).spawn(f).map(|_| ()).map_err(|e| format!("couldn't start the download: {e}"))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn spawn(_: impl FnOnce() + Send + 'static) -> Result<(), String> {
-    Err(no_store())
 }
 
 /// Have proofing look at the packs folder again (its dictionaries are reloaded).
