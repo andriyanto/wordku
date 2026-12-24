@@ -101,6 +101,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     app.agent.act(Action::New);
     step(&mut app);
     assert!(entries(&app).is_empty() && !busy(&app));
+    app.agent.signed_in = SignedIn::Yes;
 
     // Nothing to send is refused, in the conversation.
     app.run("ui.agentSend", json!({"text": "  "})).unwrap();
@@ -278,6 +279,7 @@ fn attached_files_go_with_the_request() {
     };
     let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
     let ctx = egui::Context::default();
+    app.agent.signed_in = SignedIn::Yes;
     // The files: a picture, a Word document, a text file, a film.
     let picture = dir.join("Site photo (1).png");
     std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
@@ -416,6 +418,7 @@ fn enter_sends_and_shift_enter_starts_a_line() {
     let services = crate::Services { agent_dir: Some(dir.join("work")), agent_claude: Some(picture.clone()), ..Default::default() };
     let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
     app.ui.language = "en".into();
+    app.agent.signed_in = SignedIn::Yes;
     let shown = attach(&mut app, &picture).unwrap();
     let plain = attach(&mut app, &dir.join("notes.txt")).unwrap();
     let mut h = egui_kittest::Harness::builder()
@@ -501,5 +504,101 @@ fn the_pane_sees_a_sign_in_without_being_asked() {
     assert!(settle(&mut app, SignedIn::Yes), "the pane saw the sign-in by itself");
     drain(&mut app, &ctx);
     assert!(app.agent.watching.is_none(), "and stopped looking");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Until there is an account to answer with, the pane has no box to write in: it says that a
+/// sign-in or an API key is needed and offers both. A pasted key is kept in a file only the
+/// user reads and handed to Claude Code with each request; removing it closes the pane's box
+/// again. A text that is no key is refused, and nothing is sent without an account.
+#[cfg(unix)]
+#[test]
+fn the_pane_asks_for_an_account_before_it_offers_the_box() {
+    use egui_kittest::kittest::Queryable;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Claude Code: says which key it was given, then answers.
+    let script = dir.join("claude");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s' \"$ANTHROPIC_API_KEY\" > '{}/key'\ncat > /dev/null\necho '{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Hello.\"}}'\n",
+            dir.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let work = dir.join("work");
+    let services = crate::Services {
+        agent_channel: Some(Box::new(|_| {
+            let (tx, rx) = channel();
+            std::mem::forget(tx);
+            Some(AgentChannel { port: 45_680, requests: rx })
+        })),
+        agent_cli: Some(script.clone()),
+        agent_dir: Some(work.clone()),
+        agent_claude: Some(script.clone()),
+        ..Default::default()
+    };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    app.ui.language = "en".into();
+    app.agent.signed_in = SignedIn::No;
+    // This test's own account only: not one the machine's environment may carry.
+    if OWN_ACCOUNT.iter().any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty())) {
+        return;
+    }
+    assert!(!ready(&app));
+    let ctx = egui::Context::default();
+    // Nothing is sent without an account.
+    assert!(send(&mut app, &ctx, "Hello").unwrap_err().contains("API key"));
+    // A text that is no key is refused; nothing is written.
+    assert!(app.run("ui.agentKey", json!({"key": "not a key"})).is_err());
+    assert!(!work.join("api-key").exists());
+
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(340.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
+    h.run_steps(3);
+    assert!(h.query_by_label("Sign in or add an API key to use the agent.").is_some());
+    assert!(h.query_by_label("Sign In…").is_some() && h.query_by_label("Save Key").is_some());
+    assert!(h.query_by_role(egui::accesskit::Role::MultilineTextInput).is_none(), "no box to write in yet");
+    assert!(h.query_by_label("Send").is_none() && h.query_by_label("Add a file").is_none());
+
+    // The key is pasted and saved.
+    let key = "sk-ant-test-0123456789abcdefghijklmnopqrstuvwxyz";
+    h.state_mut().agent.key_field = format!("  {key}\n");
+    h.run_steps(2);
+    h.get_by_label("Save Key").click();
+    h.run_steps(3);
+    assert!(ready(h.state()) && has_api_key(h.state()));
+    assert_eq!(h.state().agent.key_field, "", "the field does not keep it");
+    assert_eq!(std::fs::read_to_string(work.join("api-key")).unwrap(), key);
+    assert_eq!(std::fs::metadata(work.join("api-key")).unwrap().permissions().mode() & 0o777, 0o600, "for the user alone");
+    // Now the box is there, and the pane says whose account answers.
+    assert!(h.query_by_role(egui::accesskit::Role::MultilineTextInput).is_some());
+    assert!(h.query_by_label("Using your API key").is_some() && h.query_by_label("Remove Key").is_some());
+    assert!(h.query_by_label("Sign in or add an API key to use the agent.").is_none());
+
+    // A request goes to Claude Code with the key in its environment, and nowhere in the pane.
+    h.state_mut().run("ui.agentSend", json!({"text": "Hello"})).unwrap();
+    for _ in 0..600 {
+        drain(h.state_mut(), &ctx);
+        if !busy(h.state()) && entries(h.state()).len() >= 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    assert_eq!(std::fs::read_to_string(dir.join("key")).unwrap(), key);
+    assert_eq!(entries(h.state()), [Entry::User("Hello".into()), Entry::Agent("Hello.".into())]);
+    assert!(!format!("{:?}", entries(h.state())).contains(key));
+
+    // Removed: the pane asks for an account again.
+    h.get_by_label("Remove Key").click();
+    h.run_steps(3);
+    assert!(!work.join("api-key").exists() && !ready(h.state()));
+    assert!(h.query_by_role(egui::accesskit::Role::MultilineTextInput).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }

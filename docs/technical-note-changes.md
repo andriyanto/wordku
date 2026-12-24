@@ -1317,6 +1317,28 @@ Limits, and what was not tried.
   It looks whether or not the terminal could be opened (the user may sign in in their own). A
   look that could not be made leaves the state as it was. Check is still there.
 
+## 66. AI Agent: an API key, and no box to write in without an account (24 December 2026)
+
+- **An API key can be pasted into the pane** (`ui.agentKey`, `agent::set_api_key`). It is the
+  way Anthropic asks other applications to authenticate. WordKu keeps it in
+  `<settings>/agent/api-key`, a file made for the user alone (mode 0600; on Windows the
+  profile folder's own protection), the way Claude Code keeps its own credentials on Windows
+  and Linux. With each request it is handed to Claude Code as `ANTHROPIC_API_KEY` in that
+  process's environment, where Claude Code looks for a key. WordKu shows, logs and sends it
+  nowhere; the field is emptied when the key is saved. Remove Key deletes the file.
+- A key comes before the sign-in (Claude Code's own order): with one, requests are billed to
+  the key's account by use, signed in or not, and the pane says "Using your API key".
+- **Without an account the pane offers no box to write in.** It says that a sign-in or an API
+  key is needed and shows both: Sign In… (Claude Code's own, as before) and the key field. The
+  conversation, the box, + and the model choice come once Claude Code is signed in, a key is
+  saved, or the user's own environment carries an account (`ANTHROPIC_API_KEY`,
+  `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, or a cloud provider's switch). Sending
+  is refused without one as well (`agent::ready`).
+- Not done: the key is in a file, not in the system's credential store (Windows Credential
+  Manager, the macOS Keychain, the Secret Service): that takes a dependency this change does
+  not add. The key is not checked when it is saved; a wrong one shows as Claude Code's error
+  on the first request.
+
 ## 67. A click on a shape of a canvas no longer moves the page (24 December 2026)
 
 - Reported: with a canvas on the page, a click on a drawn symbol sometimes slid the page
