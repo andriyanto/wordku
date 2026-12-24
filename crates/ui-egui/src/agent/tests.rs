@@ -335,3 +335,117 @@ fn attached_files_go_with_the_request() {
     assert!(!work.join("attachments").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A report the agent writes is typed into the open document a little each frame, as if by
+/// hand, and comes out as the same text one command would have put there. A short text goes in
+/// at once. The request is answered when all of it is in; Stop ends it where it got to.
+#[test]
+fn a_long_text_of_the_agents_is_typed_into_the_document() {
+    use std::sync::mpsc::Sender;
+    let requests: std::rc::Rc<std::cell::RefCell<Option<Sender<ControlRequest>>>> = Default::default();
+    let keep = requests.clone();
+    let (tx, rx) = channel();
+    *keep.borrow_mut() = Some(tx);
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    let ctx = egui::Context::default();
+    let tx = requests.borrow().clone().unwrap();
+    let ask = |command: &str, params: Value| {
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        tx.send(request).unwrap();
+        reply
+    };
+    let report = "Monthly Report\nThe works on site went on as planned: the foundation was poured in the first week, and the columns of the ground floor followed.\n\nNext month: the slab. Costs so far are 42 % of the budget — within what was planned.";
+    let body = |app: &WordApp| app.session.doc.plain_text(wordcraft_doc::StoryRef::Body);
+
+    // A short text is not typed: it is there as soon as it is allowed.
+    let short = ask("text.insert", json!({"text": "Draft. "}));
+    drain(&mut app, &ctx);
+    app.agent.act(Action::Allow { all: true });
+    drain(&mut app, &ctx);
+    assert_eq!(short.try_recv().unwrap()["ok"], true);
+    assert_eq!(body(&app), "Draft. ");
+
+    // The report: some of it after a frame, the request not yet answered, and nothing else of
+    // the agent's runs meanwhile.
+    let typed = ask("text.insert", json!({"text": report}));
+    let after = ask("format.bold", json!({}));
+    drain(&mut app, &ctx);
+    let some = body(&app);
+    assert!(some.len() > "Draft. ".len() && some.len() < "Draft. ".len() + report.len(), "{some:?}");
+    assert!(typed.try_recv().is_err() && after.try_recv().is_err());
+    // The user clicks elsewhere while it types: the text goes on where it was.
+    let mid = app.session.sel.clone();
+    app.session.sel = wordcraft_engine::Selection::caret(app.session.doc.start_of(wordcraft_doc::StoryRef::Body));
+    drain(&mut app, &ctx);
+    assert_ne!(app.session.sel, mid);
+    assert!(body(&app).starts_with("Draft. Monthly Report"), "{:?}", body(&app));
+    for _ in 0..200 {
+        drain(&mut app, &ctx);
+    }
+    assert_eq!(typed.try_recv().unwrap()["ok"], true);
+    assert!(after.try_recv().is_ok(), "the next request ran once the text was in");
+    // The same document as one command makes.
+    let mut whole = wordcraft_engine::Session::new(wordcraft_doc::Document::new());
+    whole.run("text.insert", &json!({"text": "Draft. "})).unwrap();
+    whole.run("text.insert", &json!({"text": report})).unwrap();
+    assert_eq!(body(&app), whole.doc.plain_text(wordcraft_doc::StoryRef::Body));
+    assert_eq!(app.session.doc.body.len(), whole.doc.body.len(), "the same paragraphs");
+
+    // Stop while a text is typed: it stays as far as it got, and the request is answered.
+    let stopped = ask("text.insert", json!({"text": report}));
+    drain(&mut app, &ctx);
+    let before = body(&app).len();
+    stop(&mut app);
+    assert_eq!(stopped.try_recv().unwrap()["ok"], false);
+    drain(&mut app, &ctx);
+    assert_eq!(body(&app).len(), before, "nothing more is typed");
+}
+
+/// In the box, Enter sends what is written and Shift+Enter starts a new line under the caret.
+/// A picture attached to the request is shown small; another file as a tile with its kind.
+#[test]
+fn enter_sends_and_shift_enter_starts_a_line() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-box-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let picture = dir.join("plan.png");
+    image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 30, 30, 255])).save(&picture).unwrap();
+    std::fs::write(dir.join("notes.txt"), "notes").unwrap();
+    let services = crate::Services { agent_dir: Some(dir.join("work")), agent_claude: Some(picture.clone()), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    app.ui.language = "en".into();
+    let shown = attach(&mut app, &picture).unwrap();
+    let plain = attach(&mut app, &dir.join("notes.txt")).unwrap();
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(340.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
+    h.run_steps(3);
+    // The files' tiles: a picture for the picture, none for the text file.
+    assert!(h.state().agent.thumbs.get(&shown.copy).is_some_and(Option::is_some), "the picture is shown small");
+    assert!(h.state().agent.thumbs.get(&plain.copy).is_some_and(Option::is_none), "a text file has no picture");
+    assert!(h.query_by_label("Remove plan.png").is_some() && h.query_by_label("Remove notes.txt").is_some());
+
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput).focus();
+    h.run_steps(2);
+    let key = |h: &mut egui_kittest::Harness<'static, WordApp>, shift: bool| {
+        let modifiers = egui::Modifiers { shift, ..Default::default() };
+        for pressed in [true, false] {
+            h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers });
+        }
+        h.run_steps(2);
+    };
+    h.event(egui::Event::Text("First line".into()));
+    h.run_steps(2);
+    key(&mut h, true);
+    h.event(egui::Event::Text("second".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().agent.prompt, "First line\nsecond", "Shift+Enter started a line");
+    assert!(h.state().agent.actions.is_empty(), "and sent nothing");
+    key(&mut h, false);
+    assert_eq!(h.state().agent.actions, [Action::Send("First line\nsecond".into())], "Enter sent it");
+    assert_eq!(h.state().agent.prompt, "", "and the box is empty again");
+    let _ = std::fs::remove_dir_all(&dir);
+}

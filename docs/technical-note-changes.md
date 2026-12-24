@@ -1257,6 +1257,24 @@ The box to write in.
   (`agent::MODELS`, `ui.agentModel`), so a new model of a family needs no change in WordKu.
   The choice holds for the requests that follow and is not kept between runs.
 
+- In the box, **Enter sends** and **Shift+Enter starts a new line**. Enter is taken from the
+  frame's input before the box sees it, so no line is started before the text goes.
+- An attached file is shown as a tile over the text: the picture itself, small, when it is one
+  (decoded once, with limits on its size), else a tile with its kind (PDF, TXT, DOCX); its
+  name under it, and a button on its corner to take it off.
+
+The agent writes into the document.
+
+- Asked for a report, the agent does what it does for any change: it runs WordKu's commands
+  through the MCP server (`text.insert`, styles, tables), each waiting to be allowed unless
+  Allow All was pressed for the request.
+- **A text of 40 characters or more is typed in**, 12 characters a frame, as if by hand
+  (`agent::type_on`), and its request is answered when all of it is in. The result is the same
+  document one `text.insert` makes (a test compares the two). Each piece goes on from where
+  the last one left the caret, so a click elsewhere while it types does not scatter the text;
+  the agent's next request waits until the text is in. Stop leaves what was typed and answers
+  the request as stopped.
+
 Limits, and what was not tried.
 
 - **It has not been run against a real Claude Code.** The tests use a script that answers in

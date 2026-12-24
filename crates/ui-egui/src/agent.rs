@@ -420,6 +420,148 @@ pub struct Agent {
     files: usize,
     /// The model the next request asks for ([`MODELS`]); empty: Claude Code's own choice.
     model: String,
+    /// The attached pictures as the pane shows them, by their copy's path (`None`: no picture
+    /// could be made of the file).
+    thumbs: std::collections::HashMap<String, Option<egui::TextureHandle>>,
+    /// The agent's requests that came in and are not yet looked at: one at a time, in order.
+    inbox: VecDeque<ControlRequest>,
+    /// A text the agent is writing into the document, a little each frame.
+    typing: Option<Typing>,
+}
+
+/// A `text.insert` of the agent's under way: written into the document a few characters a
+/// frame, as if typed, and answered when all of it is in.
+struct Typing {
+    reply: Sender<Value>,
+    /// The command's parameters; `text` is replaced by each piece.
+    params: Value,
+    /// What is still to write.
+    rest: String,
+    /// Where the caret was left by the last piece: the next one goes on from there, wherever
+    /// the user clicked meanwhile.
+    caret: Option<wordcraft_engine::Selection>,
+    /// The last piece's result: the whole command's.
+    last: Value,
+}
+
+/// A text of the agent's this long or longer is typed in; a shorter one goes in at once.
+const TYPED_FROM: usize = 40;
+/// How many characters of it go in each frame.
+const TYPED_A_FRAME: usize = 12;
+
+/// The text a request types into the document, if it is a `text.insert` in the active
+/// document long enough to be typed.
+fn typed_text(request: &ControlRequest) -> Option<(Value, String)> {
+    if !matches!(request.method.as_str(), "engine.execute" | "command") || request.params.get("doc").is_some_and(|d| !d.is_null()) {
+        return None;
+    }
+    let (id, params) = command_of(request);
+    let text = params.get("text").and_then(Value::as_str)?;
+    (id == "text.insert" && text.chars().count() >= TYPED_FROM).then(|| (params.clone(), text.to_string()))
+}
+
+/// Write the next piece of the text being typed; answer the request when none is left.
+fn type_on(app: &mut WordApp, ctx: &egui::Context) {
+    let Some(mut typing) = app.agent.typing.take() else { return };
+    let cut = typing.rest.char_indices().nth(TYPED_A_FRAME).map_or(typing.rest.len(), |(i, _)| i);
+    let piece: String = typing.rest.drain(..cut).collect();
+    if let Some(caret) = &typing.caret
+        && app.session.sel != *caret
+    {
+        app.session.sel = caret.clone();
+    }
+    let mut params = typing.params.clone();
+    if let Some(p) = params.as_object_mut() {
+        p.insert("text".into(), Value::String(piece));
+    }
+    match app.execute("text.insert", params) {
+        Ok(v) => {
+            typing.last = v;
+            typing.caret = Some(app.session.sel.clone());
+        }
+        Err(e) => {
+            let _ = typing.reply.send(json!({"ok": false, "error": e}));
+            return;
+        }
+    }
+    if typing.rest.is_empty() {
+        let _ = typing.reply.send(json!({"ok": true, "result": typing.last}));
+    } else {
+        app.agent.typing = Some(typing);
+    }
+    ctx.request_repaint();
+}
+
+/// The picture the pane shows for an attached file: the file itself, small, when it is a
+/// picture; `None` for anything else (a tile with its kind is drawn).
+fn thumbnail(app: &mut WordApp, ctx: &egui::Context, file: &Attached) -> Option<egui::TextureHandle> {
+    if let Some(known) = app.agent.thumbs.get(&file.copy) {
+        return known.clone();
+    }
+    let made = app.services.agent_dir.as_ref().and_then(|dir| {
+        let mut reader = image::ImageReader::open(dir.join(&file.copy)).ok()?.with_guessed_format().ok()?;
+        // A picture from anywhere: no more memory than a large photo needs.
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(256 << 20);
+        limits.max_image_width = Some(16_384);
+        limits.max_image_height = Some(16_384);
+        reader.limits(limits);
+        let small = reader.decode().ok()?.thumbnail(160, 160).to_rgba8();
+        let size = [usize::try_from(small.width()).ok()?, usize::try_from(small.height()).ok()?];
+        Some(ctx.load_texture(
+            format!("agent-file-{}", file.copy),
+            egui::ColorImage::from_rgba_unmultiplied(size, &small),
+            egui::TextureOptions::LINEAR,
+        ))
+    });
+    app.agent.thumbs.insert(file.copy.clone(), made.clone());
+    made
+}
+
+/// The side of an attached file's tile in the pane, points.
+const TILE: f32 = 56.0;
+
+/// One attached file in the box: its picture, or a tile with its kind, its name under it, and
+/// a button on its corner to take it off. Returns whether that was pressed.
+fn file_tile(app: &mut WordApp, ui: &mut Ui, t: &Tokens, file: &Attached, enabled: bool) -> bool {
+    let picture = thumbnail(app, ui.ctx(), file);
+    // The tile, and a line for the name under it: one piece of the row.
+    let (whole, hover) = ui.allocate_exact_size(egui::vec2(TILE + 6.0, TILE + 16.0), egui::Sense::hover());
+    let rect = egui::Rect::from_min_size(whole.min, egui::vec2(TILE, TILE));
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 6.0, t.panel);
+    match &picture {
+        Some(texture) => {
+            // The whole picture, in the tile's middle.
+            let size = texture.size_vec2();
+            let scale = (TILE / size.x).min(TILE / size.y).min(1.0);
+            let inner = egui::Rect::from_center_size(rect.center(), size * scale);
+            egui::Image::new(texture).corner_radius(4.0).paint_at(ui, inner);
+        }
+        None => {
+            let kind = Path::new(&file.name).extension().map(|e| clip(&e.to_string_lossy().to_uppercase(), 4)).unwrap_or_default();
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, kind, egui::FontId::proportional(12.0), t.text_dim);
+        }
+    }
+    painter.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    // Its name, cut to the tile's width; whole on hover.
+    let font = egui::FontId::proportional(10.0);
+    let mut shown = file.name.clone();
+    let fits = |text: &str| painter.layout_no_wrap(text.to_string(), font.clone(), t.text_dim).size().x <= TILE + 4.0;
+    while !fits(&shown) && shown.chars().count() > 2 {
+        let keep = shown.chars().count().saturating_sub(2);
+        shown = shown.chars().take(keep).chain(std::iter::once('…')).collect();
+    }
+    painter.text(egui::pos2(rect.left(), rect.bottom() + 2.0), egui::Align2::LEFT_TOP, shown, font, t.text_dim);
+    hover.on_hover_text(&file.name);
+    // Off again: a small round button on the tile's corner.
+    let corner = egui::Rect::from_center_size(rect.right_top() + egui::vec2(-8.0, 8.0), egui::vec2(15.0, 15.0));
+    let remove = ui.interact(corner, ui.scope_id().with(("agent_file_off", &file.copy)), egui::Sense::click());
+    let fill = if remove.hovered() && enabled { t.hover } else { t.input };
+    painter.circle(corner.center(), 7.5, fill, egui::Stroke::new(1.0, t.border));
+    painter.text(corner.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(11.0), if enabled { t.text } else { t.text_disabled });
+    remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{} {}", tl!("Remove"), file.name)));
+    enabled && remove.on_hover_text(tl!("Take this file off the request")).clicked()
 }
 
 impl Agent {
@@ -500,6 +642,7 @@ pub fn reset(app: &mut WordApp) {
     a.session = None;
     a.prompt.clear();
     a.attached.clear();
+    a.thumbs.clear();
     a.files = 0;
     // The files of the conversation that ended go with it.
     if let Some(dir) = &app.services.agent_dir {
@@ -663,6 +806,13 @@ pub fn stop(app: &mut WordApp) {
             }
         }
         a.writing.clear();
+        // A text half typed stays as far as it got; its request is answered as stopped.
+        if let Some(typing) = a.typing.take() {
+            let _ = typing.reply.send(json!({"ok": false, "error": "the user stopped the agent"}));
+        }
+        for request in a.inbox.drain(..) {
+            let _ = request.reply.send(json!({"ok": false, "error": "the user stopped the agent"}));
+        }
         (a.turn.take(), waiting)
     };
     for w in waiting {
@@ -709,6 +859,12 @@ fn asks(app: &WordApp, request: &ControlRequest) -> bool {
 /// Runs a request of the agent's and answers it.
 fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
     let reply = request.reply.clone();
+    // A text of some length is typed in, a little each frame ([`type_on`]).
+    if let Some((params, rest)) = typed_text(request) {
+        app.agent.typing = Some(Typing { reply, params, rest, caret: None, last: Value::Null });
+        ctx.request_repaint();
+        return;
+    }
     match control::handle(app, ctx, request) {
         control::Outcome::Done(v) => {
             let _ = reply.send(v);
@@ -819,18 +975,17 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
     if !events.is_empty() {
         ctx.request_repaint();
     }
-    // What it asks of the document.
-    let requests: Vec<ControlRequest> = {
-        let a = &app.agent;
-        let mut requests = Vec::new();
-        if let Some(channel) = &a.channel {
-            while let Ok(r) = channel.requests.try_recv() {
-                requests.push(r);
-            }
+    // What it asks of the document: one request at a time, and none while a text is typed.
+    if let Some(channel) = &app.agent.channel {
+        let mut came = Vec::new();
+        while let Ok(r) = channel.requests.try_recv() {
+            came.push(r);
         }
-        requests
-    };
-    for request in requests {
+        app.agent.inbox.extend(came);
+    }
+    while app.agent.typing.is_none()
+        && let Some(request) = app.agent.inbox.pop_front()
+    {
         if !request.start() {
             continue;
         }
@@ -857,6 +1012,8 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     }
+    // A text being typed goes on.
+    type_on(app, ctx);
 }
 
 /// Answer the request that waits first: allow it (and, with `all`, everything else this request
@@ -985,11 +1142,7 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                 if !files.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         for (i, file) in files.iter().enumerate() {
-                            let chip = ui.add_enabled(
-                                !running,
-                                egui::Button::new(egui::RichText::new(format!("{}  ×", clip(&file.name, 40))).size(11.0)).small(),
-                            );
-                            if chip.on_hover_text(tl!("Take this file off the request")).clicked() {
+                            if file_tile(app, ui, &t, file, !running) {
                                 let _ = app.run("ui.agentDetach", json!({"index": i}));
                             }
                         }
@@ -997,12 +1150,27 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                     ui.add_space(2.0);
                 }
                 let hint = tl!("Ask about the document, or say what to change…");
-                let edit = ui.add_enabled(
+                // Enter sends, and is taken before the box sees it (it would start a line);
+                // Shift+Enter is left to the box, which starts a new line under the caret.
+                let box_id = egui::Id::unique("agent_prompt_box");
+                if !running && ui.memory(|m| m.has_focus(box_id)) {
+                    enter = ui.input_mut(|i| {
+                        let plain = |e: &egui::Event| {
+                            matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. } if !modifiers.shift && !modifiers.alt && !modifiers.command)
+                        };
+                        let at = i.events.iter().position(plain);
+                        at.map(|at| i.events.remove(at)).is_some()
+                    });
+                }
+                ui.add_enabled(
                     !running,
-                    egui::TextEdit::multiline(&mut prompt).desired_rows(2).desired_width(f32::INFINITY).frame(egui::Frame::NONE).hint_text(hint),
+                    egui::TextEdit::multiline(&mut prompt)
+                        .id(box_id)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY)
+                        .frame(egui::Frame::NONE)
+                        .hint_text(hint),
                 );
-                // Enter sends; Shift+Enter starts a new line.
-                enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
                 ui.horizontal(|ui| {
                     let add = ui
                         .add_enabled(!running, egui::Button::new(egui::RichText::new("+").size(16.0)).frame(false))
