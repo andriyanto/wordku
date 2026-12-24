@@ -1249,6 +1249,14 @@ Files with a request (**Attach…**, `ui.agentAttach`, `agent::attach`).
   copies stay for the conversation (a later request may speak of them) and go with New
   Conversation.
 
+The box to write in.
+
+- One rounded box holds the attached files, the text, and under it **+** (add a file, the same
+  as Attach…), the **model** that answers and Send. The models are Default (Claude Code's own
+  choice, no `--model`), Opus, Sonnet and Haiku: Claude Code's aliases for its model families
+  (`agent::MODELS`, `ui.agentModel`), so a new model of a family needs no change in WordKu.
+  The choice holds for the requests that follow and is not kept between runs.
+
 Limits, and what was not tried.
 
 - **It has not been run against a real Claude Code.** The tests use a script that answers in

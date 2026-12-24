@@ -156,14 +156,14 @@ struct Turn {
     mark: u64,
 }
 
-/// Start `claude -p` on `prompt`, continuing `session`, with the document reachable through
+/// Start `claude -p` on `prompt`, continuing `session` and asking for `model`, with the document reachable through
 /// the control channel on `port`. Its configuration files are written to `dir`.
 fn start_turn(
     binary: &Path,
     cli: &Path,
     dir: &Path,
     port: u16,
-    session: Option<&str>,
+    (session, model): (Option<&str>, &str),
     prompt: &str,
     wake: egui::Context,
 ) -> Result<(Child, Receiver<Event>), String> {
@@ -189,6 +189,10 @@ fn start_turn(
         .arg(&instructions);
     if let Some(id) = session.filter(|id| id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')) {
         c.args(["--resume", id]);
+    }
+    // One of Claude Code's own names for a model family; none leaves the choice to it.
+    if MODELS.iter().any(|(id, _)| *id == model && !id.is_empty()) {
+        c.args(["--model", model]);
     }
     // In a folder of its own: nothing of the user's is in reach of its file tools.
     c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -255,6 +259,26 @@ pub enum Entry {
         allowed: Option<bool>,
     },
     Error(String),
+}
+
+/// The models offered: what `claude --model` is given (none for Claude Code's own choice) and
+/// the name shown. They are Claude Code's aliases for its model families, so a new model of a
+/// family needs no change here.
+pub const MODELS: [(&str, &str); 4] = [("", "Default"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")];
+
+/// Choose the model the next request asks for; a name that is not one of [`MODELS`] is refused.
+pub fn set_model(app: &mut WordApp, model: &str) -> Result<(), String> {
+    let model = if model == "default" { "" } else { model };
+    if !MODELS.iter().any(|(id, _)| *id == model) {
+        return Err(format!("no model `{model}`: default, opus, sonnet or haiku"));
+    }
+    app.agent.model = model.to_string();
+    Ok(())
+}
+
+/// The model the next request asks for (empty: Claude Code's own choice).
+pub fn model(app: &WordApp) -> String {
+    app.agent.model.clone()
 }
 
 /// A file attached to a request: the name it was picked under and its copy in the agent's
@@ -394,6 +418,8 @@ pub struct Agent {
     attached: Vec<Attached>,
     /// How many files this conversation has taken: the next one's number.
     files: usize,
+    /// The model the next request asks for ([`MODELS`]); empty: Claude Code's own choice.
+    model: String,
 }
 
 impl Agent {
@@ -605,7 +631,8 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
     };
     let session = app.agent.session.clone();
     let files = std::mem::take(&mut app.agent.attached);
-    let started = start_turn(&binary, &cli, &dir, port, session.as_deref(), &request_text(text, &files), ctx.clone());
+    let model = app.agent.model.clone();
+    let started = start_turn(&binary, &cli, &dir, port, (session.as_deref(), &model), &request_text(text, &files), ctx.clone());
     let (child, events) = match started {
         Ok(started) => started,
         Err(e) => {
@@ -943,45 +970,76 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
             });
             ui.add_space(4.0);
         }
-        // The files that go with the request, each with a way to take it off again.
         let files = app.agent.attached.clone();
-        if !files.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                for (i, file) in files.iter().enumerate() {
-                    let chip =
-                        ui.add_enabled(!running, egui::Button::new(egui::RichText::new(format!("{}  ×", clip(&file.name, 40))).size(11.0)).small());
-                    if chip.on_hover_text(tl!("Take this file off the request")).clicked() {
-                        let _ = app.run("ui.agentDetach", json!({"index": i}));
-                    }
-                }
-            });
-            ui.add_space(2.0);
-        }
         let mut prompt = std::mem::take(&mut app.agent.prompt);
-        let hint = tl!("Ask about the document, or say what to change…");
-        let edit = ui.add_enabled(!running, egui::TextEdit::multiline(&mut prompt).desired_rows(3).desired_width(f32::INFINITY).hint_text(hint));
-        // Enter sends; Shift+Enter starts a new line.
-        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
         let mut send_now = false;
+        let mut enter = false;
+        // One rounded box: the files that go with the request, the text, and under it "+" (add
+        // a file), the model that answers, and Send.
+        egui::Frame::NONE
+            .fill(t.input)
+            .stroke(egui::Stroke::new(1.0, t.input_border))
+            .corner_radius(10.0)
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .show(ui, |ui| {
+                if !files.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, file) in files.iter().enumerate() {
+                            let chip = ui.add_enabled(
+                                !running,
+                                egui::Button::new(egui::RichText::new(format!("{}  ×", clip(&file.name, 40))).size(11.0)).small(),
+                            );
+                            if chip.on_hover_text(tl!("Take this file off the request")).clicked() {
+                                let _ = app.run("ui.agentDetach", json!({"index": i}));
+                            }
+                        }
+                    });
+                    ui.add_space(2.0);
+                }
+                let hint = tl!("Ask about the document, or say what to change…");
+                let edit = ui.add_enabled(
+                    !running,
+                    egui::TextEdit::multiline(&mut prompt).desired_rows(2).desired_width(f32::INFINITY).frame(egui::Frame::NONE).hint_text(hint),
+                );
+                // Enter sends; Shift+Enter starts a new line.
+                enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
+                ui.horizontal(|ui| {
+                    let add = ui
+                        .add_enabled(!running, egui::Button::new(egui::RichText::new("+").size(16.0)).frame(false))
+                        .on_hover_text(tl!("Add a picture, a PDF, a document or a text file for the agent to read. Video and sound cannot be read."));
+                    add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !running, tl!("Add a file")));
+                    if add.clicked() {
+                        let _ = app.run("ui.agentAttach", json!({}));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if running {
+                            if ui.button(tl!("Stop")).clicked() {
+                                let _ = app.run("ui.agentStop", json!({}));
+                            }
+                            ui.spinner();
+                        } else if ui.add_enabled(!prompt.trim().is_empty() || !files.is_empty(), egui::Button::new(tl!("Send"))).clicked() {
+                            send_now = true;
+                        }
+                        // Which model answers: Claude Code's own choice, or one of its families.
+                        let model = app.agent.model.clone();
+                        let shown = MODELS.iter().find(|(id, _)| *id == model).map_or(MODELS[0].1, |(_, label)| label);
+                        let picker = craft_ui::ComboBox::from_id_salt("agent_model").selected_text(tl!(shown)).width(92.0).show_ui(ui, |ui| {
+                            for (id, label) in MODELS {
+                                if ui.selectable_label(id == model, tl!(label)).clicked() && id != model {
+                                    let _ = app.run("ui.agentModel", json!({"model": id}));
+                                }
+                            }
+                        });
+                        picker.response.on_hover_text(tl!("The model that answers the next request. Default is the one Claude Code is set to."));
+                    });
+                });
+            });
         ui.horizontal(|ui| {
-            if running {
-                ui.spinner();
-                if ui.button(tl!("Stop")).clicked() {
-                    let _ = app.run("ui.agentStop", json!({}));
-                }
-            } else {
-                if ui.add_enabled(!prompt.trim().is_empty() || !files.is_empty(), egui::Button::new(tl!("Send"))).clicked() {
-                    send_now = true;
-                }
-                let attach = ui
-                    .button(tl!("Attach…"))
-                    .on_hover_text(tl!("Add a picture, a PDF, a document or a text file for the agent to read. Video and sound cannot be read."));
-                if attach.clicked() {
-                    let _ = app.run("ui.agentAttach", json!({}));
-                }
-            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!entries.is_empty(), egui::Button::new(tl!("New Conversation")).small()).clicked() {
+                if ui
+                    .add_enabled(!entries.is_empty(), egui::Button::new(egui::RichText::new(tl!("New Conversation")).size(11.0)).frame(false))
+                    .clicked()
+                {
                     let _ = app.run("ui.agentNew", json!({}));
                 }
             });
@@ -1031,6 +1089,82 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
             ui.add(egui::Label::new(&writing).wrap());
         }
     });
+}
+
+/// The pane's commands (`ui.agent…`). Each is done at the next frame, where the window is at
+/// hand ([`drain`]); `None` for an id that is none of them.
+pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    let done = match id {
+        // AI Agent: each is done at the next frame, where the window is at hand
+        // (`agent::drain`).
+        "ui.agentPane" => {
+            let open = p.get("value").and_then(Value::as_bool).unwrap_or(!shown(app));
+            app.agent.act(Action::Show(open));
+            json!({"open": open})
+        }
+        "ui.agentSend" => {
+            let text = p.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
+            app.agent.act(Action::Send(text));
+            Value::Null
+        }
+        // A path attaches that file; none asks which (the file dialog).
+        "ui.agentAttach" => match p.get("path").and_then(Value::as_str) {
+            Some(path) => {
+                app.agent.act(Action::Attach(std::path::PathBuf::from(path)));
+                Value::Null
+            }
+            None => {
+                if let Some(pick_open) = &app.services.pick_open {
+                    if let Some(path) = pick_open("agentFile") {
+                        app.agent.act(Action::Attach(std::path::PathBuf::from(path)));
+                    }
+                } else if app.services.file_dialog.is_some() {
+                    let _ = app.ask_file(
+                        crate::file_dialogs::FileDialogRequest::Open { purpose: "agentFile".into() },
+                        crate::file_dialogs::AfterPick::AgentFile,
+                    );
+                }
+                Value::Null
+            }
+        },
+        "ui.agentModel" => {
+            if let Err(e) = set_model(app, p.get("model").and_then(Value::as_str).unwrap_or_default()) {
+                return Some(Err(e));
+            }
+            json!({"model": model(app)})
+        }
+        "ui.agentDetach" => {
+            let index = p.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()).unwrap_or(usize::MAX);
+            app.agent.act(Action::Detach(index));
+            Value::Null
+        }
+        "ui.agentStop" => {
+            app.agent.act(Action::Stop);
+            Value::Null
+        }
+        "ui.agentNew" => {
+            app.agent.act(Action::New);
+            Value::Null
+        }
+        "ui.agentAllow" => {
+            app.agent.act(Action::Allow { all: p.get("all").and_then(Value::as_bool).unwrap_or(false) });
+            Value::Null
+        }
+        "ui.agentDeny" => {
+            app.agent.act(Action::Decline);
+            Value::Null
+        }
+        "ui.agentSignIn" => {
+            app.agent.act(Action::SignIn);
+            Value::Null
+        }
+        "ui.agentSignOut" => {
+            app.agent.act(Action::SignOut);
+            Value::Null
+        }
+        _ => return None,
+    };
+    Some(Ok(done))
 }
 
 /// Where Anthropic says how to install Claude Code.

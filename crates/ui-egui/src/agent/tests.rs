@@ -130,6 +130,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
         assert!(args.contains(part), "{part} in {args}");
     }
     assert!(!args.contains("--resume"), "a first request continues nothing");
+    assert!(!args.contains("--model"), "the model is Claude Code's own choice until one is picked");
     assert_eq!(std::fs::read_to_string(dir.join("prompt")).unwrap(), "Make the title bold");
     let config: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("work").join("mcp.json")).unwrap()).unwrap();
     assert_eq!(config["mcpServers"]["wordku"]["args"], json!(["mcp", "--connect", "127.0.0.1:45678"]));
@@ -212,10 +213,15 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
 
     // The next request continues the session, and asks again before a change.
     std::fs::remove_file(&go).unwrap();
+    // With a model picked for it; a name that is no model is refused.
+    assert!(app.run("ui.agentModel", json!({"model": "gpt"})).is_err());
+    assert_eq!(app.run("ui.agentModel", json!({"model": "sonnet"})).unwrap()["model"], "sonnet");
     app.run("ui.agentSend", json!({"text": "And now?"})).unwrap();
     until(&mut app, &|_| std::fs::read_to_string(dir.join("prompt")).is_ok_and(|p| p == "And now?"));
     until(&mut app, &|a| a.agent.writing == "Work");
-    assert!(std::fs::read_to_string(dir.join("args")).unwrap().contains("--resume s-1"));
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert!(args.contains("--resume s-1") && args.contains("--model sonnet"), "{args}");
+    assert_eq!(app.run("ui.agentModel", json!({"model": "default"})).unwrap()["model"], "");
     let again = ask("engine.execute", json!({"command": "format.bold", "params": {}}));
     step(&mut app);
     assert!(again.try_recv().is_err(), "Allow All ended with its request");

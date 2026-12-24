@@ -511,6 +511,10 @@ impl WordApp {
 
     /// Commands that live in the UI layer.
     pub(crate) fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
+        // The AI Agent's own commands.
+        if id.starts_with("ui.agent") {
+            return crate::agent::command(self, id, p);
+        }
         let s = |k: &str| p.get(k).and_then(Value::as_str);
         Some(Ok(match id {
             "ui.checkForUpdates" | "help.checkForUpdates" => {
@@ -533,67 +537,6 @@ impl WordApp {
             }
             "ui.community" | "help.community" => {
                 self.canvas.open_url = Some(crate::COMMUNITY_URL.into());
-                Value::Null
-            }
-            // AI Agent: each is done at the next frame, where the window is at hand
-            // (`agent::drain`).
-            "ui.agentPane" => {
-                let open = p.get("value").and_then(Value::as_bool).unwrap_or(!crate::agent::shown(self));
-                self.agent.act(crate::agent::Action::Show(open));
-                json!({"open": open})
-            }
-            "ui.agentSend" => {
-                let text = p.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
-                self.agent.act(crate::agent::Action::Send(text));
-                Value::Null
-            }
-            // A path attaches that file; none asks which (the file dialog).
-            "ui.agentAttach" => match p.get("path").and_then(Value::as_str) {
-                Some(path) => {
-                    self.agent.act(crate::agent::Action::Attach(std::path::PathBuf::from(path)));
-                    Value::Null
-                }
-                None => {
-                    if let Some(pick_open) = &self.services.pick_open {
-                        if let Some(path) = pick_open("agentFile") {
-                            self.agent.act(crate::agent::Action::Attach(std::path::PathBuf::from(path)));
-                        }
-                    } else if self.services.file_dialog.is_some() {
-                        let _ = self.ask_file(
-                            crate::file_dialogs::FileDialogRequest::Open { purpose: "agentFile".into() },
-                            crate::file_dialogs::AfterPick::AgentFile,
-                        );
-                    }
-                    Value::Null
-                }
-            },
-            "ui.agentDetach" => {
-                let index = p.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()).unwrap_or(usize::MAX);
-                self.agent.act(crate::agent::Action::Detach(index));
-                Value::Null
-            }
-            "ui.agentStop" => {
-                self.agent.act(crate::agent::Action::Stop);
-                Value::Null
-            }
-            "ui.agentNew" => {
-                self.agent.act(crate::agent::Action::New);
-                Value::Null
-            }
-            "ui.agentAllow" => {
-                self.agent.act(crate::agent::Action::Allow { all: p.get("all").and_then(Value::as_bool).unwrap_or(false) });
-                Value::Null
-            }
-            "ui.agentDeny" => {
-                self.agent.act(crate::agent::Action::Decline);
-                Value::Null
-            }
-            "ui.agentSignIn" => {
-                self.agent.act(crate::agent::Action::SignIn);
-                Value::Null
-            }
-            "ui.agentSignOut" => {
-                self.agent.act(crate::agent::Action::SignOut);
                 Value::Null
             }
             "ui.videoTutorial" | "help.videoTutorial" => {
