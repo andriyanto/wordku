@@ -190,6 +190,8 @@ pub(super) fn help(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "help", "Help", "ui.dialog", json!({"name": "about"}), false);
         // The owner's YouTube playlist, in the user's browser.
         big(ui, app, "video", "Video\nTutorial", "ui.videoTutorial", json!({}), false);
+        // How to support WordKu's development: About, on its Dukungan tab.
+        big(ui, app, "support", "Dukungan", "ui.dialog", json!({"name": "support"}), false);
         big(ui, app, "checkForUpdates", "Check for\nUpdates…", "ui.checkForUpdates", json!({}), false);
         big(ui, app, "downloadUpdate", "Download\nLatest…", "ui.downloadUpdate", json!({}), false);
     });
