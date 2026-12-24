@@ -55,6 +55,9 @@ pub(super) fn shape_format(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             menu_button(ui, app, crate::widgets::MenuButtonOptions::new("shapes", Some("Shapes"), "Shapes", false, "insert.shape"), |ui, app| {
                 super::insert::shape_gallery_for(ui, app, super::insert::GalleryUse::Draw);
+                // The connectors too, as Insert › Shapes has them: a flowchart is drawn from here.
+                ui.separator();
+                super::insert::connector_items(ui, app);
             });
             // The selected shape made another one: it keeps its size, colours, text and connectors.
             menu_button(

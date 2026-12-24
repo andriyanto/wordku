@@ -387,13 +387,16 @@ impl Session {
             }
             // Glued connectors follow the shapes they join.
             let follows = crate::cmd::connectors::reroutes_after(id);
-            let mut rerouted = follows && crate::cmd::connectors::reroute(self);
+            // Any other edit may move one of two joined shapes and not the other (Enter between
+            // their anchors, a line more above one of them): the connectors in the text follow.
+            let mut rerouted =
+                if follows { crate::cmd::connectors::reroute(self) } else { changed && crate::cmd::connectors::reroute_floating(self) };
             if rerouted {
                 self.touch();
             }
             // Their labels stay on their middles: after the connectors moved, and after an edit
             // of a label's own text (its box grows with it).
-            if (follows || (changed && crate::cmd::objects::in_label(self))) && crate::cmd::objects::place_labels(self) {
+            if (follows || rerouted || (changed && crate::cmd::objects::in_label(self))) && crate::cmd::objects::place_labels(self) {
                 rerouted = true;
                 self.touch();
             }

@@ -1506,3 +1506,86 @@ fn help_video_tutorial_opens_the_playlist_in_the_browser() {
         assert_eq!(a.canvas.open_url.as_deref(), Some(crate::VIDEO_TUTORIAL_URL), "{id}");
     }
 }
+
+/// Shape Format › Shapes offers the connectors too, as Insert › Shapes does: a flowchart's lines
+/// are drawn without leaving the tab.
+#[test]
+fn shape_format_shapes_menu_offers_the_connectors() {
+    use egui_kittest::kittest::Queryable;
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    a.ui.language = "en".into();
+    a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(vec2(1300.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| super::shape::shape_format(app, ui), a);
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Elbow Arrow Connector").is_none());
+    h.get_by_label("Shapes").click();
+    h.run_steps(3);
+    for name in
+        ["Straight Connector", "Straight Arrow Connector", "Elbow Connector", "Elbow Arrow Connector", "Curved Connector", "Curved Arrow Connector"]
+    {
+        assert!(h.query_all_by_label_contains(name).next().is_some(), "{name} is in Shape Format › Shapes");
+    }
+}
+
+/// The Format Shape pane has a Line section under Fill: no line or a solid one, its colour, width,
+/// dash and cap, and for a line or connector its arrowheads; then the effects.
+#[test]
+fn format_shape_pane_sets_the_line() {
+    use egui_kittest::kittest::Queryable;
+    let stroke_of = |a: &WordApp| match wordcraft_engine::cmd::objects::selected(&a.session).unwrap().1 {
+        wordcraft_doc::para::InlineObject::Shape { stroke, extra, .. } => (stroke, extra),
+        o => panic!("{o:?}"),
+    };
+    let build = |a: WordApp| {
+        egui_kittest::Harness::builder()
+            .with_size(vec2(320.0, 900.0))
+            .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+            .build_ui_state(|ui, app: &mut WordApp| crate::format_shape::pane(app, ui), a)
+    };
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    a.ui.language = "en".into();
+    a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+    assert!(stroke_of(&a).0.is_some());
+    let mut h = build(a);
+    h.run_steps(2);
+    for label in ["Fill", "Line", "Width", "Dash type", "Cap type", "Effects", "Shadow", "Glow size", "Soft edges"] {
+        assert!(h.query_all_by_label(label).next().is_some(), "{label} is in the pane");
+    }
+    assert!(h.query_by_label("End arrow").is_none(), "a closed shape has no arrowheads");
+    h.get_by_label("No line").click();
+    h.run_steps(3);
+    assert_eq!(stroke_of(h.state()).0, None);
+    assert!(h.query_by_label("Dash type").is_none(), "nothing to set on no line");
+    h.get_by_label("Solid line").click();
+    h.run_steps(3);
+    assert!(stroke_of(h.state()).0.is_some());
+    // Dash type › Long Dash.
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Dash type").click();
+    h.run_steps(3);
+    h.get_by_label("Long Dash").click();
+    h.run_steps(3);
+    assert_eq!(stroke_of(h.state()).1.dash, wordcraft_doc::line_dash::LineDash::LongDash);
+
+    // A connector: its arrowheads.
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    a.ui.language = "en".into();
+    a.run("insert.shape", json!({"kind": "straightConnector", "x": 100, "y": 100, "x1": 200, "y1": 100, "page": 0})).unwrap();
+    assert!(!stroke_of(&a).1.arrow_end);
+    let mut h = build(a);
+    h.run_steps(2);
+    assert!(h.query_by_label("End arrow size").is_none(), "no size without an arrowhead");
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "End arrow").click();
+    h.run_steps(3);
+    for kind in ["Open Arrow", "Stealth Arrow", "Diamond Arrow", "Oval Arrow"] {
+        assert!(h.query_all_by_label(kind).next().is_some(), "{kind} is offered");
+    }
+    h.get_by_label("Diamond Arrow").click();
+    h.run_steps(3);
+    let extra = stroke_of(h.state()).1;
+    assert!(extra.arrow_end && !extra.arrow_start);
+    assert_eq!(extra.end_style.kind, wordcraft_doc::connector::ArrowKind::Diamond);
+    assert!(h.query_all_by_label("End arrow size").next().is_some());
+}

@@ -204,14 +204,80 @@ fn path_arrowhead(points: &[(f32, f32)], color: Rgb, stroke_width: f32, style: A
     Some(arrowhead(tip, (dx / length, dy / length), stroke_width, style, color))
 }
 
-/// A filled triangular arrowhead with its tip at `tip`, pointing along unit vector `dir`: as long
-/// and as wide as `style` makes it for a `stroke_width` line ([`ArrowStyle::dims`]).
+/// An arrowhead with its tip at `tip`, pointing along unit vector `dir`: as long and as wide as
+/// `style` makes it for a `stroke_width` line ([`ArrowStyle::dims`]), in the shape of its kind
+/// (ST_LineEndType, ECMA-376 §20.1.10.33): a filled triangle, a stealth arrow (a triangle with
+/// its back drawn in), a diamond or an oval centred on the line's end, or an open arrow (two
+/// strokes).
 fn arrowhead(tip: (f32, f32), (dx, dy): (f32, f32), stroke_width: f32, style: ArrowStyle, color: Rgb) -> Draw {
+    use wordcraft_doc::connector::ArrowKind;
     let (len, wide) = style.dims(stroke_width);
     let (bx, by) = (tip.0 - dx * len, tip.1 - dy * len);
     let (nx, ny) = (-dy * wide / 2.0, dx * wide / 2.0);
-    let segs = vec![PathSeg::Move(tip.0, tip.1), PathSeg::Line(bx + nx, by + ny), PathSeg::Line(bx - nx, by - ny), PathSeg::Close];
-    Draw::Path { segs, fill: Some(Paint::solid(color)), stroke: None, stroke_width: 0.0, dash: Vec::new(), cap: Default::default() }
+    let filled = |segs: Vec<PathSeg>| Draw::Path {
+        segs,
+        fill: Some(Paint::solid(color)),
+        stroke: None,
+        stroke_width: 0.0,
+        dash: Vec::new(),
+        cap: Default::default(),
+    };
+    match style.kind {
+        ArrowKind::Triangle => {
+            filled(vec![PathSeg::Move(tip.0, tip.1), PathSeg::Line(bx + nx, by + ny), PathSeg::Line(bx - nx, by - ny), PathSeg::Close])
+        }
+        ArrowKind::Stealth => {
+            // The back is drawn in a third of the way towards the tip.
+            let (mx, my) = (tip.0 - dx * len * 2.0 / 3.0, tip.1 - dy * len * 2.0 / 3.0);
+            filled(vec![
+                PathSeg::Move(tip.0, tip.1),
+                PathSeg::Line(bx + nx, by + ny),
+                PathSeg::Line(mx, my),
+                PathSeg::Line(bx - nx, by - ny),
+                PathSeg::Close,
+            ])
+        }
+        ArrowKind::Diamond => {
+            let (hx, hy) = (dx * len / 2.0, dy * len / 2.0);
+            filled(vec![
+                PathSeg::Move(tip.0 + hx, tip.1 + hy),
+                PathSeg::Line(tip.0 + nx, tip.1 + ny),
+                PathSeg::Line(tip.0 - hx, tip.1 - hy),
+                PathSeg::Line(tip.0 - nx, tip.1 - ny),
+                PathSeg::Close,
+            ])
+        }
+        ArrowKind::Oval => {
+            // An ellipse of four curves, its axes along and across the line.
+            const K: f32 = 0.552_284_8;
+            let (hx, hy) = (dx * len / 2.0, dy * len / 2.0);
+            let at = |a: f32, n: f32| (tip.0 + hx * a + nx * n, tip.1 + hy * a + ny * n);
+            let curve = |c1: (f32, f32), c2: (f32, f32), to: (f32, f32)| {
+                let (c1, c2, to) = (at(c1.0, c1.1), at(c2.0, c2.1), at(to.0, to.1));
+                PathSeg::Cubic(c1.0, c1.1, c2.0, c2.1, to.0, to.1)
+            };
+            let start = at(1.0, 0.0);
+            filled(vec![
+                PathSeg::Move(start.0, start.1),
+                curve((1.0, K), (K, 1.0), (0.0, 1.0)),
+                curve((-K, 1.0), (-1.0, K), (-1.0, 0.0)),
+                curve((-1.0, -K), (-K, -1.0), (0.0, -1.0)),
+                curve((K, -1.0), (1.0, -K), (1.0, 0.0)),
+                PathSeg::Close,
+            ])
+        }
+        ArrowKind::Arrow => {
+            let width = path_stroke_width(stroke_width);
+            Draw::Path {
+                segs: vec![PathSeg::Move(bx + nx, by + ny), PathSeg::Line(tip.0, tip.1), PathSeg::Line(bx - nx, by - ny)],
+                fill: None,
+                stroke: Some(color),
+                stroke_width: width,
+                dash: Vec::new(),
+                cap: wordcraft_doc::connector::LineCap::Round,
+            }
+        }
+    }
 }
 
 /// A line or connector at `rect` (its unflipped frame: flips are the frame's turn), with its

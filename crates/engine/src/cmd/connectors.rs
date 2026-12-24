@@ -242,6 +242,15 @@ pub fn reroute(s: &mut Session) -> bool {
     reroute_with(s, None)
 }
 
+/// [`reroute`] for the connectors that float in the text only, after an edit of the text: Enter
+/// between the anchors of two joined shapes, or lines added above one of them, moves one and not
+/// the other, and the connector goes on joining them. Connectors inside a group are left as they
+/// are: the text does not move a group's members against each other, and a group read from a
+/// file keeps its connectors as drawn until a drawing is edited.
+pub fn reroute_floating(s: &mut Session) -> bool {
+    reroute_some(s, &[], false)
+}
+
 /// Member `i` of the group `group` laid out at `hit`, as connectors see it: the shape, its frame
 /// on the page (carried round with the group when the group is turned) and its spin there.
 fn member_frame<'a>(
@@ -489,9 +498,14 @@ fn around(drawings: &[(Pos, [f32; 4])], conn: &Pos, hosts: [Option<(&Pos, [f32; 
 
 /// [`reroute`], routing the connectors at `fresh` anew even when their ends are where they belong.
 fn reroute_all(s: &mut Session, fresh: &[Pos]) -> bool {
+    reroute_some(s, fresh, true)
+}
+
+/// [`reroute_all`], with the connectors inside groups only when `in_groups`.
+fn reroute_some(s: &mut Session, fresh: &[Pos], in_groups: bool) -> bool {
     let (ids, conns, groups) = scan(s);
     let mut moved = false;
-    for pos in groups {
+    for pos in groups.into_iter().filter(|_| in_groups) {
         if let Ok(para) = s.doc.para_mut(pos.story, &pos.path)
             && let Some(group @ InlineObject::Group { .. }) = para.object_at_mut(pos.off)
             && wordcraft_doc::connector::reroute_group(group)

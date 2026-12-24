@@ -364,27 +364,11 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"index"?: n} (the n-th object) | {"x": pt, "y": pt, "width": pt, "height": pt, "page"?: n} (a box on the page: the floating pictures and shapes wholly inside it are selected together)"#)
         .pure(),
-        CommandSpec::new("shape.outline", "Shape Outline", "Shape Format › Shape Styles", |s, v| {
-            let c = p::str(v, "color").and_then(Rgb::parse);
-            let w = p::f32(v, "width").map(|w| w.clamp(0.0, 72.0));
-            with_obj(s, |o| {
-                if let InlineObject::Shape { stroke, stroke_width, extra, .. } = o {
-                    *stroke = c;
-                    // A colour chosen here replaces an outline gradient from a file.
-                    extra.outline_fill = None;
-                    if let Some(w) = w {
-                        *stroke_width = w;
-                    }
-                } else if let Some(style) = crate::cmd::canvas::style_mut(o) {
-                    style.stroke = c;
-                    if let Some(w) = w {
-                        style.stroke_width = w;
-                    }
-                }
-            })
-        })
-        .params(r#"{"color": "RRGGBB" | null, "width"?: pt}  (a selected drawing canvas: its border)"#)
-        .when(has_shape_or_canvas),
+        CommandSpec::new("shape.outline", "Shape Outline", "Shape Format › Shape Styles", shape_outline)
+            .params(
+                r#"{"color"?: "RRGGBB" | null, "width"?: pt, "dash"?: "solid" | "sysDot" | "sysDash" | "dash" | "dashDot" | "lgDash" | "lgDashDot" | "lgDashDotDot" | "dot" | "sysDashDot" | "sysDashDotDot", "cap"?: "flat" | "square" | "round", "arrowStart"?: bool | "none" | "triangle" | "stealth" | "diamond" | "oval" | "arrow" (an open arrow), "arrowEnd"?: same, "arrowStartSize"?: "small" | "medium" | "large", "arrowEndSize"?: same}  (the colour is set, or removed with null or when no key but `width` is given; with `dash`, `cap` or an arrow key and no `color`, the colour stays. Arrowheads are for lines and connectors. A selected drawing canvas: its border's colour and width)"#,
+            )
+            .when(has_shape_or_canvas),
         CommandSpec::new("shape.effects", "Shape Effects", "Shape Format › Shape Styles", shape_effects)
             .params(
                 r#"{"shadow"?: preset|{"preset"?, "color"?: "RRGGBB", "transparency"?: %, "blur"?: pt, "distance"?: pt, "angle"?: deg}|null, "glow"?: pt|{"color"?: "RRGGBB", "size"?: pt, "transparency"?: %}|null, "softEdge"?: pt|null}  (shadow presets: offsetBottomRight, offsetBottom, offsetBottomLeft, offsetRight, offsetCenter, offsetLeft, offsetTopRight, offsetTop, offsetTopLeft; an omitted key is left as it is; applies to every shape in the selection)"#,
@@ -454,4 +438,101 @@ pub fn specs() -> Vec<CommandSpec> {
             _ => Some("select a text box linked to another first"),
         }),
     ]
+}
+
+/// `shape.outline`: the selected shape's outline: its colour, width, dash pattern, line ends and
+/// arrowheads.
+fn shape_outline(s: &mut crate::Session, v: &serde_json::Value) -> crate::CmdResult {
+    use serde_json::Value;
+    use wordcraft_doc::connector::{ArrowKind, ArrowSize, LineCap};
+    use wordcraft_doc::line_dash::LineDash;
+    let dash = match p::str(v, "dash") {
+        None => None,
+        Some("solid") => Some(LineDash::Solid),
+        Some(
+            name @ ("sysDot" | "sysDash" | "dash" | "dashDot" | "lgDash" | "lgDashDot" | "lgDashDotDot" | "dot" | "sysDashDot" | "sysDashDotDot"),
+        ) => Some(LineDash::from_ooxml(name)),
+        Some(x) => return Err(CmdError::Params(format!("`dash`: no dash pattern `{x}`"))),
+    };
+    let cap = match p::str(v, "cap") {
+        None => None,
+        Some("flat") => Some(LineCap::Flat),
+        Some("square") => Some(LineCap::Square),
+        Some("round") => Some(LineCap::Round),
+        Some(x) => return Err(CmdError::Params(format!("`cap`: flat, square or round, not `{x}`"))),
+    };
+    let size = |key: &str| match p::str(v, key) {
+        None => Ok(None),
+        Some("small") => Ok(Some(ArrowSize::Small)),
+        Some("medium") => Ok(Some(ArrowSize::Medium)),
+        Some("large") => Ok(Some(ArrowSize::Large)),
+        Some(x) => Err(CmdError::Params(format!("`{key}`: small, medium or large, not `{x}`"))),
+    };
+    let (start_size, end_size) = (size("arrowStartSize")?, size("arrowEndSize")?);
+    // An arrowhead: on or off, or its kind (which turns it on).
+    let arrow = |key: &str| match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(on)) => Ok(Some((*on, None))),
+        Some(Value::String(k)) => match k.as_str() {
+            "none" => Ok(Some((false, None))),
+            "triangle" => Ok(Some((true, Some(ArrowKind::Triangle)))),
+            "stealth" => Ok(Some((true, Some(ArrowKind::Stealth)))),
+            "diamond" => Ok(Some((true, Some(ArrowKind::Diamond)))),
+            "oval" => Ok(Some((true, Some(ArrowKind::Oval)))),
+            "arrow" => Ok(Some((true, Some(ArrowKind::Arrow)))),
+            x => Err(CmdError::Params(format!("`{key}`: none, triangle, stealth, diamond, oval or arrow, not `{x}`"))),
+        },
+        Some(_) => Err(CmdError::Params(format!("`{key}`: true, false or an arrowhead's kind"))),
+    };
+    let (arrow_start, arrow_end) = (arrow("arrowStart")?, arrow("arrowEnd")?);
+    let style_only = dash.is_some() || cap.is_some() || start_size.is_some() || end_size.is_some() || arrow_start.is_some() || arrow_end.is_some();
+    // The colour: as given; with none given it is removed, unless only the line's style is set.
+    let color = (v.get("color").is_some() || !style_only).then(|| p::str(v, "color").and_then(Rgb::parse));
+    let w = p::f32(v, "width").map(|w| w.clamp(0.0, 72.0));
+    with_obj(s, |o| {
+        if let InlineObject::Shape { kind, stroke, stroke_width, extra, .. } = o {
+            if let Some(c) = color {
+                *stroke = c;
+                // A colour chosen here replaces an outline gradient from a file.
+                extra.outline_fill = None;
+            }
+            if let Some(w) = w {
+                *stroke_width = w;
+            }
+            if let Some(d) = &dash {
+                extra.dash = d.clone();
+            }
+            if let Some(c) = cap {
+                extra.cap = c;
+            }
+            // Arrowheads belong to open lines: a closed shape has no ends.
+            if kind.is_open() {
+                if let Some((on, kind)) = arrow_start {
+                    extra.arrow_start = on;
+                    if let Some(k) = kind {
+                        extra.start_style.kind = k;
+                    }
+                }
+                if let Some((on, kind)) = arrow_end {
+                    extra.arrow_end = on;
+                    if let Some(k) = kind {
+                        extra.end_style.kind = k;
+                    }
+                }
+                if let Some(z) = start_size {
+                    (extra.start_style.width, extra.start_style.length) = (z, z);
+                }
+                if let Some(z) = end_size {
+                    (extra.end_style.width, extra.end_style.length) = (z, z);
+                }
+            }
+        } else if let Some(style) = crate::cmd::canvas::style_mut(o) {
+            if let Some(c) = color {
+                style.stroke = c;
+            }
+            if let Some(w) = w {
+                style.stroke_width = w;
+            }
+        }
+    })
 }

@@ -14385,3 +14385,108 @@ fn pictures_and_shapes_copied_in_one_wordku_paste_into_another() {
     assert!(copy.get("wordku").is_none());
     assert!(a.clipboard_wordku.is_empty());
 }
+
+/// Enter in the text between the anchors of a connector and the shapes it joins moves some of
+/// them down a line and leaves the rest: the connector goes on joining its shapes (it stayed
+/// where its own anchor took it, cut off from them). One undo takes the Enter and the new route back.
+#[test]
+fn a_connector_stays_joined_when_enter_moves_one_of_its_shapes() {
+    let mut s = s();
+    run(&mut s, "insert.shape", json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 100, "height": 60}));
+    run(&mut s, "insert.shape", json!({"kind": "rectangle", "x": 240, "y": 300, "page": 0, "width": 100, "height": 60}));
+    run(&mut s, "insert.shape", json!({"kind": "elbowConnector", "arrow": "end", "x": 150, "y": 162, "x1": 290, "y1": 298, "page": 0}));
+    select_drawing(&mut s, None);
+    assert_eq!(connector_corners(&mut s), vec![(150, 160), (150, 230), (290, 230), (290, 300)]);
+    // The caret between the first anchor and the others, and Enter.
+    let all = drawings(&s);
+    assert!(all.iter().all(|(p, _)| p.path == all[0].0.path), "all three hang on one paragraph");
+    let first = all.iter().map(|(p, _)| p.off).min().unwrap();
+    let caret = Pos { off: first + '\u{FFFC}'.len_utf8(), ..all[0].0.clone() };
+    run(&mut s, "select.range", json!({"anchor": caret, "focus": caret}));
+    run(&mut s, "text.newParagraph", json!({}));
+    let paths: std::collections::BTreeSet<_> = drawings(&s).into_iter().map(|(p, _)| p.path).collect();
+    assert_eq!(paths.len(), 2, "the anchors are on two paragraphs now");
+    select_drawing(&mut s, None);
+    let corners = connector_corners(&mut s);
+    let (start, end) = (corners[0], corners[corners.len() - 1]);
+    // Each end is on its shape's connection site, wherever the shapes are now.
+    let layout = s.layout();
+    let frames: Vec<wordcraft_geom::Rect> = drawings(&s)
+        .into_iter()
+        .filter(|(_, o)| matches!(o, wordcraft_doc::InlineObject::Shape { kind, .. } if !kind.is_connector()))
+        .map(|(p, _)| layout.object(&p, 0).unwrap().rect)
+        .collect();
+    let (upper, lower) = if frames[0].y < frames[1].y { (frames[0], frames[1]) } else { (frames[1], frames[0]) };
+    assert!(upper.y > 105.0, "the shapes on the new paragraph went down a line; the connector's anchor did not: {upper:?}");
+    let bottom = ((upper.x + upper.w / 2.0).round() as i32, (upper.y + upper.h).round() as i32);
+    let top = ((lower.x + lower.w / 2.0).round() as i32, lower.y.round() as i32);
+    assert_eq!((start, end), (bottom, top), "from the upper shape's bottom to the lower one's top");
+    assert!(!cmd::connectors::reroute(&mut s), "nothing left to settle");
+    run(&mut s, "edit.undo", json!({}));
+    select_drawing(&mut s, None);
+    assert_eq!(connector_corners(&mut s), vec![(150, 160), (150, 230), (290, 230), (290, 300)]);
+}
+
+/// `shape.outline` sets the outline's dash, cap and a line's arrowheads beside its colour and
+/// width (the Format Shape pane's Line section). A style key alone leaves the colour; arrowheads
+/// are for lines and connectors only; a bad name is refused.
+#[test]
+fn shape_outline_sets_dash_cap_and_arrowheads() {
+    use wordcraft_doc::connector::{ArrowSize, LineCap};
+    use wordcraft_doc::line_dash::LineDash;
+    let mut s = s();
+    run(&mut s, "insert.shape", json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 100, "height": 60}));
+    select_drawing(&mut s, Some((150.0, 130.0)));
+    let shape = |s: &Session| match cmd::objects::selected(s).unwrap().1 {
+        wordcraft_doc::InlineObject::Shape { stroke, stroke_width, extra, .. } => (stroke, stroke_width, extra),
+        o => panic!("{o:?}"),
+    };
+    run(&mut s, "shape.outline", json!({"color": "C00000", "width": 2.5}));
+    run(&mut s, "shape.outline", json!({"dash": "lgDashDot"}));
+    run(&mut s, "shape.outline", json!({"cap": "round", "arrowEnd": true, "arrowEndSize": "large"}));
+    let (stroke, width, extra) = shape(&s);
+    assert_eq!((stroke, width), (Some(wordcraft_doc::Rgb(0xC0, 0, 0)), 2.5), "the colour and width stay");
+    assert_eq!((extra.dash.clone(), extra.cap), (LineDash::LongDashDot, LineCap::Round));
+    assert!(!extra.arrow_end && extra.end_style.width == ArrowSize::Medium, "a closed shape has no ends for an arrowhead");
+    assert!(s.run("shape.outline", &json!({"dash": "wavy"})).is_err());
+    assert!(s.run("shape.outline", &json!({"cap": "pointed"})).is_err());
+    assert!(s.run("shape.outline", &json!({"arrowEndSize": "huge"})).is_err());
+    run(&mut s, "shape.outline", json!({"dash": "solid"}));
+    assert!(shape(&s).2.dash.is_solid());
+    // No key but the width, or none at all: the outline is removed, as before.
+    run(&mut s, "shape.outline", json!({}));
+    assert_eq!(shape(&s).0, None);
+
+    // A connector: arrowheads at either end, each with its size.
+    run(&mut s, "insert.shape", json!({"kind": "straightConnector", "x": 300, "y": 300, "x1": 400, "y1": 300, "page": 0}));
+    select_drawing(&mut s, None);
+    run(&mut s, "shape.outline", json!({"arrowStart": true, "arrowStartSize": "small", "arrowEnd": true, "arrowEndSize": "large", "dash": "sysDot"}));
+    let (stroke, _, extra) = shape(&s);
+    assert!(stroke.is_some(), "the line keeps its colour");
+    assert!(extra.arrow_start && extra.arrow_end);
+    assert_eq!((extra.start_style.width, extra.start_style.length), (ArrowSize::Small, ArrowSize::Small));
+    assert_eq!((extra.end_style.width, extra.end_style.length), (ArrowSize::Large, ArrowSize::Large));
+    assert_eq!(extra.dash, LineDash::SystemDot);
+    run(&mut s, "shape.outline", json!({"arrowStart": false}));
+    assert!(!shape(&s).2.arrow_start && shape(&s).2.arrow_end);
+    // An arrowhead's kind turns it on; "none" takes it off and keeps the kind.
+    use wordcraft_doc::connector::ArrowKind;
+    run(&mut s, "shape.outline", json!({"arrowStart": "oval", "arrowEnd": "stealth"}));
+    let extra = shape(&s).2;
+    assert!(extra.arrow_start && extra.arrow_end);
+    assert_eq!((extra.start_style.kind, extra.end_style.kind), (ArrowKind::Oval, ArrowKind::Stealth));
+    assert_eq!(extra.end_style.width, ArrowSize::Large, "the size stays");
+    run(&mut s, "shape.outline", json!({"arrowStart": "none"}));
+    assert!(!shape(&s).2.arrow_start && shape(&s).2.start_style.kind == ArrowKind::Oval);
+    assert!(s.run("shape.outline", &json!({"arrowEnd": "heart"})).is_err());
+    // It is saved and read back.
+    let bytes = crate::io::save_bytes("x.docx", &s.doc).unwrap();
+    let back = wordcraft_docx::read(&bytes).unwrap();
+    let again = back.para(StoryRef::Body, &wordcraft_doc::Path::top(0)).unwrap().objects_with_offsets().find_map(|(_, o)| match o {
+        wordcraft_doc::InlineObject::Shape { kind, extra, .. } if kind.is_connector() => Some(extra.clone()),
+        _ => None,
+    });
+    let again = again.expect("the connector");
+    assert!(again.arrow_end && !again.arrow_start && again.dash == LineDash::SystemDot && again.end_style.width == ArrowSize::Large);
+    assert_eq!(again.end_style.kind, ArrowKind::Stealth, "the kind is saved");
+}
