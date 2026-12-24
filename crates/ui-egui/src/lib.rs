@@ -21,6 +21,8 @@ pub const RELEASES_URL: &str = "https://github.com/andriyanto/wordku-release/rel
 pub const COMMUNITY_URL: &str = "https://github.com/andriyanto/wordku#komunitas";
 /// Questions, ideas and conversation that are not problem reports.
 pub const DISCUSSIONS_URL: &str = "https://github.com/andriyanto/wordku/discussions";
+/// The owner's playlist of video tutorials on YouTube (Help › Video Tutorial).
+pub const VIDEO_TUTORIAL_URL: &str = "https://www.youtube.com/playlist?list=PLd7CRfwocYkk";
 
 /// WordKu as the update module knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon. Its releases, and who the
