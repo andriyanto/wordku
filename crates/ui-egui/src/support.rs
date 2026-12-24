@@ -4,7 +4,6 @@
 
 use egui::{RichText, Ui};
 
-
 /// The e-wallets that take a contribution, and the number of each.
 pub const WALLETS: [(&str, &str); 2] = [("GoPay", "085110534589"), ("DANA", "085110534589")];
 /// The name the wallets are in.

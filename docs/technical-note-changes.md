@@ -1378,3 +1378,19 @@ Limits, and what was not tried.
 - Not done: values beside a component are typed as its label (Canvas › Label), not offered by
   default; logic gates, three-phase and single-line (one-line diagram) symbols are not in this
   set; wires do not join or break by themselves where they cross.
+
+## 69. Help › Dukungan: how to support WordKu's development (24 December 2026)
+
+- Asked: a page that says how to support WordKu's development, as a tab of About and from a
+  button in Help.
+- About has a fifth tab, **Dukungan**, and Help › Dukungan opens About on it
+  (`ui.dialog {"name": "support"}`). The page says, in the owner's words, that WordKu is free
+  and that whoever finds it useful may support its developer voluntarily; it lists the e-wallets
+  (GoPay, DANA), each number with a button that copies it, and the name they are in
+  (`crates/ui-egui/src/support.rs`).
+- The text is Indonesian in every interface language: the wallets are Indonesian ones, and the
+  wording is the owner's. It goes through the catalog like all interface text, so a translation
+  can be added later.
+- The numbers and the name are the owner's own, published at his request; they are not
+  anybody else's details.
+- WordKu does not take or handle a payment: the page only shows where one can be sent.
