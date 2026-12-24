@@ -1,7 +1,9 @@
 //! The Format Shape pane (Shape Fill › More Gradients…, a shape's Format Shape…): the selected
-//! shapes' fill, as Word's Fill section: no fill, a solid colour with its transparency, or a
-//! gradient (preset, type, direction, angle, stops, rotate with shape). Every change runs
-//! `shape.fill` with the whole fill; a drag applies as it goes and undoes in one step.
+//! shape's fill, as Word's Fill section: no fill, a solid colour with its transparency, or a
+//! gradient (preset, type, direction, angle, stops, rotate with shape); its line (colour, width,
+//! dash, cap, a line's arrowheads); and its effects (shadow, glow, soft edges). A change of the
+//! fill runs `shape.fill` with the whole fill, one of the line `shape.outline`, one of an effect
+//! `shape.effects`; a drag applies as it goes and undoes in one step.
 
 use std::sync::Arc;
 
@@ -91,10 +93,195 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
         app.session.merge_undo_since(mark);
     }
     let Some(fill) = current(app) else {
-        ui.label(egui::RichText::new(tl!("Select a shape, text box or drawing canvas to format its fill.")).weak());
+        ui.label(egui::RichText::new(tl!("Select a shape, text box or drawing canvas to format it.")).weak());
         return;
     };
     let theme = app.session.doc.settings.theme_colors.clone();
+    fill_section(app, ui, &theme, fill);
+    ui.add_space(8.0);
+    ui.separator();
+    line_section(app, ui, &theme);
+    effects_section(app, ui);
+}
+
+/// Runs a command that sets one thing of the selected shape. While `resp` is being dragged each
+/// change is applied and the drag becomes one undo step when the pointer is released.
+fn set(app: &mut WordApp, ui: &Ui, command: &str, params: serde_json::Value, resp: Option<&Response>) {
+    if resp.is_some_and(Response::dragged) && ui.data(|d| d.get_temp::<u64>(mark_id())).is_none() {
+        let mark = app.session.undo_mark();
+        ui.data_mut(|d| d.insert_temp(mark_id(), mark));
+    }
+    let _ = app.run(command, params);
+}
+
+/// A labelled drop-down of `(value, label)` choices; the value picked when it is not `current`.
+fn choice(ui: &mut Ui, label: &str, current: &str, choices: &[(&'static str, &'static str)]) -> Option<&'static str> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!(label));
+        let shown = choices.iter().find(|(v, _)| *v == current).map_or(current, |(_, l)| tl!(l));
+        craft_ui::ComboBox::from_id_salt(("format_shape.choice", label))
+            .selected_text(shown)
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                for (value, text) in choices {
+                    if ui.selectable_label(*value == current, tl!(text)).clicked() && *value != current {
+                        picked = Some(*value);
+                    }
+                }
+            })
+            .response
+            .labelled_by(l.id);
+    });
+    picked
+}
+
+/// A labelled size in points with its box; the response when it changed.
+fn points(ui: &mut Ui, label: &str, v: &mut f32, max: f32) -> Option<Response> {
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!(label));
+        let r = ui.add(egui::DragValue::new(v).range(0.0..=max).speed(0.25).fixed_decimals(2).suffix(" pt")).labelled_by(l.id);
+        r.changed().then_some(r)
+    })
+    .inner
+}
+
+/// The dash patterns offered, by the name `shape.outline` takes.
+const DASHES: [(&str, &str); 8] = [
+    ("solid", "Solid"),
+    ("sysDot", "Round Dot"),
+    ("sysDash", "Square Dot"),
+    ("dash", "Dash"),
+    ("dashDot", "Dash Dot"),
+    ("lgDash", "Long Dash"),
+    ("lgDashDot", "Long Dash Dot"),
+    ("lgDashDotDot", "Long Dash Dot Dot"),
+];
+const CAPS: [(&str, &str); 3] = [("flat", "Flat"), ("square", "Square"), ("round", "Round")];
+const ARROWS: [(&str, &str); 2] = [("none", "None"), ("arrow", "Arrow")];
+const ARROW_SIZES: [(&str, &str); 3] = [("small", "Small"), ("medium", "Medium"), ("large", "Large")];
+
+fn arrow_size(z: wordcraft_doc::connector::ArrowSize) -> &'static str {
+    match z {
+        wordcraft_doc::connector::ArrowSize::Small => "small",
+        wordcraft_doc::connector::ArrowSize::Medium => "medium",
+        wordcraft_doc::connector::ArrowSize::Large => "large",
+    }
+}
+
+/// The Line section: the selected shape's outline (a canvas's border): none or a solid line with
+/// its colour, width, dash and cap, and a line's or connector's arrowheads. Each change runs
+/// `shape.outline`.
+fn line_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb]) {
+    let Some((_, o)) = wordcraft_engine::cmd::objects::selected(&app.session) else { return };
+    let (stroke, width, extra, open) = match &o {
+        InlineObject::Shape { stroke, stroke_width, extra, kind, .. } => (*stroke, *stroke_width, Some(extra.clone()), kind.is_open()),
+        o => match o.canvas_style() {
+            Some(c) => (c.stroke, c.stroke_width, None, false),
+            None => return,
+        },
+    };
+    ui.label(egui::RichText::new(tl!("Line")).strong());
+    ui.add_space(2.0);
+    let has = stroke.is_some();
+    let mut pick = has;
+    ui.radio_value(&mut pick, false, tl!("No line"));
+    ui.radio_value(&mut pick, true, tl!("Solid line"));
+    if pick != has {
+        let params = if pick {
+            // A line that had no width gets one that shows.
+            serde_json::json!({"color": Rgb::BLACK.hex(), "width": if width > 0.0 { width } else { 0.75 }})
+        } else {
+            serde_json::json!({"color": null})
+        };
+        set(app, ui, "shape.outline", params, None);
+        return;
+    }
+    let Some(color) = stroke else {
+        ui.add_space(8.0);
+        ui.separator();
+        return;
+    };
+    ui.add_space(6.0);
+    let mut c = color;
+    if color_field(ui, theme, Id::unique("format_shape.line_color"), &mut c) {
+        set(app, ui, "shape.outline", serde_json::json!({"color": c.hex()}), None);
+    }
+    let mut w = width;
+    if let Some(r) = points(ui, "Width", &mut w, 72.0) {
+        set(app, ui, "shape.outline", serde_json::json!({"color": color.hex(), "width": w}), Some(&r));
+    }
+    if let Some(extra) = extra {
+        let dash = extra.dash.ooxml().unwrap_or("custom");
+        if let Some(d) = choice(ui, "Dash type", if extra.dash.is_solid() { "solid" } else { dash }, &DASHES) {
+            set(app, ui, "shape.outline", serde_json::json!({"dash": d}), None);
+        }
+        let cap = match extra.cap {
+            wordcraft_doc::connector::LineCap::Flat => "flat",
+            wordcraft_doc::connector::LineCap::Square => "square",
+            wordcraft_doc::connector::LineCap::Round => "round",
+        };
+        if let Some(c) = choice(ui, "Cap type", cap, &CAPS) {
+            set(app, ui, "shape.outline", serde_json::json!({"cap": c}), None);
+        }
+        // Arrowheads: a line or a connector has ends; a closed shape has none.
+        if open {
+            for (label, size_label, on, style, key, size_key) in [
+                ("Begin arrow", "Begin arrow size", extra.arrow_start, extra.start_style, "arrowStart", "arrowStartSize"),
+                ("End arrow", "End arrow size", extra.arrow_end, extra.end_style, "arrowEnd", "arrowEndSize"),
+            ] {
+                if let Some(a) = choice(ui, label, if on { "arrow" } else { "none" }, &ARROWS) {
+                    set(app, ui, "shape.outline", serde_json::json!({key: a == "arrow"}), None);
+                }
+                if on && let Some(z) = choice(ui, size_label, arrow_size(style.width), &ARROW_SIZES) {
+                    set(app, ui, "shape.outline", serde_json::json!({size_key: z}), None);
+                }
+            }
+        }
+    }
+    ui.add_space(8.0);
+    ui.separator();
+}
+
+/// The Effects section: the selected shape's shadow, glow and soft edges (`shape.effects`).
+fn effects_section(app: &mut WordApp, ui: &mut Ui) {
+    let Some((_, InlineObject::Shape { effects, .. })) = wordcraft_engine::cmd::objects::selected(&app.session) else { return };
+    ui.label(egui::RichText::new(tl!("Effects")).strong());
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!("Shadow"));
+        let shown = if effects.shadow.is_some() { tl!("On") } else { tl!("None") };
+        craft_ui::ComboBox::from_id_salt("format_shape.shadow")
+            .selected_text(shown)
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(effects.shadow.is_none(), tl!("None")).clicked() && effects.shadow.is_some() {
+                    set(app, ui, "shape.effects", serde_json::json!({"shadow": null}), None);
+                }
+                for (id, label) in wordcraft_doc::effects::SHADOW_PRESETS {
+                    if ui.selectable_label(false, tl!(label)).clicked() {
+                        set(app, ui, "shape.effects", serde_json::json!({"shadow": id}), None);
+                    }
+                }
+            })
+            .response
+            .labelled_by(l.id);
+    });
+    // 0 pt is no glow, no soft edge.
+    let mut glow = effects.glow.map_or(0.0, |g| g.size);
+    if let Some(r) = points(ui, "Glow size", &mut glow, 150.0) {
+        let v = if glow > 0.0 { serde_json::json!({"glow": glow}) } else { serde_json::json!({"glow": null}) };
+        set(app, ui, "shape.effects", v, Some(&r));
+    }
+    let mut soft = effects.soft_edge.unwrap_or(0.0);
+    if let Some(r) = points(ui, "Soft edges", &mut soft, 100.0) {
+        let v = if soft > 0.0 { serde_json::json!({"softEdge": soft}) } else { serde_json::json!({"softEdge": null}) };
+        set(app, ui, "shape.effects", v, Some(&r));
+    }
+}
+
+/// The Fill section: no fill, a solid colour with its transparency, or a gradient.
+fn fill_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], fill: Option<Fill>) {
     ui.label(egui::RichText::new(tl!("Fill")).strong());
     ui.add_space(2.0);
     let kind = match &fill {
@@ -119,8 +306,8 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
     }
     ui.add_space(6.0);
     match fill {
-        Some(Fill::Solid { color, transparency }) => solid(app, ui, &theme, color, transparency),
-        Some(Fill::Gradient(g)) => gradient(app, ui, &theme, &g),
+        Some(Fill::Solid { color, transparency }) => solid(app, ui, theme, color, transparency),
+        Some(Fill::Gradient(g)) => gradient(app, ui, theme, &g),
         None => {}
     }
 }

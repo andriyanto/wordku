@@ -85,6 +85,22 @@ pub(crate) fn paint_shape(painter: &egui::Painter, rect: egui::Rect, name: &str,
 }
 
 /// Insert › Shapes: the shape gallery, a click picking the shape up to be drawn on the page.
+/// The connectors to draw, as menu entries: straight, elbow and curved, plain or with an arrow.
+/// Their ends glue to shapes by dragging them (`shape.connect`).
+pub(super) fn connector_items(ui: &mut Ui, app: &mut WordApp) {
+    for (l, k, arrow) in [
+        ("Straight Connector", "straightConnector", "none"),
+        ("Straight Arrow Connector", "straightConnector", "end"),
+        ("Elbow Connector", "elbowConnector", "none"),
+        ("Elbow Arrow Connector", "elbowConnector", "end"),
+        ("Curved Connector", "curvedConnector", "none"),
+        ("Curved Arrow Connector", "curvedConnector", "end"),
+    ] {
+        let icon = if arrow == "end" { k.replace("Connector", "ArrowConnector") } else { k.to_string() };
+        mi_icon(ui, app, &format!("shape.{icon}"), l, "ui.drawShape", json!({"kind": k, "arrow": arrow}));
+    }
+}
+
 pub(super) fn shape_gallery(ui: &mut Ui, app: &mut WordApp) {
     shape_gallery_for(ui, app, GalleryUse::Draw);
 }
@@ -171,18 +187,7 @@ pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
             shape_gallery(ui, app);
             ui.separator();
             mi_icon(ui, app, "canvas", "New Drawing Canvas", "insert.canvas", json!({}));
-            // Connectors: glue their ends to shapes by dragging them (shape.connect).
-            for (l, k, arrow) in [
-                ("Straight Connector", "straightConnector", "none"),
-                ("Straight Arrow Connector", "straightConnector", "end"),
-                ("Elbow Connector", "elbowConnector", "none"),
-                ("Elbow Arrow Connector", "elbowConnector", "end"),
-                ("Curved Connector", "curvedConnector", "none"),
-                ("Curved Arrow Connector", "curvedConnector", "end"),
-            ] {
-                let icon = if arrow == "end" { k.replace("Connector", "ArrowConnector") } else { k.to_string() };
-                mi_icon(ui, app, &format!("shape.{icon}"), l, "ui.drawShape", json!({"kind": k, "arrow": arrow}));
-            }
+            connector_items(ui, app);
         });
         stack(ui, |ui| {
             small(ui, app, "icons", Some("Icons"), "Icons", crate::widgets::ButtonAction::new("insert.icon", json!({}), false));

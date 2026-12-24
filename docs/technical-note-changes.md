@@ -1139,3 +1139,30 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
 - Any way of selecting counts, a right-click too: the tab is up behind the context menu.
 - Not done: typing inside a text box goes back to the earlier tab (the box is no longer the
   selection); moving a shape to another paragraph counts as picking it again.
+
+## 62. Shapes: connectors from Shape Format, the line in the Format Shape pane, connectors that stay joined (24 December 2026)
+
+- **Shape Format › Shapes** lists the six connectors (straight, elbow, curved; plain or with an
+  arrow) under the shapes, as Insert › Shapes does (`ribbon::insert::connector_items`).
+- **The Format Shape pane** has a **Line** section under Fill: No line or Solid line, its
+  colour, width, dash type (solid, round dot, square dot, dash, dash dot, long dash, long dash
+  dot, long dash dot dot) and cap type (flat, square, round), and for a line or a connector a
+  begin and an end arrow with their size (small, medium, large). Under it, **Effects**: shadow
+  (none or a preset), glow size and soft edges. A drag of a width or a size undoes in one step.
+- `shape.outline` takes the new keys `dash`, `cap`, `arrowStart`, `arrowEnd`,
+  `arrowStartSize`, `arrowEndSize`. With one of them and no `color`, the colour stays; with no
+  key, or `width` alone, the outline is removed as before. Arrowheads are set on lines and
+  connectors only.
+- **Connectors stay joined after an edit of the text.** Enter between the anchors of a
+  connector and its shapes (or lines added above some of them) moved some and left the rest:
+  the connector kept the place its own anchor gave it, cut off from its shapes, until a shape
+  was next moved. Glued connectors that float in the text are now routed again after any
+  command that changed the document (`connectors::reroute_floating`, `Session::run`), in the
+  same undo step. Connectors inside a group are left to the drawing commands, as before: the
+  text does not move a group's members against each other.
+- Not done: every arrowhead is drawn as a triangle, so the pane offers no arrowhead kinds; the
+  line has no transparency, join type or compound type (the model has none); the shapes
+  themselves still move with their own anchors, so Enter between two anchors stretches the
+  connector instead of moving the drawing as one (grouping the shapes keeps them together).
+- A document with glued connectors pays for this on every edit: one pass over the paragraphs'
+  objects and the object index of the layout. Documents without them return after the pass.
