@@ -1160,8 +1160,19 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   command that changed the document (`connectors::reroute_floating`, `Session::run`), in the
   same undo step. Connectors inside a group are left to the drawing commands, as before: the
   text does not move a group's members against each other.
-- Not done: every arrowhead is drawn as a triangle, so the pane offers no arrowhead kinds; the
-  line has no transparency, join type or compound type (the model has none); the shapes
+- **Arrowhead kinds.** An arrowhead is drawn in the shape of its kind (they were all drawn as
+  triangles, whatever a file said): Arrow (a filled triangle), Open Arrow (two strokes),
+  Stealth Arrow, Diamond Arrow and Oval Arrow, the last two centred on the line's end
+  (`display::objects::arrowhead`). The pane's Begin arrow and End arrow offer them, and
+  `shape.outline`'s `arrowStart` / `arrowEnd` take a kind (`triangle`, `arrow`, `stealth`,
+  `diamond`, `oval`) as well as true, false or `none`. A document with such arrowheads from
+  Word now shows them as Word does, where it showed triangles.
+- **Group and Ungroup in the context menu** of a picture or shape (`arrange.group`,
+  `arrange.ungroup`, as Layout › Arrange › Group): a right-click on one of several picked
+  together (Shift+click) keeps them picked and offers Group; on a group, Ungroup. A group moves
+  as one, so Enter in the text no longer pulls a drawing apart.
+- Not done: the line has no transparency, join type or compound type (the model has none); the
+  line is not shortened under an arrowhead; ungrouped, the shapes
   themselves still move with their own anchors, so Enter between two anchors stretches the
   connector instead of moving the drawing as one (grouping the shapes keeps them together).
 - A document with glued connectors pays for this on every edit: one pass over the paragraphs'

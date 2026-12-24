@@ -1565,8 +1565,13 @@ fn format_shape_pane_sets_the_line() {
     assert!(h.query_by_label("End arrow size").is_none(), "no size without an arrowhead");
     h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "End arrow").click();
     h.run_steps(3);
-    h.get_by_label("Arrow").click();
+    for kind in ["Open Arrow", "Stealth Arrow", "Diamond Arrow", "Oval Arrow"] {
+        assert!(h.query_all_by_label(kind).next().is_some(), "{kind} is offered");
+    }
+    h.get_by_label("Diamond Arrow").click();
     h.run_steps(3);
-    assert!(stroke_of(h.state()).1.arrow_end && !stroke_of(h.state()).1.arrow_start);
+    let extra = stroke_of(h.state()).1;
+    assert!(extra.arrow_end && !extra.arrow_start);
+    assert_eq!(extra.end_style.kind, wordcraft_doc::connector::ArrowKind::Diamond);
     assert!(h.query_all_by_label("End arrow size").next().is_some());
 }

@@ -162,6 +162,12 @@ pub(super) fn context_menu(app: &mut WordApp, ui: &mut Ui) {
         // their shapes that face each other.
         item(ui, app, "Reroute Connectors", "shape.reroute", json!({}));
     }
+    if object {
+        // Several pictures or shapes picked together (Shift+click) become one group, which moves
+        // and resizes as one; a group comes apart again. As Layout › Arrange › Group.
+        item(ui, app, "Group", "arrange.group", json!({}));
+        item(ui, app, "Ungroup", "arrange.ungroup", json!({}));
+    }
     if picture || object {
         // A numbered caption under (or over) the picture, shape, text box or chart (#1230).
         item(ui, app, "Insert Caption…", "references.caption", json!({}));

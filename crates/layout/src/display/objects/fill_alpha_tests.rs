@@ -111,3 +111,38 @@ fn a_connector_is_drawn_as_its_preset_with_heads_along_its_runs() {
     assert_eq!(line, vec![Move(10.0, 20.0), Line(130.0, 20.0), Line(130.0, 60.0), Line(110.0, 60.0)]);
     assert!(matches!(head.as_slice(), [Move(x, y), Line(bx, _), ..] if (*x, *y) == (110.0, 60.0) && *bx > 110.0), "{head:?}");
 }
+
+/// Each kind of arrowhead has its own shape (they were all triangles): a triangle and a stealth
+/// arrow end at the line's end, a diamond and an oval are centred on it, an open arrow is two
+/// strokes. All are as long and as wide as their size says.
+#[test]
+fn arrowheads_are_drawn_in_the_shape_of_their_kind() {
+    use wordcraft_doc::connector::{ArrowKind, ArrowSize};
+    let head = |kind| {
+        let style = ArrowStyle { kind, width: ArrowSize::Medium, length: ArrowSize::Medium };
+        let (len, wide) = style.dims(2.0);
+        let Draw::Path { segs, fill, stroke, .. } = arrowhead((100.0, 50.0), (1.0, 0.0), 2.0, style, Rgb::BLACK) else { panic!("a path") };
+        // The corners and curve ends, and what they span along and across the line.
+        let pts: Vec<(f32, f32)> = segs
+            .iter()
+            .filter_map(|s| match s {
+                PathSeg::Move(x, y) | PathSeg::Line(x, y) | PathSeg::Cubic(_, _, _, _, x, y) => Some((*x, *y)),
+                PathSeg::Close => None,
+            })
+            .collect();
+        let (x0, x1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let (y0, y1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        assert!((x1 - x0 - len).abs() < 0.01 && (y1 - y0 - wide).abs() < 0.01, "{kind:?}: {len} × {wide}, drawn {} × {}", x1 - x0, y1 - y0);
+        (segs, fill.is_some(), stroke.is_some(), x1)
+    };
+    let (triangle, filled, stroked, front) = head(ArrowKind::Triangle);
+    assert!(filled && !stroked && triangle.len() == 4 && front == 100.0, "a filled triangle up to the line's end");
+    let (stealth, filled, _, front) = head(ArrowKind::Stealth);
+    assert!(filled && stealth.len() == 5 && front == 100.0, "a triangle with its back drawn in");
+    let (diamond, filled, _, front) = head(ArrowKind::Diamond);
+    assert!(filled && diamond.len() == 5 && front > 100.0, "centred on the line's end");
+    let (oval, filled, _, front) = head(ArrowKind::Oval);
+    assert!(filled && oval.iter().any(|s| matches!(s, PathSeg::Cubic(..))) && front > 100.0);
+    let (open, filled, stroked, front) = head(ArrowKind::Arrow);
+    assert!(!filled && stroked && open.len() == 3 && front == 100.0, "two strokes meeting at the line's end");
+}

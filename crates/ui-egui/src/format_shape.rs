@@ -158,7 +158,26 @@ const DASHES: [(&str, &str); 8] = [
     ("lgDashDotDot", "Long Dash Dot Dot"),
 ];
 const CAPS: [(&str, &str); 3] = [("flat", "Flat"), ("square", "Square"), ("round", "Round")];
-const ARROWS: [(&str, &str); 2] = [("none", "None"), ("arrow", "Arrow")];
+/// The arrowheads offered, by the name `shape.outline` takes.
+const ARROWS: [(&str, &str); 6] = [
+    ("none", "None"),
+    ("triangle", "Arrow"),
+    ("arrow", "Open Arrow"),
+    ("stealth", "Stealth Arrow"),
+    ("diamond", "Diamond Arrow"),
+    ("oval", "Oval Arrow"),
+];
+
+fn arrow_kind(k: wordcraft_doc::connector::ArrowKind) -> &'static str {
+    use wordcraft_doc::connector::ArrowKind;
+    match k {
+        ArrowKind::Triangle => "triangle",
+        ArrowKind::Stealth => "stealth",
+        ArrowKind::Diamond => "diamond",
+        ArrowKind::Oval => "oval",
+        ArrowKind::Arrow => "arrow",
+    }
+}
 const ARROW_SIZES: [(&str, &str); 3] = [("small", "Small"), ("medium", "Medium"), ("large", "Large")];
 
 fn arrow_size(z: wordcraft_doc::connector::ArrowSize) -> &'static str {
@@ -230,8 +249,8 @@ fn line_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb]) {
                 ("Begin arrow", "Begin arrow size", extra.arrow_start, extra.start_style, "arrowStart", "arrowStartSize"),
                 ("End arrow", "End arrow size", extra.arrow_end, extra.end_style, "arrowEnd", "arrowEndSize"),
             ] {
-                if let Some(a) = choice(ui, label, if on { "arrow" } else { "none" }, &ARROWS) {
-                    set(app, ui, "shape.outline", serde_json::json!({key: a == "arrow"}), None);
+                if let Some(a) = choice(ui, label, if on { arrow_kind(style.kind) } else { "none" }, &ARROWS) {
+                    set(app, ui, "shape.outline", serde_json::json!({key: a}), None);
                 }
                 if on && let Some(z) = choice(ui, size_label, arrow_size(style.width), &ARROW_SIZES) {
                     set(app, ui, "shape.outline", serde_json::json!({size_key: z}), None);

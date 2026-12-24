@@ -5348,3 +5348,63 @@ fn wrong_formula_lines_are_marked() {
     let y = super::formula_strike_y(*r);
     assert!(y > bx.top + 2.0 && y < bx.bottom - 2.0, "{y} in {}..{}", bx.top, bx.bottom);
 }
+
+/// A right-click on one of several shapes picked together offers Group, which makes them one
+/// object; a right-click on the group offers Ungroup, which takes it apart again.
+#[test]
+fn right_click_on_picked_shapes_offers_group_and_ungroup() {
+    use egui_kittest::kittest::Queryable;
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    a.ui.language = "en".into();
+    a.run("insert.shape", json!({"kind": "rectangle", "x": 100, "y": 120, "page": 0, "width": 90, "height": 50})).unwrap();
+    a.run("insert.shape", json!({"kind": "ellipse", "x": 260, "y": 220, "page": 0, "width": 90, "height": 50})).unwrap();
+    let drawings = |a: &WordApp| {
+        let mut out = Vec::new();
+        for path in a.session.doc.para_paths(wordcraft_doc::StoryRef::Body) {
+            let para = a.session.doc.para(wordcraft_doc::StoryRef::Body, &path).unwrap();
+            for (off, o) in para.objects_with_offsets() {
+                out.push((
+                    Pos { story: wordcraft_doc::StoryRef::Body, path: path.clone(), off },
+                    matches!(o, wordcraft_doc::InlineObject::Group { .. }),
+                ));
+            }
+        }
+        out
+    };
+    // Both picked, as a click and a Shift+click do.
+    let (first, second) = (drawings(&a)[0].0.clone(), drawings(&a)[1].0.clone());
+    let end = Pos { off: second.off + wordcraft_doc::para::OBJ.len_utf8(), ..second.clone() };
+    a.run("select.range", json!({"anchor": second, "focus": end})).unwrap();
+    a.run("select.addObject", json!({"pos": first})).unwrap();
+    assert_eq!(wordcraft_engine::cmd::objects::picked_objects(&a.session).len(), 2);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(6);
+    let right_click = |h: &mut egui_kittest::Harness<'static, WordApp>, pos: &Pos| {
+        let rect = h.state_mut().session.layout().object(pos, 0).expect("laid out").rect;
+        let at = crate::frame::to_screen(h.state().canvas.page_rects[0], h.state().canvas.scale, rect).center();
+        h.event(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        h.run_steps(2);
+    };
+    right_click(&mut h, &second);
+    assert_eq!(wordcraft_engine::cmd::objects::picked_objects(&h.state().session).len(), 2, "both stay picked");
+    h.get_by_label("Group ").click();
+    h.run_steps(3);
+    let after = drawings(h.state());
+    assert_eq!(after.iter().map(|(_, group)| *group).collect::<Vec<_>>(), [true], "one group");
+    // On the group: Ungroup.
+    right_click(&mut h, &after[0].0);
+    h.get_by_label("Ungroup ").click();
+    h.run_steps(3);
+    assert_eq!(drawings(h.state()).iter().map(|(_, group)| *group).collect::<Vec<_>>(), [false, false], "two shapes again");
+}

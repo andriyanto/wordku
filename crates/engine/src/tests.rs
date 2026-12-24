@@ -14469,6 +14469,16 @@ fn shape_outline_sets_dash_cap_and_arrowheads() {
     assert_eq!(extra.dash, LineDash::SystemDot);
     run(&mut s, "shape.outline", json!({"arrowStart": false}));
     assert!(!shape(&s).2.arrow_start && shape(&s).2.arrow_end);
+    // An arrowhead's kind turns it on; "none" takes it off and keeps the kind.
+    use wordcraft_doc::connector::ArrowKind;
+    run(&mut s, "shape.outline", json!({"arrowStart": "oval", "arrowEnd": "stealth"}));
+    let extra = shape(&s).2;
+    assert!(extra.arrow_start && extra.arrow_end);
+    assert_eq!((extra.start_style.kind, extra.end_style.kind), (ArrowKind::Oval, ArrowKind::Stealth));
+    assert_eq!(extra.end_style.width, ArrowSize::Large, "the size stays");
+    run(&mut s, "shape.outline", json!({"arrowStart": "none"}));
+    assert!(!shape(&s).2.arrow_start && shape(&s).2.start_style.kind == ArrowKind::Oval);
+    assert!(s.run("shape.outline", &json!({"arrowEnd": "heart"})).is_err());
     // It is saved and read back.
     let bytes = crate::io::save_bytes("x.docx", &s.doc).unwrap();
     let back = wordcraft_docx::read(&bytes).unwrap();
@@ -14478,4 +14488,5 @@ fn shape_outline_sets_dash_cap_and_arrowheads() {
     });
     let again = again.expect("the connector");
     assert!(again.arrow_end && !again.arrow_start && again.dash == LineDash::SystemDot && again.end_style.width == ArrowSize::Large);
+    assert_eq!(again.end_style.kind, ArrowKind::Stealth, "the kind is saved");
 }
