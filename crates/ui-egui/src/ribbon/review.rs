@@ -173,7 +173,10 @@ pub(super) fn developer(app: &mut WordApp, ui: &mut Ui) {
 
 /// The AI Agent tab: the pane where Claude Code answers and works on the document, and its
 /// sign-in. The name is WordKu's own; that it runs Claude Code is said in plain text.
+/// Stop can be pressed only while a request is being answered, and Sign In… and Sign Out one at
+/// a time, by whether Claude Code is signed in (`agent::can`).
 pub(super) fn agent(app: &mut WordApp, ui: &mut Ui) {
+    crate::agent::look_for_ribbon(app, ui.ctx());
     group(ui, "Agent", None, app, |ui, app| {
         big(ui, app, "macros", "Agent\nPane", "ui.agentPane", json!({}), false);
         big(ui, app, "newComment", "New\nConversation", "ui.agentNew", json!({}), false);

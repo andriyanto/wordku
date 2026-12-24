@@ -1530,3 +1530,18 @@ after every command were read.
 - Nothing the desktop app runs changed: each removed item was compiled out of it already. The
   engine's tests, the interface's and the app's pass as before.
 - Left: the same kind of code in the other crates (about 230 places, most in `ui-egui`).
+
+## 74. AI Agent tab: Stop, Sign In… and Sign Out follow what the agent is doing (25 December 2026)
+
+- All five buttons of the tab could always be pressed: Stop with nothing to stop, and Sign In…
+  and Sign Out both at once, whichever state Claude Code was in.
+- Stop can be pressed only while a request is being answered (`agent::busy`), and is greyed
+  again when the answer ends or is stopped.
+- Sign In… and Sign Out are a switch: Sign Out when Claude Code is signed in, Sign In… when it
+  is not, or when that is not known yet (so a sign-in can always be started). The rule is one
+  function, `agent::can`, asked by the ribbon's `enabled`.
+- The pane looked for the sign-in only when it was opened, so the tab alone would not know.
+  The tab now looks once when it is first shown (`agent::look_for_ribbon`, `claude auth
+  status`); after Sign In… and Sign Out the existing watch keeps the state current.
+- An API key does not move the switch: it is about Claude Code's own sign-in, and the key has
+  its own Remove Key in the pane.

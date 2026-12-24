@@ -34,6 +34,8 @@ pub fn enabled(app: &WordApp, id: &str) -> bool {
         // The Cover Page dialog inserts a cover: off once the document has one.
         None if id == "ui.coverPage" => enabled(app, "insert.coverPage"),
         None if id == "ui.crop" => crate::crop::can_toggle(app),
+        // The agent's Stop, Sign In… and Sign Out follow what the agent is doing.
+        None if id.starts_with("ui.agent") => crate::agent::can(app, id).unwrap_or(true),
         None => id.starts_with("ui."),
     }
 }
