@@ -675,6 +675,18 @@ fn update_caret_scroll(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
             }
         }
     } else if app.canvas.scroll_to_caret
+        && let Some(object) = selected_object_rect(app, view)
+    {
+        // A picture, a shape or a canvas (with one of its shapes) is selected: what is brought
+        // into view is the object, not the caret of its anchor, which for a canvas as wide as
+        // the text sits at its far end. An object any part of which shows stays where it is: a
+        // click on a symbol must not move the page under the pointer (it scrolled across to
+        // the anchor's caret, and the symbol went out of sight).
+        let seen = app.canvas.viewport.map(|vp| Rect::from_min_size(app.canvas.scroll_offset.to_pos2(), vp.size()));
+        if !seen.is_some_and(|seen| seen.intersects(object)) {
+            target = Some(object.expand2(vec2(40.0, 60.0)));
+        }
+    } else if app.canvas.scroll_to_caret
         && let Some(c) = view.caret
         && let Some(pr) = view.geo.rects.get(c.page)
     {
@@ -686,6 +698,19 @@ fn update_caret_scroll(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
     }
     app.canvas.scroll_to_caret = false;
     target
+}
+
+/// Where the selected picture, shape or canvas is, in the scrolled content's own coordinates:
+/// the canvas for one of its shapes. `None` when the selection is text.
+fn selected_object_rect(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
+    let pos = match wordcraft_engine::cmd::canvas::selected_member(&app.session) {
+        Some((canvas, _, _)) => canvas,
+        None => wordcraft_engine::cmd::objects::object_selection(&app.session)?.0,
+    };
+    let hit = app.session.layout().object(&pos, app.session.page_hint)?;
+    let page = view.geo.rects.get(hit.page)?;
+    let s = view.geo.scale;
+    Some(Rect::from_min_size(pos2(page.min.x + hit.rect.x * s, page.min.y + hit.rect.y * s), vec2(hit.rect.w * s, hit.rect.h * s)))
 }
 
 struct ScrollMotion {
