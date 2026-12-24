@@ -52,6 +52,7 @@ pub fn open(app: &WordApp) -> Vec<Pane> {
         (Pane::Comments, v.comments_pane),
         (Pane::Formula, crate::formula_pane::shown(app)),
         (Pane::Canvas, crate::canvas_pane::shown(app)),
+        (Pane::Agent, crate::agent::shown(app)),
     ]
     .into_iter()
     .filter_map(|(pane, shown)| shown.then_some(pane))

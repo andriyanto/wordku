@@ -73,6 +73,37 @@ pub fn start(port: u16, ctx: egui::Context, settings: Option<&Path>) -> Option<(
     start_with(port, ctx, settings, |listener, ctx, key| serve_on(listener, ctx, key, FIRST_REQUEST))
 }
 
+/// How long the agent's caller waits for the UI to answer: as long as a person may take to
+/// read a change in the AI Agent pane and allow it.
+const AGENT_REPLY_WAIT: Duration = Duration::from_secs(1800);
+
+/// The key files of the agent's channels, removed when the app ends ([`remove_agent_keys`]).
+static AGENT_KEYS: std::sync::Mutex<Vec<KeyFile>> = std::sync::Mutex::new(Vec::new());
+
+/// Start the AI Agent's own control channel on a free port of 127.0.0.1, with its own key
+/// (written where `wordku-cli mcp --connect` looks for that port's). Its requests are not run
+/// as they come: the AI Agent pane holds those that change anything until the user allows them
+/// (`wordcraft_ui_egui::agent`), so a caller may wait as long as that takes. Returns the port
+/// and the requests, or `None` when the channel cannot be opened or its key cannot be written.
+pub fn start_agent(ctx: egui::Context, settings: Option<&Path>) -> Option<(u16, Receiver<ControlRequest>)> {
+    let mut bound = None;
+    let (rx, key_file) = start_with(0, ctx, settings, |listener, ctx, key| {
+        bound = listener.local_addr().ok().map(|a| a.port());
+        serve_with(listener, ctx, key, Limits { first: FIRST_REQUEST, wait: AGENT_REPLY_WAIT, max_unauthenticated: MAX_UNAUTHENTICATED })
+    })?;
+    // Without the key file nothing can reach the channel: it is of no use.
+    let (Some(port), Some(key_file)) = (bound, key_file) else { return None };
+    AGENT_KEYS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(key_file);
+    Some((port, rx))
+}
+
+/// Remove the key files of the agent's channels (the app is ending).
+pub fn remove_agent_keys() {
+    for key in AGENT_KEYS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain(..) {
+        key.remove();
+    }
+}
+
 fn start_with(
     port: u16,
     ctx: egui::Context,
@@ -86,6 +117,8 @@ fn start_with(
             return None;
         }
     };
+    // Port 0 asks for any free port: the one bound names the key file.
+    let port = listener.local_addr().map_or(port, |a| a.port());
     let key = match random_key() {
         Ok(k) => k,
         Err(e) => {
@@ -347,6 +380,24 @@ mod tests {
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+    /// The AI Agent's channel takes a free port and writes the key for that port, where the
+    /// MCP bridge looks for it; the file goes when the app ends.
+    #[test]
+    fn the_agents_channel_has_a_port_and_a_key_file_of_its_own() {
+        let dir = std::env::temp_dir().join(format!("wordku-agent-channel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (port, _requests) = start_agent(egui::Context::default(), Some(&dir)).expect("a channel");
+        assert_ne!(port, 0);
+        let key = wordcraft_control_key::key_path(&dir, port);
+        assert_eq!(std::fs::read_to_string(&key).unwrap().trim().len(), 64, "a key for the port that was bound");
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_ok(), "it listens there");
+        remove_agent_keys();
+        assert!(!key.exists());
+        assert!(start_agent(egui::Context::default(), None).is_none(), "no settings folder, no key: no channel");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn boot_with(first: Duration) -> (u16, Receiver<ControlRequest>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -605,18 +656,22 @@ mod tests {
     #[test]
     fn an_accept_thread_spawn_failure_aborts_start_and_removes_the_key() {
         let dir = temp_dir("spawn-failure");
-        let path = wordcraft_control_key::key_path(&dir, 0);
+        // The key file is named for the port that was bound (port 0 asks for any free one).
+        let mut path = None;
         let mut bound = None;
         let result = start_with(0, egui::Context::default(), Some(&dir), |listener, ctx, key| {
-            bound = Some(listener.local_addr().unwrap());
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), key, "startup wrote the key before spawning");
+            let addr = listener.local_addr().unwrap();
+            bound = Some(addr);
+            let file = wordcraft_control_key::key_path(&dir, addr.port());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), key, "startup wrote the key before spawning");
+            path = Some(file);
             serve_with_spawner(listener, ctx, key, small(150, 8), |accept| {
                 drop(accept);
                 Err(std::io::Error::other("injected accept thread spawn failure"))
             })
         });
         assert!(result.is_none(), "a server without its accept thread must not report success");
-        assert!(!path.exists(), "failed startup must remove its published key");
+        assert!(!path.expect("the server was started").exists(), "failed startup must remove its published key");
         let _listener = TcpListener::bind(bound.unwrap()).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }

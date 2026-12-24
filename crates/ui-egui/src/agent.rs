@@ -1,0 +1,888 @@
+//! AI Agent: a pane that runs Claude Code (the program the user installed, unmodified) on the
+//! open document.
+//!
+//! WordKu never signs the user in and never sees a credential: Claude Code does that itself, in
+//! the browser, and keeps what it gets. WordKu starts `claude -p` for each request, shows what
+//! it answers, and lets it reach the document through WordKu's own MCP server (`wordku-cli mcp
+//! --connect`), on a control channel opened for it alone. Anything on that channel that is not
+//! a plain read waits in the pane until the user allows it; what one request changed undoes in
+//! one step.
+//!
+//! The pieces: [`parse_line`] reads Claude Code's `stream-json` output; [`Turn`] is one running
+//! `claude -p`; the gate ([`drain`]) holds the channel's requests; [`pane`] draws it all.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use egui::Ui;
+use serde_json::{Value, json};
+
+use crate::theme::Tokens;
+use crate::{ControlRequest, WordApp, control};
+
+/// The control channel opened for the agent: its port on 127.0.0.1 and the requests that
+/// arrive on it. The app writes the channel's key where `wordku-cli mcp --connect` looks.
+pub struct AgentChannel {
+    pub port: u16,
+    pub requests: Receiver<ControlRequest>,
+}
+
+/// Opens the agent's control channel (desktop app only).
+pub type OpenChannel = Box<dyn Fn(&egui::Context) -> Option<AgentChannel>>;
+
+/// The name the MCP server goes by in Claude Code: its tools are `mcp__wordku__…`.
+const SERVER: &str = "wordku";
+
+/// How long the MCP bridge waits for the app to answer one request, seconds: as long as a
+/// person may take to read a change and allow it.
+const REPLY_SECS: u64 = 1800;
+
+/// At most this many lines of conversation are kept.
+const MAX_ENTRIES: usize = 400;
+/// At most this much text of one answer or one line of Claude Code's output is kept.
+const MAX_TEXT: usize = 200_000;
+
+/// What Claude Code is told on top of its own instructions.
+const INSTRUCTIONS: &str = "You are working inside WordKu, a word processor, on the document the user has open. \
+Reach the document only through the `wordku` MCP tools: read it with them before you change it, and change it with them. \
+Every change you ask for is shown to the user, who allows or declines it; do not ask again for a change that was declined. \
+Do not use shell commands or edit files on disk. Keep answers short, and answer in the language the user writes in.";
+
+/// One thing Claude Code said on its output.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The session this run belongs to (a later request continues it).
+    Session(String),
+    /// More of the answer being written.
+    Delta(String),
+    /// A whole message of the answer.
+    Text(String),
+    /// The run ended: its last text, whether it failed, and its session.
+    Done { text: String, failed: bool, session: Option<String> },
+    /// The program could not be run, or ended without a result.
+    Failed(String),
+}
+
+/// What one line of Claude Code's `--output-format stream-json` says, if it is something the
+/// pane shows. Lines of other kinds, and lines that are not JSON, say nothing.
+pub fn parse_line(line: &str) -> Vec<Event> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
+    let text = |v: &Value| v.as_str().map(|s| clip(s, MAX_TEXT));
+    match v.get("type").and_then(Value::as_str) {
+        Some("system") if v.get("subtype").and_then(Value::as_str) == Some("init") => {
+            v.get("session_id").and_then(text).map(Event::Session).into_iter().collect()
+        }
+        Some("stream_event") => {
+            let delta = v.pointer("/event/delta");
+            match delta.and_then(|d| d.get("type")).and_then(Value::as_str) {
+                Some("text_delta") => delta.and_then(|d| d.get("text")).and_then(text).map(Event::Delta).into_iter().collect(),
+                _ => Vec::new(),
+            }
+        }
+        // A message of a subagent is its own business; the pane shows the main conversation.
+        Some("assistant") if v.get("parent_tool_use_id").is_none_or(Value::is_null) => {
+            let blocks = v.pointer("/message/content").and_then(Value::as_array);
+            let said: Vec<String> = blocks
+                .into_iter()
+                .flatten()
+                .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(text))
+                .filter(|t| !t.trim().is_empty())
+                .collect();
+            if said.is_empty() { Vec::new() } else { vec![Event::Text(said.join("\n\n"))] }
+        }
+        Some("result") => vec![Event::Done {
+            text: v.get("result").and_then(text).unwrap_or_default(),
+            failed: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+            session: v.get("session_id").and_then(text),
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// `s`, cut at a character boundary at or before `max` bytes.
+fn clip(s: &str, max: usize) -> String {
+    if s.len() <= max {
+        return s.to_string();
+    }
+    let mut end = max;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.get(..end).unwrap_or_default().to_string()
+}
+
+/// Where the user's Claude Code is: `WORDKU_CLAUDE` when set, else the first `claude` on the
+/// `PATH` or in the folders its installers use.
+pub fn find_claude() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("WORDKU_CLAUDE").filter(|p| !p.is_empty()) {
+        let p = PathBuf::from(p);
+        return p.is_file().then_some(p);
+    }
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd", "claude.bat"] } else { &["claude"] };
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    if let Some(home) = &home {
+        dirs.push(home.join(".local").join("bin"));
+        dirs.push(home.join(".claude").join("local"));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        dirs.push(appdata.join("npm"));
+    }
+    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
+}
+
+/// A command for Claude Code that shows no console window of its own.
+fn claude(binary: &Path) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut c = Command::new(binary);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: a console program started from a windowed one opens a console.
+        c.creation_flags(0x0800_0000);
+    }
+    c
+}
+
+/// One request being answered: a running `claude -p` and what it says.
+struct Turn {
+    child: Child,
+    events: Receiver<Event>,
+    /// The undo history's length when the request was sent: what it changes becomes one step.
+    mark: u64,
+}
+
+/// Start `claude -p` on `prompt`, continuing `session`, with the document reachable through
+/// the control channel on `port`. Its configuration files are written to `dir`.
+fn start_turn(
+    binary: &Path,
+    cli: &Path,
+    dir: &Path,
+    port: u16,
+    session: Option<&str>,
+    prompt: &str,
+    wake: egui::Context,
+) -> Result<(Child, Receiver<Event>), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    // In files, not arguments: no quoting to get wrong where `claude` is a script.
+    let config = dir.join("mcp.json");
+    let servers = json!({"mcpServers": {SERVER: {
+        "command": cli,
+        "args": ["mcp", "--connect", format!("127.0.0.1:{port}")],
+        "env": {"WORDCRAFT_CONTROL_REPLY_SECS": REPLY_SECS.to_string()},
+    }}});
+    std::fs::write(&config, servers.to_string()).map_err(|e| format!("{}: {e}", config.display()))?;
+    let instructions = dir.join("instructions.txt");
+    std::fs::write(&instructions, INSTRUCTIONS).map_err(|e| format!("{}: {e}", instructions.display()))?;
+    let mut c = claude(binary);
+    c.arg("-p")
+        .args(["--output-format", "stream-json", "--verbose", "--include-partial-messages"])
+        .arg("--mcp-config")
+        .arg(&config)
+        .arg("--strict-mcp-config")
+        .args(["--allowedTools", &format!("mcp__{SERVER}")])
+        .arg("--append-system-prompt-file")
+        .arg(&instructions);
+    if let Some(id) = session.filter(|id| id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')) {
+        c.args(["--resume", id]);
+    }
+    // In a folder of its own: nothing of the user's is in reach of its file tools.
+    c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().map_err(|e| format!("{}: {e}", binary.display()))?;
+    // The request goes in on its input, which is then closed.
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(prompt.as_bytes());
+    }
+    let (tx, rx) = channel();
+    let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
+        let _ = child.kill();
+        return Err("Claude Code's output could not be read".into());
+    };
+    let spawned = std::thread::Builder::new().name("agent-output".into()).spawn(move || read_output(out, err, &tx, &wake));
+    if let Err(e) = spawned {
+        let _ = child.kill();
+        return Err(e.to_string());
+    }
+    Ok((child, rx))
+}
+
+/// Reads a run's output to its end, passing on what it says; a run that ends without a result
+/// leaves what it wrote to its error output instead.
+fn read_output(out: impl std::io::Read, err: impl std::io::Read + Send + 'static, tx: &Sender<Event>, wake: &egui::Context) {
+    // Its error output is read beside, so a full pipe never stops it.
+    let errors = std::thread::Builder::new().name("agent-errors".into()).spawn(move || {
+        let mut text = String::new();
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            if text.len() < 4000 {
+                text.push_str(&clip(&line, 1000));
+                text.push('\n');
+            }
+        }
+        text
+    });
+    let mut done = false;
+    for line in BufReader::new(out).lines().map_while(Result::ok) {
+        for event in parse_line(&line) {
+            done |= matches!(event, Event::Done { .. });
+            if tx.send(event).is_err() {
+                return;
+            }
+        }
+        wake.request_repaint();
+    }
+    if !done {
+        let said = errors.ok().and_then(|h| h.join().ok()).unwrap_or_default();
+        let said = said.trim();
+        let _ = tx.send(Event::Failed(if said.is_empty() { "Claude Code ended without an answer.".into() } else { said.to_string() }));
+    }
+    wake.request_repaint();
+}
+
+/// A line of the conversation.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    User(String),
+    Agent(String),
+    /// A command the agent ran on the document: its label, its id and parameters, and whether it
+    /// was allowed (`None` while it waits).
+    Command {
+        label: String,
+        detail: String,
+        allowed: Option<bool>,
+    },
+    Error(String),
+}
+
+/// A request of the agent's that waits for the user.
+struct Waiting {
+    request: ControlRequest,
+    /// Its line in the conversation.
+    entry: usize,
+}
+
+/// Whether Claude Code is signed in, as far as it says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SignedIn {
+    #[default]
+    Unknown,
+    Yes,
+    No,
+}
+
+/// The agent of this app: one conversation, in one pane.
+#[derive(Default)]
+pub struct Agent {
+    open: bool,
+    prompt: String,
+    entries: Vec<Entry>,
+    /// The answer being written.
+    writing: String,
+    session: Option<String>,
+    turn: Option<Turn>,
+    channel: Option<AgentChannel>,
+    waiting: VecDeque<Waiting>,
+    /// "Allow all" was pressed for the request being answered.
+    allow_all: bool,
+    signed_in: SignedIn,
+    /// A sign-in check or a sign-out under way: what it found.
+    checking: Option<Receiver<SignedIn>>,
+    /// What the user asked for since the last frame.
+    actions: Vec<Action>,
+}
+
+impl Agent {
+    fn say(&mut self, entry: Entry) -> usize {
+        if self.entries.len() >= MAX_ENTRIES {
+            // The oldest lines go; the lines waiting requests point at move with the rest.
+            let cut = self.entries.len() - MAX_ENTRIES + 1;
+            self.entries.drain(..cut);
+            for w in &mut self.waiting {
+                w.entry = w.entry.saturating_sub(cut);
+            }
+        }
+        self.entries.push(entry);
+        self.entries.len() - 1
+    }
+}
+
+/// Something the user asked of the agent, done at the next frame ([`drain`]), where the
+/// window is at hand.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Show(bool),
+    Send(String),
+    Stop,
+    New,
+    Allow { all: bool },
+    Decline,
+    SignIn,
+    SignOut,
+}
+
+impl Agent {
+    /// Ask for `action`.
+    pub fn act(&mut self, action: Action) {
+        self.actions.push(action);
+    }
+}
+
+/// Whether the pane is open.
+pub fn shown(app: &WordApp) -> bool {
+    app.agent.open
+}
+
+/// Open or close the pane. Opening it looks whether Claude Code is signed in.
+pub fn set_shown(app: &mut WordApp, ctx: &egui::Context, open: bool) {
+    app.agent.open = open;
+    if open {
+        check_sign_in(app, ctx, &["auth", "status"]);
+    }
+}
+
+/// The conversation so far (for tests and the control channel).
+pub fn entries(app: &WordApp) -> Vec<Entry> {
+    app.agent.entries.clone()
+}
+
+/// Whether a request is being answered.
+pub fn busy(app: &WordApp) -> bool {
+    app.agent.turn.is_some()
+}
+
+/// How many of the agent's requests wait for the user.
+pub fn waiting(app: &WordApp) -> usize {
+    app.agent.waiting.len()
+}
+
+/// Start over: the conversation is forgotten, a request being answered is stopped.
+pub fn reset(app: &mut WordApp) {
+    stop(app);
+    let a = &mut app.agent;
+    a.entries.clear();
+    a.session = None;
+    a.prompt.clear();
+}
+
+/// Runs `claude <args>` on a worker and takes what it says about being signed in: `loggedIn`
+/// in its JSON when it prints some, else whether it ended well.
+fn check_sign_in(app: &mut WordApp, ctx: &egui::Context, args: &'static [&'static str]) {
+    let Some(binary) = binary(app) else {
+        app.agent.signed_in = SignedIn::Unknown;
+        return;
+    };
+    let (tx, rx) = channel();
+    let wake = ctx.clone();
+    let spawned = std::thread::Builder::new().name("agent-status".into()).spawn(move || {
+        // A sign-out is followed by a look at what is left.
+        let mut found = SignedIn::Unknown;
+        for args in [args, &["auth", "status"][..]] {
+            let out = claude(&binary).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output();
+            found = match out {
+                Ok(out) => match serde_json::from_slice::<Value>(&out.stdout).ok().and_then(|v| v.get("loggedIn").and_then(Value::as_bool)) {
+                    Some(true) => SignedIn::Yes,
+                    Some(false) => SignedIn::No,
+                    None if out.status.success() => SignedIn::Yes,
+                    None => SignedIn::No,
+                },
+                Err(_) => SignedIn::Unknown,
+            };
+            if args == ["auth", "status"] {
+                break;
+            }
+        }
+        let _ = tx.send(found);
+        wake.request_repaint();
+    });
+    if spawned.is_ok() {
+        app.agent.checking = Some(rx);
+    }
+}
+
+/// The user's Claude Code, if it is installed.
+fn binary(app: &WordApp) -> Option<PathBuf> {
+    app.services.agent_claude.clone().or_else(find_claude)
+}
+
+/// Sign in: Claude Code does it, in a terminal window of its own and the user's browser. WordKu
+/// only starts it.
+pub fn sign_in(app: &mut WordApp) -> Result<(), String> {
+    let binary = binary(app).ok_or("Claude Code is not installed.")?;
+    open_terminal(&binary, app.services.agent_dir.as_deref())
+}
+
+/// Opens a terminal window that runs `claude auth login`.
+fn open_terminal(binary: &Path, dir: Option<&Path>) -> Result<(), String> {
+    let started = if cfg!(windows) {
+        // `start`'s first quoted argument is the window's title: an empty one, then the command.
+        Command::new("cmd").args(["/C", "start", "", "cmd", "/K"]).arg(binary).args(["auth", "login"]).spawn().map(|_| ())
+    } else if cfg!(target_os = "macos") {
+        // Terminal runs a `.command` file it is asked to open.
+        let dir = dir.ok_or("no settings folder")?;
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let script = dir.join("sign-in.command");
+        let quoted = binary.to_string_lossy().replace('\'', "'\\''");
+        std::fs::write(&script, format!("#!/bin/sh\nexec '{quoted}' auth login\n")).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+        }
+        Command::new("open").arg(&script).spawn().map(|_| ())
+    } else {
+        let terminals: [(&str, &[&str]); 5] =
+            [("x-terminal-emulator", &["-e"]), ("gnome-terminal", &["--"]), ("konsole", &["-e"]), ("xfce4-terminal", &["-x"]), ("xterm", &["-e"])];
+        let mut last = Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no terminal program found"));
+        for (terminal, flag) in terminals {
+            last = Command::new(terminal).args(flag).arg(binary).args(["auth", "login"]).spawn().map(|_| ());
+            if last.is_ok() {
+                break;
+            }
+        }
+        last
+    };
+    started.map_err(|e| format!("The sign-in could not be started: {e}. Run `claude auth login` in a terminal."))
+}
+
+/// Sign out: `claude auth logout`.
+pub fn sign_out(app: &mut WordApp, ctx: &egui::Context) {
+    check_sign_in(app, ctx, &["auth", "logout"]);
+}
+
+/// Send `text` to the agent. Refused while a request is being answered, with nothing to send,
+/// and without Claude Code or the document's channel.
+pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("Type what you want done first.".into());
+    }
+    if busy(app) {
+        return Err("The agent is still answering.".into());
+    }
+    let binary = binary(app).ok_or("Claude Code is not installed.")?;
+    let cli = app
+        .services
+        .agent_cli
+        .clone()
+        .filter(|p| p.is_file())
+        .ok_or("wordku-cli was not found beside WordKu, so the agent cannot reach the document.")?;
+    let dir = app.services.agent_dir.clone().ok_or("There is no settings folder for the agent's files.")?;
+    // The channel is opened once, the first time something is sent.
+    let port = {
+        let known = app.agent.channel.as_ref().map(|c| c.port);
+        match known {
+            Some(port) => port,
+            None => {
+                let channel = app
+                    .services
+                    .agent_channel
+                    .as_ref()
+                    .and_then(|open| open(ctx))
+                    .ok_or("The agent's channel to the document could not be opened.")?;
+                let port = channel.port;
+                app.agent.channel = Some(channel);
+                port
+            }
+        }
+    };
+    let session = app.agent.session.clone();
+    let (child, events) = start_turn(&binary, &cli, &dir, port, session.as_deref(), text, ctx.clone())?;
+    let mark = app.session.undo_mark();
+    let a = &mut app.agent;
+    a.say(Entry::User(text.to_string()));
+    a.writing.clear();
+    a.allow_all = false;
+    a.turn = Some(Turn { child, events, mark });
+    Ok(())
+}
+
+/// Stop the request being answered: Claude Code is ended, and what it still asked for is
+/// declined.
+pub fn stop(app: &mut WordApp) {
+    let (turn, waiting) = {
+        let a = &mut app.agent;
+        let waiting: Vec<Waiting> = a.waiting.drain(..).collect();
+        for w in &waiting {
+            if let Some(Entry::Command { allowed, .. }) = a.entries.get_mut(w.entry) {
+                *allowed = Some(false);
+            }
+        }
+        a.writing.clear();
+        (a.turn.take(), waiting)
+    };
+    for w in waiting {
+        let _ = w.request.reply.send(json!({"ok": false, "error": "the user stopped the agent"}));
+    }
+    if let Some(mut turn) = turn {
+        let _ = turn.child.kill();
+        let _ = turn.child.wait();
+        app.session.merge_undo_since(turn.mark);
+    }
+}
+
+/// The command a request of the agent's runs, and its parameters: `engine.execute`'s, or the
+/// method itself (an unknown method is a command's id).
+fn command_of(request: &ControlRequest) -> (String, Value) {
+    let p = &request.params;
+    match request.method.as_str() {
+        "engine.execute" | "command" => {
+            let id = p.get("command").or_else(|| p.get("id")).and_then(Value::as_str).unwrap_or_default();
+            (id.to_string(), p.get("params").cloned().unwrap_or(Value::Null))
+        }
+        method => (method.to_string(), p.clone()),
+    }
+}
+
+/// The requests that only look: they run without asking.
+const LOOKS: [&str; 6] = ["engine.commands", "document.inspect", "ui.inspect", "ui.parity", "ui.render", "ui.screenshot"];
+
+/// Whether a request of the agent's waits for the user: everything but a look at the document
+/// and a command that changes nothing in it and writes nothing outside it. The app's own
+/// commands (`ui.…`, `help.…`), files and printing always wait.
+fn asks(app: &WordApp, request: &ControlRequest) -> bool {
+    if LOOKS.contains(&request.method.as_str()) {
+        return false;
+    }
+    let (id, _) = command_of(request);
+    let outside = ["file.", "ui.", "help.", "print.", "mailings.", "developer."].iter().any(|p| id.starts_with(p));
+    match app.session.registry.get(&id) {
+        Some(spec) => spec.mutates || outside,
+        None => true,
+    }
+}
+
+/// Runs a request of the agent's and answers it.
+fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
+    let reply = request.reply.clone();
+    match control::handle(app, ctx, request) {
+        control::Outcome::Done(v) => {
+            let _ = reply.send(v);
+        }
+        control::Outcome::Screenshot { path } => control::admit_screenshot(app, ctx, path, reply),
+    }
+}
+
+/// Each frame: what Claude Code said since the last one, and the requests that came in on the
+/// agent's channel. A look at the document runs at once; anything else waits in the pane.
+pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
+    // What the user asked for.
+    let actions = std::mem::take(&mut app.agent.actions);
+    for action in actions {
+        let done = match action {
+            Action::Show(open) => {
+                set_shown(app, ctx, open);
+                Ok(())
+            }
+            Action::Send(text) => send(app, ctx, &text),
+            Action::Stop => {
+                stop(app);
+                Ok(())
+            }
+            Action::New => {
+                reset(app);
+                Ok(())
+            }
+            Action::Allow { all } => {
+                answer(app, ctx, true, all);
+                Ok(())
+            }
+            Action::Decline => {
+                answer(app, ctx, false, false);
+                Ok(())
+            }
+            Action::SignIn => sign_in(app),
+            Action::SignOut => {
+                sign_out(app, ctx);
+                Ok(())
+            }
+        };
+        if let Err(e) = done {
+            app.agent.say(Entry::Error(e));
+        }
+        ctx.request_repaint();
+    }
+    // What the run said.
+    let (events, ended) = {
+        let a = &mut app.agent;
+        if let Some(found) = a.checking.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            a.signed_in = found;
+            a.checking = None;
+        }
+        let mut events = Vec::new();
+        if let Some(turn) = &a.turn {
+            while let Ok(e) = turn.events.try_recv() {
+                events.push(e);
+            }
+        }
+        let mut ended = None;
+        for event in events.iter().cloned() {
+            match event {
+                Event::Session(id) => a.session = Some(id),
+                Event::Delta(t) => {
+                    if a.writing.len() < MAX_TEXT {
+                        a.writing.push_str(&t);
+                    }
+                }
+                Event::Text(t) => {
+                    a.writing.clear();
+                    a.say(Entry::Agent(t));
+                }
+                Event::Done { text, failed, session } => {
+                    a.writing.clear();
+                    if let Some(id) = session {
+                        a.session = Some(id);
+                    }
+                    if failed {
+                        a.say(Entry::Error(if text.is_empty() { "Claude Code reported an error.".into() } else { text }));
+                        a.signed_in = SignedIn::Unknown;
+                    } else if !text.trim().is_empty() && !matches!(a.entries.last(), Some(Entry::Agent(last)) if last.trim() == text.trim()) {
+                        a.say(Entry::Agent(text));
+                    }
+                    ended = a.turn.take();
+                }
+                Event::Failed(why) => {
+                    a.writing.clear();
+                    a.say(Entry::Error(why));
+                    ended = a.turn.take();
+                }
+            }
+        }
+        (events, ended)
+    };
+    if let Some(mut turn) = ended {
+        let _ = turn.child.wait();
+        // What the request changed is one step to undo.
+        app.session.merge_undo_since(turn.mark);
+        // Nothing of an ended run is left waiting.
+        stop(app);
+    }
+    if !events.is_empty() {
+        ctx.request_repaint();
+    }
+    // What it asks of the document.
+    let requests: Vec<ControlRequest> = {
+        let a = &app.agent;
+        let mut requests = Vec::new();
+        if let Some(channel) = &a.channel {
+            while let Ok(r) = channel.requests.try_recv() {
+                requests.push(r);
+            }
+        }
+        requests
+    };
+    for request in requests {
+        if !request.start() {
+            continue;
+        }
+        let (id, params) = command_of(&request);
+        // The agent does not answer its own questions, nor work the pane.
+        if id.starts_with("ui.agent") {
+            let _ = request.reply.send(json!({"ok": false, "error": "the agent's own pane is not the agent's to work"}));
+            continue;
+        }
+        if !asks(app, &request) {
+            run(app, ctx, &request);
+            continue;
+        }
+        let label = app.session.registry.get(&id).map_or_else(|| id.clone(), |spec| spec.label.to_string());
+        let detail = if params.is_null() || params == json!({}) { id.clone() } else { format!("{id} {}", clip(&params.to_string(), 600)) };
+        let allow = app.agent.allow_all;
+        let entry = app.agent.say(Entry::Command { label, detail, allowed: allow.then_some(true) });
+        if allow {
+            run(app, ctx, &request);
+        } else {
+            app.agent.waiting.push_back(Waiting { request, entry });
+            // The pane is where it is answered.
+            app.agent.open = true;
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// Answer the request that waits first: allow it (and, with `all`, everything else this request
+/// of the user's asks for) or decline it.
+pub fn answer(app: &mut WordApp, ctx: &egui::Context, allow: bool, all: bool) {
+    loop {
+        let next = {
+            let a = &mut app.agent;
+            if allow && all {
+                a.allow_all = true;
+            }
+            let next = a.waiting.pop_front();
+            if let Some(w) = &next
+                && let Some(Entry::Command { allowed, .. }) = a.entries.get_mut(w.entry)
+            {
+                *allowed = Some(allow);
+            }
+            next
+        };
+        let Some(w) = next else { break };
+        if allow {
+            run(app, ctx, &w.request);
+        } else {
+            let _ = w.request.reply.send(json!({"ok": false, "error": "the user declined this; do not ask for it again"}));
+        }
+        if !(allow && all) {
+            break;
+        }
+    }
+}
+
+/// The pane: who answers and whether it is signed in, the conversation, what waits to be
+/// allowed, and the box to type in.
+pub fn pane(app: &mut WordApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let installed = binary(app).is_some();
+    let (signed_in, checking, running, entries, writing, first_waiting, more_waiting) = {
+        let a = &app.agent;
+        let first = a.waiting.front().and_then(|w| a.entries.get(w.entry).cloned());
+        (a.signed_in, a.checking.is_some(), a.turn.is_some(), a.entries.clone(), a.writing.clone(), first, a.waiting.len().saturating_sub(1))
+    };
+    // Plain text, as the terms ask: this runs Claude Code, and is not made by Anthropic.
+    ui.label(
+        egui::RichText::new(tl!("Runs Claude Code, the program you installed and signed in to. WordKu is not made or endorsed by Anthropic."))
+            .size(11.0)
+            .color(t.text_dim),
+    );
+    ui.add_space(4.0);
+    if !installed {
+        ui.label(tl!("Claude Code is not installed on this computer."));
+        ui.label(
+            egui::RichText::new(tl!("Install it from Anthropic, then open this pane again. WordKu does not include it."))
+                .size(11.5)
+                .color(t.text_dim),
+        );
+        ui.hyperlink_to(tl!("How to install Claude Code"), INSTALL_URL);
+        return;
+    }
+    ui.horizontal(|ui| {
+        let status = match (checking, signed_in) {
+            (true, _) => tl!("Checking the sign-in…"),
+            (false, SignedIn::Yes) => tl!("Signed in to Claude Code"),
+            (false, SignedIn::No) => tl!("Not signed in to Claude Code"),
+            (false, SignedIn::Unknown) => tl!("Sign-in not checked"),
+        };
+        ui.label(egui::RichText::new(status).size(11.5));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if signed_in == SignedIn::Yes {
+                if ui.small_button(tl!("Sign Out")).clicked() {
+                    let _ = app.run("ui.agentSignOut", json!({}));
+                }
+            } else if ui
+                .small_button(tl!("Sign In…"))
+                .on_hover_text(tl!("Claude Code signs you in, in a terminal window and your browser. WordKu never sees your account."))
+                .clicked()
+            {
+                let _ = app.run("ui.agentSignIn", json!({}));
+            }
+            if ui.small_button(tl!("Check")).on_hover_text(tl!("Look again whether Claude Code is signed in.")).clicked() {
+                app.agent.act(Action::Show(true));
+            }
+        });
+    });
+    ui.separator();
+    // The box and its buttons keep their place at the bottom; the conversation takes the rest.
+    egui::Panel::bottom("agent_prompt").frame(egui::Frame::NONE).show(ui, |ui| {
+        ui.add_space(4.0);
+        if let Some(Entry::Command { label, detail, .. }) = &first_waiting {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.label(egui::RichText::new(tl!("The agent wants to:")).size(11.5).color(t.text_dim));
+                ui.label(egui::RichText::new(tl!(label.as_str())).strong());
+                ui.add(egui::Label::new(egui::RichText::new(detail).monospace().size(10.5).color(t.text_dim)).wrap());
+                if more_waiting > 0 {
+                    ui.label(
+                        egui::RichText::new(crate::i18n::tn(more_waiting as u64, "{n} more waits after this.", "{n} more wait after this."))
+                            .size(11.0)
+                            .color(t.text_dim),
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tl!("Allow")).clicked() {
+                        let _ = app.run("ui.agentAllow", json!({}));
+                    }
+                    if ui.button(tl!("Allow All")).on_hover_text(tl!("Allow this and everything else this request asks for.")).clicked() {
+                        let _ = app.run("ui.agentAllow", json!({"all": true}));
+                    }
+                    if ui.button(tl!("Decline")).clicked() {
+                        let _ = app.run("ui.agentDeny", json!({}));
+                    }
+                });
+            });
+            ui.add_space(4.0);
+        }
+        let mut prompt = std::mem::take(&mut app.agent.prompt);
+        let hint = tl!("Ask about the document, or say what to change…");
+        let edit = ui.add_enabled(!running, egui::TextEdit::multiline(&mut prompt).desired_rows(3).desired_width(f32::INFINITY).hint_text(hint));
+        // Enter sends; Shift+Enter starts a new line.
+        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
+        let mut send_now = false;
+        ui.horizontal(|ui| {
+            if running {
+                ui.spinner();
+                if ui.button(tl!("Stop")).clicked() {
+                    let _ = app.run("ui.agentStop", json!({}));
+                }
+            } else if ui.add_enabled(!prompt.trim().is_empty(), egui::Button::new(tl!("Send"))).clicked() {
+                send_now = true;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(!entries.is_empty(), egui::Button::new(tl!("New Conversation")).small()).clicked() {
+                    let _ = app.run("ui.agentNew", json!({}));
+                }
+            });
+        });
+        if (send_now || enter) && !running && !prompt.trim().is_empty() {
+            let text = prompt.trim_end_matches('\n').to_string();
+            prompt.clear();
+            if let Err(e) = app.run("ui.agentSend", json!({"text": text})) {
+                app.agent.say(Entry::Error(e));
+            }
+        }
+        app.agent.prompt = prompt;
+        ui.add_space(2.0);
+    });
+    egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+        if entries.is_empty() && writing.is_empty() {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(tl!("What you send, and the parts of the document the agent reads, go to Anthropic through Claude Code, under your own account. Changes to the document wait here for you to allow them.")).size(11.5).color(t.text_dim));
+        }
+        for entry in &entries {
+            ui.add_space(6.0);
+            match entry {
+                Entry::User(text) => {
+                    ui.label(egui::RichText::new(tl!("You")).size(11.0).color(t.text_dim));
+                    ui.add(egui::Label::new(text).wrap());
+                }
+                Entry::Agent(text) => {
+                    ui.label(egui::RichText::new(tl!("Agent")).size(11.0).color(t.accent));
+                    ui.add(egui::Label::new(text).wrap());
+                }
+                Entry::Command { label, allowed, .. } => {
+                    let state = match allowed {
+                        Some(true) => tl!("allowed"),
+                        Some(false) => tl!("declined"),
+                        None => tl!("waiting"),
+                    };
+                    ui.label(egui::RichText::new(format!("{} · {state}", tl!(label.as_str()))).size(11.5).color(t.text_dim));
+                }
+                Entry::Error(text) => {
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(ui.visuals().error_fg_color)).wrap());
+                }
+            }
+        }
+        if !writing.is_empty() {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(tl!("Agent")).size(11.0).color(t.accent));
+            ui.add(egui::Label::new(&writing).wrap());
+        }
+    });
+}
+
+/// Where Anthropic says how to install Claude Code.
+pub const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
+
+#[cfg(test)]
+mod tests;

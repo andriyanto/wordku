@@ -535,6 +535,42 @@ impl WordApp {
                 self.canvas.open_url = Some(crate::COMMUNITY_URL.into());
                 Value::Null
             }
+            // AI Agent: each is done at the next frame, where the window is at hand
+            // (`agent::drain`).
+            "ui.agentPane" => {
+                let open = p.get("value").and_then(Value::as_bool).unwrap_or(!crate::agent::shown(self));
+                self.agent.act(crate::agent::Action::Show(open));
+                json!({"open": open})
+            }
+            "ui.agentSend" => {
+                let text = p.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
+                self.agent.act(crate::agent::Action::Send(text));
+                Value::Null
+            }
+            "ui.agentStop" => {
+                self.agent.act(crate::agent::Action::Stop);
+                Value::Null
+            }
+            "ui.agentNew" => {
+                self.agent.act(crate::agent::Action::New);
+                Value::Null
+            }
+            "ui.agentAllow" => {
+                self.agent.act(crate::agent::Action::Allow { all: p.get("all").and_then(Value::as_bool).unwrap_or(false) });
+                Value::Null
+            }
+            "ui.agentDeny" => {
+                self.agent.act(crate::agent::Action::Decline);
+                Value::Null
+            }
+            "ui.agentSignIn" => {
+                self.agent.act(crate::agent::Action::SignIn);
+                Value::Null
+            }
+            "ui.agentSignOut" => {
+                self.agent.act(crate::agent::Action::SignOut);
+                Value::Null
+            }
             "ui.videoTutorial" | "help.videoTutorial" => {
                 self.canvas.open_url = Some(crate::VIDEO_TUTORIAL_URL.into());
                 Value::Null
@@ -1164,6 +1200,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.discussions"
             | "ui.videoTutorial"
     ) || id.starts_with("help.")
+        || id.starts_with("ui.agent")
 }
 
 /// Commands that save, export, print, send or replace the document: comment text still being

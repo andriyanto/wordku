@@ -1186,3 +1186,67 @@ still numbered from 1, and its pages keep their headers; one asked for on a blan
   connector instead of moving the drawing as one (grouping the shapes keeps them together).
 - A document with glued connectors pays for this on every edit: one pass over the paragraphs'
   objects and the object index of the layout. Documents without them return after the pass.
+
+## 63. AI Agent: a pane that runs Claude Code on the open document (24 December 2026)
+
+What it is. A ribbon tab, **AI Agent**, and a task pane where the user asks about the document
+or says what to change, and Claude Code answers and works on it. Claude Code is the program
+the user installed, run as it is; WordKu does not include it.
+
+Why it is built this way. Anthropic does not let other applications offer a Claude.ai sign-in
+or send requests on a subscription's credentials; it does let a user sign in to the unmodified
+Claude Code with their own account where a product runs it (Claude Code's "Legal and
+compliance" page, read 24 December 2026; a support conversation of the same day confirmed the
+reading, and its open points were passed to Anthropic's staff: whether an installer may carry
+Claude Code, whether account details may be shown, how the Commercial Terms are accepted). So:
+
+- **WordKu never signs anyone in and never sees a credential.** Sign In… opens a terminal
+  window that runs `claude auth login`; Claude Code does the rest in the browser and keeps what
+  it gets. Sign Out runs `claude auth logout`. The pane shows only whether Claude Code says it
+  is signed in (`claude auth status`), no name and no plan.
+- **The name is WordKu's own** ("AI Agent"). That it runs Claude Code, and that WordKu is not
+  made or endorsed by Anthropic, is said in plain text in the pane. No Anthropic name or logo
+  is a tab's, a command's or a button's.
+- **Claude Code is not in the installers.** Without it the pane says so and links to
+  Anthropic's installation page. It is looked for on the `PATH` and in the folders its
+  installers use (`agent::find_claude`; `WORDKU_CLAUDE` names it otherwise).
+- **The owner has to accept Anthropic's Commercial Terms of Service before this is released**
+  (the page asks it of any product that runs Claude Code). That is not done by this change.
+
+How a request runs (`crates/ui-egui/src/agent.rs`).
+
+- Each request starts `claude -p --output-format stream-json --verbose
+  --include-partial-messages --mcp-config <file> --strict-mcp-config --allowedTools mcp__wordku
+  --append-system-prompt-file <file>`, with `--resume <session>` after the first, the request
+  on its input, in a folder of its own (`<settings>/agent`). `agent::parse_line` reads its
+  output: the session, the answer as it is written, the end of the run.
+- The document is reached through WordKu's MCP server, `wordku-cli mcp --connect
+  127.0.0.1:<port>`, on **a control channel opened for the agent alone**
+  (`control_server::start_agent`): a free port, its own key file, and a caller's wait of 30
+  minutes instead of 60 seconds (`WORDCRAFT_CONTROL_REPLY_SECS` gives the MCP bridge the same
+  patience).
+- **The gate.** Requests on that channel are not run as they come (`agent::drain`). A look
+  (`engine.commands`, `document.inspect`, `ui.inspect`, `ui.parity`, `ui.render`,
+  `ui.screenshot`) and a command that changes nothing in the document run at once. Everything
+  else waits in the pane with its name and parameters: a command that changes the document,
+  and every `file.`, `ui.`, `help.`, `print.`, `mailings.` and `developer.` command, changing
+  the document or not. The user presses Allow, Allow All (this and the rest of the same
+  request) or Decline; a declined request is answered with an error that says so. The pane's
+  own commands (`ui.agent…`) are refused on the channel: the agent cannot allow itself.
+- What one request changed is one step to undo. Stop ends Claude Code and declines what waits.
+
+Limits, and what was not tried.
+
+- **It has not been run against a real Claude Code.** The tests use a script that answers in
+  Claude Code's documented output format; the flags are from its documentation of 24 December
+  2026. The sign-in check assumes `claude auth status` prints `loggedIn` in JSON or ends with
+  an error when signed out; where that is wrong the pane says "Sign-in not checked" or the
+  wrong state, and a request still shows Claude Code's own error.
+- macOS: `wordku-cli` is not inside the app bundle (it is a download of its own), so the pane
+  reports that the agent cannot reach the document until it is beside the app.
+- One conversation for the app, not one a window. The conversation is not kept between runs.
+- With an instance id set and `--control` in use as well, both channels write the same key
+  file name, and the one opened last wins.
+- Nothing limits what Claude Code itself may do beyond its own rules for `-p` runs: its file
+  and shell tools need an approval nobody can give there, so they are refused, and it is
+  started in an empty folder.
