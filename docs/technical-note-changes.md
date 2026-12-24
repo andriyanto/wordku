@@ -1235,6 +1235,46 @@ How a request runs (`crates/ui-egui/src/agent.rs`).
   own commands (`ui.agent…`) are refused on the channel: the agent cannot allow itself.
 - What one request changed is one step to undo. Stop ends Claude Code and declines what waits.
 
+Files with a request (**Attach…**, `ui.agentAttach`, `agent::attach`).
+
+- A file attached to the request being written is copied into `<settings>/agent/attachments`,
+  under a number and a plain name, and the request tells Claude Code where the copies are.
+  That folder is inside the one Claude Code runs in, the only place it may read without an
+  approval; nothing is said of where the file came from, and no other folder is opened to it.
+- A picture, a PDF or a text file is copied as it is. A document WordKu reads (.docx, .dotx,
+  .docm, .odt, .rtf, .doc) is attached as its text, in Markdown: Claude Code cannot open those.
+- **Video and sound are refused, with the reason**: Claude Code reads pictures, PDFs and text,
+  and a film it cannot read would only look attached.
+- At most 10 files a request, 50 MB each. A file's name in the pane takes it off again. The
+  copies stay for the conversation (a later request may speak of them) and go with New
+  Conversation.
+
+The box to write in.
+
+- One rounded box holds the attached files, the text, and under it **+** (add a file, the same
+  as Attach…), the **model** that answers and Send. The models are Default (Claude Code's own
+  choice, no `--model`), Opus, Sonnet and Haiku: Claude Code's aliases for its model families
+  (`agent::MODELS`, `ui.agentModel`), so a new model of a family needs no change in WordKu.
+  The choice holds for the requests that follow and is not kept between runs.
+
+- In the box, **Enter sends** and **Shift+Enter starts a new line**. Enter is taken from the
+  frame's input before the box sees it, so no line is started before the text goes.
+- An attached file is shown as a tile over the text: the picture itself, small, when it is one
+  (decoded once, with limits on its size), else a tile with its kind (PDF, TXT, DOCX); its
+  name under it, and a button on its corner to take it off.
+
+The agent writes into the document.
+
+- Asked for a report, the agent does what it does for any change: it runs WordKu's commands
+  through the MCP server (`text.insert`, styles, tables), each waiting to be allowed unless
+  Allow All was pressed for the request.
+- **A text of 40 characters or more is typed in**, 12 characters a frame, as if by hand
+  (`agent::type_on`), and its request is answered when all of it is in. The result is the same
+  document one `text.insert` makes (a test compares the two). Each piece goes on from where
+  the last one left the caret, so a click elsewhere while it types does not scatter the text;
+  the agent's next request waits until the text is in. Stop leaves what was typed and answers
+  the request as stopped.
+
 Limits, and what was not tried.
 
 - **It has not been run against a real Claude Code.** The tests use a script that answers in

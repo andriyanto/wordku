@@ -130,6 +130,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
         assert!(args.contains(part), "{part} in {args}");
     }
     assert!(!args.contains("--resume"), "a first request continues nothing");
+    assert!(!args.contains("--model"), "the model is Claude Code's own choice until one is picked");
     assert_eq!(std::fs::read_to_string(dir.join("prompt")).unwrap(), "Make the title bold");
     let config: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("work").join("mcp.json")).unwrap()).unwrap();
     assert_eq!(config["mcpServers"]["wordku"]["args"], json!(["mcp", "--connect", "127.0.0.1:45678"]));
@@ -212,10 +213,15 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
 
     // The next request continues the session, and asks again before a change.
     std::fs::remove_file(&go).unwrap();
+    // With a model picked for it; a name that is no model is refused.
+    assert!(app.run("ui.agentModel", json!({"model": "gpt"})).is_err());
+    assert_eq!(app.run("ui.agentModel", json!({"model": "sonnet"})).unwrap()["model"], "sonnet");
     app.run("ui.agentSend", json!({"text": "And now?"})).unwrap();
     until(&mut app, &|_| std::fs::read_to_string(dir.join("prompt")).is_ok_and(|p| p == "And now?"));
     until(&mut app, &|a| a.agent.writing == "Work");
-    assert!(std::fs::read_to_string(dir.join("args")).unwrap().contains("--resume s-1"));
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert!(args.contains("--resume s-1") && args.contains("--model sonnet"), "{args}");
+    assert_eq!(app.run("ui.agentModel", json!({"model": "default"})).unwrap()["model"], "");
     let again = ask("engine.execute", json!({"command": "format.bold", "params": {}}));
     step(&mut app);
     assert!(again.try_recv().is_err(), "Allow All ended with its request");
@@ -229,5 +235,217 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     app.agent.act(Action::Show(false));
     step(&mut app);
     assert!(entries(&app).is_empty() && !shown(&app));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Files attached to a request are copied into the agent's own folder and named in what Claude
+/// Code is sent: a picture as it is, a Word document as its text. Video and sound are refused,
+/// as are too many files; a file can be taken off again, and a new conversation removes them.
+#[cfg(unix)]
+#[test]
+fn attached_files_go_with_the_request() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("claude");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncat > '{}/prompt'\necho '{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Seen.\",\"session_id\":\"s-9\"}}'\n",
+            dir.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let work = dir.join("work");
+    let services = crate::Services {
+        agent_channel: Some(Box::new(|_| {
+            let (tx, rx) = channel();
+            // Kept open for the test's length.
+            std::mem::forget(tx);
+            Some(AgentChannel { port: 45_679, requests: rx })
+        })),
+        agent_cli: Some(script.clone()),
+        agent_dir: Some(work.clone()),
+        agent_claude: Some(script.clone()),
+        // Attach… with no path asks which file.
+        pick_open: Some(Box::new({
+            let dir = dir.clone();
+            move |purpose| (purpose == "agentFile").then(|| dir.join("notes.txt").to_string_lossy().into_owned())
+        })),
+        ..Default::default()
+    };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let ctx = egui::Context::default();
+    // The files: a picture, a Word document, a text file, a film.
+    let picture = dir.join("Site photo (1).png");
+    std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
+    let document = dir.join("Brief.docx");
+    wordcraft_engine::io::save_path(&document, &wordcraft_doc::Document::from_text("The brief's first line")).unwrap();
+    std::fs::write(dir.join("notes.txt"), "plain notes").unwrap();
+    let film = dir.join("walkthrough.MP4");
+    std::fs::write(&film, "x").unwrap();
+
+    let a = attach(&mut app, &picture).unwrap();
+    assert_eq!((a.name.as_str(), a.copy.as_str()), ("Site photo (1).png", "attachments/1-Site_photo__1_.png"));
+    assert_eq!(std::fs::read(work.join(&a.copy)).unwrap(), [0x89, b'P', b'N', b'G'], "copied as it is");
+    let b = attach(&mut app, &document).unwrap();
+    assert_eq!(b.copy, "attachments/2-Brief.docx.md");
+    assert!(std::fs::read_to_string(work.join(&b.copy)).unwrap().contains("The brief's first line"), "a document goes as its text");
+    let refused = attach(&mut app, &film).unwrap_err();
+    assert!(refused.contains("video"), "{refused}");
+    assert!(attach(&mut app, &dir.join("missing.pdf")).is_err());
+    assert_eq!(attached(&app).len(), 2);
+    // Attach… asks which file; a click on a file's name takes it off, copy and all.
+    app.run("ui.agentAttach", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(attached(&app).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Site photo (1).png", "Brief.docx", "notes.txt"]);
+    app.run("ui.agentDetach", json!({"index": 1})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(attached(&app).len(), 2);
+    assert!(!work.join(&b.copy).exists());
+    // No more than ten go with one request.
+    for _ in 0..MAX_ATTACHED - 2 {
+        attach(&mut app, &picture).unwrap();
+    }
+    assert!(attach(&mut app, &picture).is_err());
+    while attached(&app).len() > 2 {
+        detach(&mut app, 2);
+    }
+
+    // Sent: the request names the copies, and the conversation the files.
+    app.run("ui.agentSend", json!({"text": "What is in these?"})).unwrap();
+    for _ in 0..600 {
+        drain(&mut app, &ctx);
+        if !busy(&app) && entries(&app).len() >= 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    let prompt = std::fs::read_to_string(dir.join("prompt")).unwrap();
+    assert!(prompt.starts_with("What is in these?\n\nFiles attached to this request"), "{prompt}");
+    assert!(prompt.contains("- attachments/1-Site_photo__1_.png (attached as \"Site photo (1).png\")"), "{prompt}");
+    assert!(prompt.contains("- attachments/3-notes.txt"), "{prompt}");
+    assert_eq!(entries(&app), [Entry::User("What is in these?\n[Site photo (1).png, notes.txt]".into()), Entry::Agent("Seen.".into())]);
+    assert!(attached(&app).is_empty(), "they went with the request");
+    assert!(work.join("attachments/1-Site_photo__1_.png").exists(), "and stay for the conversation");
+    // A new conversation removes them.
+    reset(&mut app);
+    assert!(!work.join("attachments").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A report the agent writes is typed into the open document a little each frame, as if by
+/// hand, and comes out as the same text one command would have put there. A short text goes in
+/// at once. The request is answered when all of it is in; Stop ends it where it got to.
+#[test]
+fn a_long_text_of_the_agents_is_typed_into_the_document() {
+    use std::sync::mpsc::Sender;
+    let requests: std::rc::Rc<std::cell::RefCell<Option<Sender<ControlRequest>>>> = Default::default();
+    let keep = requests.clone();
+    let (tx, rx) = channel();
+    *keep.borrow_mut() = Some(tx);
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    let ctx = egui::Context::default();
+    let tx = requests.borrow().clone().unwrap();
+    let ask = |command: &str, params: Value| {
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        tx.send(request).unwrap();
+        reply
+    };
+    let report = "Monthly Report\nThe works on site went on as planned: the foundation was poured in the first week, and the columns of the ground floor followed.\n\nNext month: the slab. Costs so far are 42 % of the budget — within what was planned.";
+    let body = |app: &WordApp| app.session.doc.plain_text(wordcraft_doc::StoryRef::Body);
+
+    // A short text is not typed: it is there as soon as it is allowed.
+    let short = ask("text.insert", json!({"text": "Draft. "}));
+    drain(&mut app, &ctx);
+    app.agent.act(Action::Allow { all: true });
+    drain(&mut app, &ctx);
+    assert_eq!(short.try_recv().unwrap()["ok"], true);
+    assert_eq!(body(&app), "Draft. ");
+
+    // The report: some of it after a frame, the request not yet answered, and nothing else of
+    // the agent's runs meanwhile.
+    let typed = ask("text.insert", json!({"text": report}));
+    let after = ask("format.bold", json!({}));
+    drain(&mut app, &ctx);
+    let some = body(&app);
+    assert!(some.len() > "Draft. ".len() && some.len() < "Draft. ".len() + report.len(), "{some:?}");
+    assert!(typed.try_recv().is_err() && after.try_recv().is_err());
+    // The user clicks elsewhere while it types: the text goes on where it was.
+    let mid = app.session.sel.clone();
+    app.session.sel = wordcraft_engine::Selection::caret(app.session.doc.start_of(wordcraft_doc::StoryRef::Body));
+    drain(&mut app, &ctx);
+    assert_ne!(app.session.sel, mid);
+    assert!(body(&app).starts_with("Draft. Monthly Report"), "{:?}", body(&app));
+    for _ in 0..200 {
+        drain(&mut app, &ctx);
+    }
+    assert_eq!(typed.try_recv().unwrap()["ok"], true);
+    assert!(after.try_recv().is_ok(), "the next request ran once the text was in");
+    // The same document as one command makes.
+    let mut whole = wordcraft_engine::Session::new(wordcraft_doc::Document::new());
+    whole.run("text.insert", &json!({"text": "Draft. "})).unwrap();
+    whole.run("text.insert", &json!({"text": report})).unwrap();
+    assert_eq!(body(&app), whole.doc.plain_text(wordcraft_doc::StoryRef::Body));
+    assert_eq!(app.session.doc.body.len(), whole.doc.body.len(), "the same paragraphs");
+
+    // Stop while a text is typed: it stays as far as it got, and the request is answered.
+    let stopped = ask("text.insert", json!({"text": report}));
+    drain(&mut app, &ctx);
+    let before = body(&app).len();
+    stop(&mut app);
+    assert_eq!(stopped.try_recv().unwrap()["ok"], false);
+    drain(&mut app, &ctx);
+    assert_eq!(body(&app).len(), before, "nothing more is typed");
+}
+
+/// In the box, Enter sends what is written and Shift+Enter starts a new line under the caret.
+/// A picture attached to the request is shown small; another file as a tile with its kind.
+#[test]
+fn enter_sends_and_shift_enter_starts_a_line() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-box-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let picture = dir.join("plan.png");
+    image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 30, 30, 255])).save(&picture).unwrap();
+    std::fs::write(dir.join("notes.txt"), "notes").unwrap();
+    let services = crate::Services { agent_dir: Some(dir.join("work")), agent_claude: Some(picture.clone()), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    app.ui.language = "en".into();
+    let shown = attach(&mut app, &picture).unwrap();
+    let plain = attach(&mut app, &dir.join("notes.txt")).unwrap();
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(340.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
+    h.run_steps(3);
+    // The files' tiles: a picture for the picture, none for the text file.
+    assert!(h.state().agent.thumbs.get(&shown.copy).is_some_and(Option::is_some), "the picture is shown small");
+    assert!(h.state().agent.thumbs.get(&plain.copy).is_some_and(Option::is_none), "a text file has no picture");
+    assert!(h.query_by_label("Remove plan.png").is_some() && h.query_by_label("Remove notes.txt").is_some());
+
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput).focus();
+    h.run_steps(2);
+    let key = |h: &mut egui_kittest::Harness<'static, WordApp>, shift: bool| {
+        let modifiers = egui::Modifiers { shift, ..Default::default() };
+        for pressed in [true, false] {
+            h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers });
+        }
+        h.run_steps(2);
+    };
+    h.event(egui::Event::Text("First line".into()));
+    h.run_steps(2);
+    key(&mut h, true);
+    h.event(egui::Event::Text("second".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().agent.prompt, "First line\nsecond", "Shift+Enter started a line");
+    assert!(h.state().agent.actions.is_empty(), "and sent nothing");
+    key(&mut h, false);
+    assert_eq!(h.state().agent.actions, [Action::Send("First line\nsecond".into())], "Enter sent it");
+    assert_eq!(h.state().agent.prompt, "", "and the box is empty again");
     let _ = std::fs::remove_dir_all(&dir);
 }

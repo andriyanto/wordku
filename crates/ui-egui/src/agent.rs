@@ -156,14 +156,14 @@ struct Turn {
     mark: u64,
 }
 
-/// Start `claude -p` on `prompt`, continuing `session`, with the document reachable through
+/// Start `claude -p` on `prompt`, continuing `session` and asking for `model`, with the document reachable through
 /// the control channel on `port`. Its configuration files are written to `dir`.
 fn start_turn(
     binary: &Path,
     cli: &Path,
     dir: &Path,
     port: u16,
-    session: Option<&str>,
+    (session, model): (Option<&str>, &str),
     prompt: &str,
     wake: egui::Context,
 ) -> Result<(Child, Receiver<Event>), String> {
@@ -189,6 +189,10 @@ fn start_turn(
         .arg(&instructions);
     if let Some(id) = session.filter(|id| id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')) {
         c.args(["--resume", id]);
+    }
+    // One of Claude Code's own names for a model family; none leaves the choice to it.
+    if MODELS.iter().any(|(id, _)| *id == model && !id.is_empty()) {
+        c.args(["--model", model]);
     }
     // In a folder of its own: nothing of the user's is in reach of its file tools.
     c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -257,6 +261,123 @@ pub enum Entry {
     Error(String),
 }
 
+/// The models offered: what `claude --model` is given (none for Claude Code's own choice) and
+/// the name shown. They are Claude Code's aliases for its model families, so a new model of a
+/// family needs no change here.
+pub const MODELS: [(&str, &str); 4] = [("", "Default"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")];
+
+/// Choose the model the next request asks for; a name that is not one of [`MODELS`] is refused.
+pub fn set_model(app: &mut WordApp, model: &str) -> Result<(), String> {
+    let model = if model == "default" { "" } else { model };
+    if !MODELS.iter().any(|(id, _)| *id == model) {
+        return Err(format!("no model `{model}`: default, opus, sonnet or haiku"));
+    }
+    app.agent.model = model.to_string();
+    Ok(())
+}
+
+/// The model the next request asks for (empty: Claude Code's own choice).
+pub fn model(app: &WordApp) -> String {
+    app.agent.model.clone()
+}
+
+/// A file attached to a request: the name it was picked under and its copy in the agent's
+/// folder, which is what Claude Code reads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attached {
+    pub name: String,
+    /// The copy, relative to the folder Claude Code runs in.
+    pub copy: String,
+}
+
+/// At most this many files go with one request, none larger than [`MAX_ATTACHED_BYTES`].
+pub const MAX_ATTACHED: usize = 10;
+pub const MAX_ATTACHED_BYTES: u64 = 50 << 20;
+
+/// Sound and film: Claude Code reads pictures, PDFs and text, not these.
+const UNREADABLE: [&str; 18] =
+    ["mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v", "mpg", "mpeg", "3gp", "flv", "mp3", "wav", "m4a", "flac", "ogg", "aac", "wma"];
+/// Documents WordKu reads itself: attached as their text (Markdown), which Claude Code reads.
+const DOCUMENTS: [&str; 6] = ["docx", "dotx", "docm", "odt", "rtf", "doc"];
+
+/// Attach the file at `path` to the request being written. It is copied into the agent's own
+/// folder (Claude Code may read there without asking, and nowhere else): a picture, a PDF or
+/// a text file as it is, a document WordKu reads as its text. Video and sound are refused:
+/// Claude Code cannot read them.
+pub fn attach(app: &mut WordApp, path: &Path) -> Result<Attached, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("That is not a file.")?;
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if UNREADABLE.contains(&ext.as_str()) {
+        return Err(tl!("Claude Code cannot read video or sound files. Attach pictures, PDFs, documents or text.").to_string());
+    }
+    if app.agent.attached.len() >= MAX_ATTACHED {
+        return Err(crate::i18n::tn(
+            MAX_ATTACHED as u64,
+            "No more than {n} file goes with one request.",
+            "No more than {n} files go with one request.",
+        ));
+    }
+    let size = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
+    if !size.is_file() {
+        return Err(tl!("That is not a file.").to_string());
+    }
+    if size.len() > MAX_ATTACHED_BYTES {
+        return Err(format!("{name}: {}", tl!("the file is larger than 50 MB.")));
+    }
+    let dir = app.services.agent_dir.clone().ok_or("There is no settings folder for the agent's files.")?;
+    let folder = dir.join(ATTACHMENTS);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    // A plain name of its own in the folder: a number, then the file's letters and digits.
+    let plain: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+    let plain = clip(plain.trim_start_matches('.'), 80);
+    let number = app.agent.files.saturating_add(1);
+    let copy = if DOCUMENTS.contains(&ext.as_str()) {
+        let doc = wordcraft_engine::io::open_path(path).map_err(|e| format!("{name}: {e}"))?;
+        let text = wordcraft_engine::io::save_bytes("attached.md", &doc).map_err(|e| format!("{name}: {e}"))?;
+        let copy = format!("{number}-{plain}.md");
+        std::fs::write(folder.join(&copy), text).map_err(|e| format!("{name}: {e}"))?;
+        copy
+    } else {
+        let copy = format!("{number}-{plain}");
+        std::fs::copy(path, folder.join(&copy)).map_err(|e| format!("{name}: {e}"))?;
+        copy
+    };
+    app.agent.files = number;
+    let attached = Attached { name, copy: format!("{ATTACHMENTS}/{copy}") };
+    app.agent.attached.push(attached.clone());
+    Ok(attached)
+}
+
+/// Take the `index`-th attached file off the request being written (its copy goes too).
+pub fn detach(app: &mut WordApp, index: usize) {
+    if index < app.agent.attached.len() {
+        let gone = app.agent.attached.remove(index);
+        if let Some(dir) = &app.services.agent_dir {
+            let _ = std::fs::remove_file(dir.join(&gone.copy));
+        }
+    }
+}
+
+/// The files attached to the request being written.
+pub fn attached(app: &WordApp) -> Vec<Attached> {
+    app.agent.attached.clone()
+}
+
+/// The folder of attached files, inside the folder Claude Code runs in.
+const ATTACHMENTS: &str = "attachments";
+
+/// What a request says to Claude Code: the user's words, then where the attached files are.
+fn request_text(text: &str, attached: &[Attached]) -> String {
+    if attached.is_empty() {
+        return text.to_string();
+    }
+    let mut out = format!("{text}\n\nFiles attached to this request, in your working folder. Read each one with the Read tool before you answer:\n");
+    for a in attached {
+        out.push_str(&format!("- {} (attached as \"{}\")\n", a.copy, a.name));
+    }
+    out
+}
+
 /// A request of the agent's that waits for the user.
 struct Waiting {
     request: ControlRequest,
@@ -292,6 +413,155 @@ pub struct Agent {
     checking: Option<Receiver<SignedIn>>,
     /// What the user asked for since the last frame.
     actions: Vec<Action>,
+    /// The files attached to the request being written: sent with it, then kept in the agent's
+    /// folder for the rest of the conversation.
+    attached: Vec<Attached>,
+    /// How many files this conversation has taken: the next one's number.
+    files: usize,
+    /// The model the next request asks for ([`MODELS`]); empty: Claude Code's own choice.
+    model: String,
+    /// The attached pictures as the pane shows them, by their copy's path (`None`: no picture
+    /// could be made of the file).
+    thumbs: std::collections::HashMap<String, Option<egui::TextureHandle>>,
+    /// The agent's requests that came in and are not yet looked at: one at a time, in order.
+    inbox: VecDeque<ControlRequest>,
+    /// A text the agent is writing into the document, a little each frame.
+    typing: Option<Typing>,
+}
+
+/// A `text.insert` of the agent's under way: written into the document a few characters a
+/// frame, as if typed, and answered when all of it is in.
+struct Typing {
+    reply: Sender<Value>,
+    /// The command's parameters; `text` is replaced by each piece.
+    params: Value,
+    /// What is still to write.
+    rest: String,
+    /// Where the caret was left by the last piece: the next one goes on from there, wherever
+    /// the user clicked meanwhile.
+    caret: Option<wordcraft_engine::Selection>,
+    /// The last piece's result: the whole command's.
+    last: Value,
+}
+
+/// A text of the agent's this long or longer is typed in; a shorter one goes in at once.
+const TYPED_FROM: usize = 40;
+/// How many characters of it go in each frame.
+const TYPED_A_FRAME: usize = 12;
+
+/// The text a request types into the document, if it is a `text.insert` in the active
+/// document long enough to be typed.
+fn typed_text(request: &ControlRequest) -> Option<(Value, String)> {
+    if !matches!(request.method.as_str(), "engine.execute" | "command") || request.params.get("doc").is_some_and(|d| !d.is_null()) {
+        return None;
+    }
+    let (id, params) = command_of(request);
+    let text = params.get("text").and_then(Value::as_str)?;
+    (id == "text.insert" && text.chars().count() >= TYPED_FROM).then(|| (params.clone(), text.to_string()))
+}
+
+/// Write the next piece of the text being typed; answer the request when none is left.
+fn type_on(app: &mut WordApp, ctx: &egui::Context) {
+    let Some(mut typing) = app.agent.typing.take() else { return };
+    let cut = typing.rest.char_indices().nth(TYPED_A_FRAME).map_or(typing.rest.len(), |(i, _)| i);
+    let piece: String = typing.rest.drain(..cut).collect();
+    if let Some(caret) = &typing.caret
+        && app.session.sel != *caret
+    {
+        app.session.sel = caret.clone();
+    }
+    let mut params = typing.params.clone();
+    if let Some(p) = params.as_object_mut() {
+        p.insert("text".into(), Value::String(piece));
+    }
+    match app.execute("text.insert", params) {
+        Ok(v) => {
+            typing.last = v;
+            typing.caret = Some(app.session.sel.clone());
+        }
+        Err(e) => {
+            let _ = typing.reply.send(json!({"ok": false, "error": e}));
+            return;
+        }
+    }
+    if typing.rest.is_empty() {
+        let _ = typing.reply.send(json!({"ok": true, "result": typing.last}));
+    } else {
+        app.agent.typing = Some(typing);
+    }
+    ctx.request_repaint();
+}
+
+/// The picture the pane shows for an attached file: the file itself, small, when it is a
+/// picture; `None` for anything else (a tile with its kind is drawn).
+fn thumbnail(app: &mut WordApp, ctx: &egui::Context, file: &Attached) -> Option<egui::TextureHandle> {
+    if let Some(known) = app.agent.thumbs.get(&file.copy) {
+        return known.clone();
+    }
+    let made = app.services.agent_dir.as_ref().and_then(|dir| {
+        let mut reader = image::ImageReader::open(dir.join(&file.copy)).ok()?.with_guessed_format().ok()?;
+        // A picture from anywhere: no more memory than a large photo needs.
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(256 << 20);
+        limits.max_image_width = Some(16_384);
+        limits.max_image_height = Some(16_384);
+        reader.limits(limits);
+        let small = reader.decode().ok()?.thumbnail(160, 160).to_rgba8();
+        let size = [usize::try_from(small.width()).ok()?, usize::try_from(small.height()).ok()?];
+        Some(ctx.load_texture(
+            format!("agent-file-{}", file.copy),
+            egui::ColorImage::from_rgba_unmultiplied(size, &small),
+            egui::TextureOptions::LINEAR,
+        ))
+    });
+    app.agent.thumbs.insert(file.copy.clone(), made.clone());
+    made
+}
+
+/// The side of an attached file's tile in the pane, points.
+const TILE: f32 = 56.0;
+
+/// One attached file in the box: its picture, or a tile with its kind, its name under it, and
+/// a button on its corner to take it off. Returns whether that was pressed.
+fn file_tile(app: &mut WordApp, ui: &mut Ui, t: &Tokens, file: &Attached, enabled: bool) -> bool {
+    let picture = thumbnail(app, ui.ctx(), file);
+    // The tile, and a line for the name under it: one piece of the row.
+    let (whole, hover) = ui.allocate_exact_size(egui::vec2(TILE + 6.0, TILE + 16.0), egui::Sense::hover());
+    let rect = egui::Rect::from_min_size(whole.min, egui::vec2(TILE, TILE));
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 6.0, t.panel);
+    match &picture {
+        Some(texture) => {
+            // The whole picture, in the tile's middle.
+            let size = texture.size_vec2();
+            let scale = (TILE / size.x).min(TILE / size.y).min(1.0);
+            let inner = egui::Rect::from_center_size(rect.center(), size * scale);
+            egui::Image::new(texture).corner_radius(4.0).paint_at(ui, inner);
+        }
+        None => {
+            let kind = Path::new(&file.name).extension().map(|e| clip(&e.to_string_lossy().to_uppercase(), 4)).unwrap_or_default();
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, kind, egui::FontId::proportional(12.0), t.text_dim);
+        }
+    }
+    painter.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    // Its name, cut to the tile's width; whole on hover.
+    let font = egui::FontId::proportional(10.0);
+    let mut shown = file.name.clone();
+    let fits = |text: &str| painter.layout_no_wrap(text.to_string(), font.clone(), t.text_dim).size().x <= TILE + 4.0;
+    while !fits(&shown) && shown.chars().count() > 2 {
+        let keep = shown.chars().count().saturating_sub(2);
+        shown = shown.chars().take(keep).chain(std::iter::once('…')).collect();
+    }
+    painter.text(egui::pos2(rect.left(), rect.bottom() + 2.0), egui::Align2::LEFT_TOP, shown, font, t.text_dim);
+    hover.on_hover_text(&file.name);
+    // Off again: a small round button on the tile's corner.
+    let corner = egui::Rect::from_center_size(rect.right_top() + egui::vec2(-8.0, 8.0), egui::vec2(15.0, 15.0));
+    let remove = ui.interact(corner, ui.scope_id().with(("agent_file_off", &file.copy)), egui::Sense::click());
+    let fill = if remove.hovered() && enabled { t.hover } else { t.input };
+    painter.circle(corner.center(), 7.5, fill, egui::Stroke::new(1.0, t.border));
+    painter.text(corner.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(11.0), if enabled { t.text } else { t.text_disabled });
+    remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{} {}", tl!("Remove"), file.name)));
+    enabled && remove.on_hover_text(tl!("Take this file off the request")).clicked()
 }
 
 impl Agent {
@@ -317,10 +587,16 @@ pub enum Action {
     Send(String),
     Stop,
     New,
-    Allow { all: bool },
+    Allow {
+        all: bool,
+    },
     Decline,
     SignIn,
     SignOut,
+    /// Attach the file at this path.
+    Attach(PathBuf),
+    /// Take the n-th attached file off.
+    Detach(usize),
 }
 
 impl Agent {
@@ -365,6 +641,13 @@ pub fn reset(app: &mut WordApp) {
     a.entries.clear();
     a.session = None;
     a.prompt.clear();
+    a.attached.clear();
+    a.thumbs.clear();
+    a.files = 0;
+    // The files of the conversation that ended go with it.
+    if let Some(dir) = &app.services.agent_dir {
+        let _ = std::fs::remove_dir_all(dir.join(ATTACHMENTS));
+    }
 }
 
 /// Runs `claude <args>` on a worker and takes what it says about being signed in: `loggedIn`
@@ -456,7 +739,8 @@ pub fn sign_out(app: &mut WordApp, ctx: &egui::Context) {
 /// and without Claude Code or the document's channel.
 pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), String> {
     let text = text.trim();
-    if text.is_empty() {
+    // Files alone are a request too: "look at these".
+    if text.is_empty() && app.agent.attached.is_empty() {
         return Err("Type what you want done first.".into());
     }
     if busy(app) {
@@ -489,10 +773,21 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
         }
     };
     let session = app.agent.session.clone();
-    let (child, events) = start_turn(&binary, &cli, &dir, port, session.as_deref(), text, ctx.clone())?;
+    let files = std::mem::take(&mut app.agent.attached);
+    let model = app.agent.model.clone();
+    let started = start_turn(&binary, &cli, &dir, port, (session.as_deref(), &model), &request_text(text, &files), ctx.clone());
+    let (child, events) = match started {
+        Ok(started) => started,
+        Err(e) => {
+            // Not sent: the files stay with the request.
+            app.agent.attached = files;
+            return Err(e);
+        }
+    };
     let mark = app.session.undo_mark();
     let a = &mut app.agent;
-    a.say(Entry::User(text.to_string()));
+    let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+    a.say(Entry::User(if names.is_empty() { text.to_string() } else { format!("{text}\n[{}]", names.join(", ")).trim().to_string() }));
     a.writing.clear();
     a.allow_all = false;
     a.turn = Some(Turn { child, events, mark });
@@ -511,6 +806,13 @@ pub fn stop(app: &mut WordApp) {
             }
         }
         a.writing.clear();
+        // A text half typed stays as far as it got; its request is answered as stopped.
+        if let Some(typing) = a.typing.take() {
+            let _ = typing.reply.send(json!({"ok": false, "error": "the user stopped the agent"}));
+        }
+        for request in a.inbox.drain(..) {
+            let _ = request.reply.send(json!({"ok": false, "error": "the user stopped the agent"}));
+        }
         (a.turn.take(), waiting)
     };
     for w in waiting {
@@ -557,6 +859,12 @@ fn asks(app: &WordApp, request: &ControlRequest) -> bool {
 /// Runs a request of the agent's and answers it.
 fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
     let reply = request.reply.clone();
+    // A text of some length is typed in, a little each frame ([`type_on`]).
+    if let Some((params, rest)) = typed_text(request) {
+        app.agent.typing = Some(Typing { reply, params, rest, caret: None, last: Value::Null });
+        ctx.request_repaint();
+        return;
+    }
     match control::handle(app, ctx, request) {
         control::Outcome::Done(v) => {
             let _ = reply.send(v);
@@ -591,6 +899,11 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
             }
             Action::Decline => {
                 answer(app, ctx, false, false);
+                Ok(())
+            }
+            Action::Attach(path) => attach(app, &path).map(|_| ()),
+            Action::Detach(index) => {
+                detach(app, index);
                 Ok(())
             }
             Action::SignIn => sign_in(app),
@@ -662,18 +975,17 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
     if !events.is_empty() {
         ctx.request_repaint();
     }
-    // What it asks of the document.
-    let requests: Vec<ControlRequest> = {
-        let a = &app.agent;
-        let mut requests = Vec::new();
-        if let Some(channel) = &a.channel {
-            while let Ok(r) = channel.requests.try_recv() {
-                requests.push(r);
-            }
+    // What it asks of the document: one request at a time, and none while a text is typed.
+    if let Some(channel) = &app.agent.channel {
+        let mut came = Vec::new();
+        while let Ok(r) = channel.requests.try_recv() {
+            came.push(r);
         }
-        requests
-    };
-    for request in requests {
+        app.agent.inbox.extend(came);
+    }
+    while app.agent.typing.is_none()
+        && let Some(request) = app.agent.inbox.pop_front()
+    {
         if !request.start() {
             continue;
         }
@@ -700,6 +1012,8 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     }
+    // A text being typed goes on.
+    type_on(app, ctx);
 }
 
 /// Answer the request that waits first: allow it (and, with `all`, everything else this request
@@ -813,28 +1127,92 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
             });
             ui.add_space(4.0);
         }
+        let files = app.agent.attached.clone();
         let mut prompt = std::mem::take(&mut app.agent.prompt);
-        let hint = tl!("Ask about the document, or say what to change…");
-        let edit = ui.add_enabled(!running, egui::TextEdit::multiline(&mut prompt).desired_rows(3).desired_width(f32::INFINITY).hint_text(hint));
-        // Enter sends; Shift+Enter starts a new line.
-        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
         let mut send_now = false;
-        ui.horizontal(|ui| {
-            if running {
-                ui.spinner();
-                if ui.button(tl!("Stop")).clicked() {
-                    let _ = app.run("ui.agentStop", json!({}));
+        let mut enter = false;
+        // One rounded box: the files that go with the request, the text, and under it "+" (add
+        // a file), the model that answers, and Send.
+        egui::Frame::NONE
+            .fill(t.input)
+            .stroke(egui::Stroke::new(1.0, t.input_border))
+            .corner_radius(10.0)
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .show(ui, |ui| {
+                if !files.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, file) in files.iter().enumerate() {
+                            if file_tile(app, ui, &t, file, !running) {
+                                let _ = app.run("ui.agentDetach", json!({"index": i}));
+                            }
+                        }
+                    });
+                    ui.add_space(2.0);
                 }
-            } else if ui.add_enabled(!prompt.trim().is_empty(), egui::Button::new(tl!("Send"))).clicked() {
-                send_now = true;
-            }
+                let hint = tl!("Ask about the document, or say what to change…");
+                // Enter sends, and is taken before the box sees it (it would start a line);
+                // Shift+Enter is left to the box, which starts a new line under the caret.
+                let box_id = egui::Id::unique("agent_prompt_box");
+                if !running && ui.memory(|m| m.has_focus(box_id)) {
+                    enter = ui.input_mut(|i| {
+                        let plain = |e: &egui::Event| {
+                            matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. } if !modifiers.shift && !modifiers.alt && !modifiers.command)
+                        };
+                        let at = i.events.iter().position(plain);
+                        at.map(|at| i.events.remove(at)).is_some()
+                    });
+                }
+                ui.add_enabled(
+                    !running,
+                    egui::TextEdit::multiline(&mut prompt)
+                        .id(box_id)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY)
+                        .frame(egui::Frame::NONE)
+                        .hint_text(hint),
+                );
+                ui.horizontal(|ui| {
+                    let add = ui
+                        .add_enabled(!running, egui::Button::new(egui::RichText::new("+").size(16.0)).frame(false))
+                        .on_hover_text(tl!("Add a picture, a PDF, a document or a text file for the agent to read. Video and sound cannot be read."));
+                    add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !running, tl!("Add a file")));
+                    if add.clicked() {
+                        let _ = app.run("ui.agentAttach", json!({}));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if running {
+                            if ui.button(tl!("Stop")).clicked() {
+                                let _ = app.run("ui.agentStop", json!({}));
+                            }
+                            ui.spinner();
+                        } else if ui.add_enabled(!prompt.trim().is_empty() || !files.is_empty(), egui::Button::new(tl!("Send"))).clicked() {
+                            send_now = true;
+                        }
+                        // Which model answers: Claude Code's own choice, or one of its families.
+                        let model = app.agent.model.clone();
+                        let shown = MODELS.iter().find(|(id, _)| *id == model).map_or(MODELS[0].1, |(_, label)| label);
+                        let picker = craft_ui::ComboBox::from_id_salt("agent_model").selected_text(tl!(shown)).width(92.0).show_ui(ui, |ui| {
+                            for (id, label) in MODELS {
+                                if ui.selectable_label(id == model, tl!(label)).clicked() && id != model {
+                                    let _ = app.run("ui.agentModel", json!({"model": id}));
+                                }
+                            }
+                        });
+                        picker.response.on_hover_text(tl!("The model that answers the next request. Default is the one Claude Code is set to."));
+                    });
+                });
+            });
+        ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!entries.is_empty(), egui::Button::new(tl!("New Conversation")).small()).clicked() {
+                if ui
+                    .add_enabled(!entries.is_empty(), egui::Button::new(egui::RichText::new(tl!("New Conversation")).size(11.0)).frame(false))
+                    .clicked()
+                {
                     let _ = app.run("ui.agentNew", json!({}));
                 }
             });
         });
-        if (send_now || enter) && !running && !prompt.trim().is_empty() {
+        if (send_now || enter) && !running && (!prompt.trim().is_empty() || !files.is_empty()) {
             let text = prompt.trim_end_matches('\n').to_string();
             prompt.clear();
             if let Err(e) = app.run("ui.agentSend", json!({"text": text})) {
@@ -879,6 +1257,82 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
             ui.add(egui::Label::new(&writing).wrap());
         }
     });
+}
+
+/// The pane's commands (`ui.agent…`). Each is done at the next frame, where the window is at
+/// hand ([`drain`]); `None` for an id that is none of them.
+pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    let done = match id {
+        // AI Agent: each is done at the next frame, where the window is at hand
+        // (`agent::drain`).
+        "ui.agentPane" => {
+            let open = p.get("value").and_then(Value::as_bool).unwrap_or(!shown(app));
+            app.agent.act(Action::Show(open));
+            json!({"open": open})
+        }
+        "ui.agentSend" => {
+            let text = p.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
+            app.agent.act(Action::Send(text));
+            Value::Null
+        }
+        // A path attaches that file; none asks which (the file dialog).
+        "ui.agentAttach" => match p.get("path").and_then(Value::as_str) {
+            Some(path) => {
+                app.agent.act(Action::Attach(std::path::PathBuf::from(path)));
+                Value::Null
+            }
+            None => {
+                if let Some(pick_open) = &app.services.pick_open {
+                    if let Some(path) = pick_open("agentFile") {
+                        app.agent.act(Action::Attach(std::path::PathBuf::from(path)));
+                    }
+                } else if app.services.file_dialog.is_some() {
+                    let _ = app.ask_file(
+                        crate::file_dialogs::FileDialogRequest::Open { purpose: "agentFile".into() },
+                        crate::file_dialogs::AfterPick::AgentFile,
+                    );
+                }
+                Value::Null
+            }
+        },
+        "ui.agentModel" => {
+            if let Err(e) = set_model(app, p.get("model").and_then(Value::as_str).unwrap_or_default()) {
+                return Some(Err(e));
+            }
+            json!({"model": model(app)})
+        }
+        "ui.agentDetach" => {
+            let index = p.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()).unwrap_or(usize::MAX);
+            app.agent.act(Action::Detach(index));
+            Value::Null
+        }
+        "ui.agentStop" => {
+            app.agent.act(Action::Stop);
+            Value::Null
+        }
+        "ui.agentNew" => {
+            app.agent.act(Action::New);
+            Value::Null
+        }
+        "ui.agentAllow" => {
+            app.agent.act(Action::Allow { all: p.get("all").and_then(Value::as_bool).unwrap_or(false) });
+            Value::Null
+        }
+        "ui.agentDeny" => {
+            app.agent.act(Action::Decline);
+            Value::Null
+        }
+        "ui.agentSignIn" => {
+            app.agent.act(Action::SignIn);
+            Value::Null
+        }
+        "ui.agentSignOut" => {
+            app.agent.act(Action::SignOut);
+            Value::Null
+        }
+        _ => return None,
+    };
+    Some(Ok(done))
 }
 
 /// Where Anthropic says how to install Claude Code.

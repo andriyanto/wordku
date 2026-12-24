@@ -1329,6 +1329,8 @@ fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() 
 fn cover_page_import_copies_a_template_into_the_users_folder() {
     use egui_kittest::kittest::Queryable;
     let dir = std::env::temp_dir().join(format!("wordku-cover-import-{}", std::process::id()));
+    // A run that failed under the same process id may have left its files there.
+    let _ = std::fs::remove_dir_all(&dir);
     let (own, elsewhere) = (dir.join("own"), dir.join("elsewhere"));
     std::fs::create_dir_all(&own).unwrap();
     std::fs::create_dir_all(&elsewhere).unwrap();

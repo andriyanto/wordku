@@ -51,6 +51,8 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
         "font" => &[("Fonts", wordcraft_fonts::FONT_FILE_EXTS)],
         "sources" => &[("Word sources", &["xml"]), ("All files", &["*"])],
         "cover" => &[("Cover templates", &["docx", "dotx"])],
+        // AI Agent › Attach…: any file; what cannot be read is refused with the reason.
+        "agentFile" => &[("All files", &["*"])],
         "recipients" => &[("Recipient lists", wordcraft_engine::cmd::mailings::RECIPIENT_EXTENSIONS), ("All files", &["*"])],
         _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
     }
@@ -83,6 +85,8 @@ pub(crate) enum AfterPick {
     ComparePath { revised: bool },
     /// Copy the picked cover template into the user's cover folder (Cover Page › Import…).
     CoverTemplate,
+    /// AI Agent › Attach…: the file goes with the request being written.
+    AgentFile,
 }
 
 /// What to do once Save As has written the document.
@@ -288,6 +292,11 @@ impl WordApp {
             AfterPick::Recipients => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.load_recipients(json!({"path": path}))
+            }
+            AfterPick::AgentFile => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.agent.act(crate::agent::Action::Attach(std::path::PathBuf::from(&path)));
+                Ok(json!({"picked": true}))
             }
             AfterPick::CoverTemplate => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };

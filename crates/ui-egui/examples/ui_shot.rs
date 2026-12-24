@@ -71,7 +71,9 @@ fn main() {
     }
     // UI_SHOT_COVERS: the cover folders for Insert › Cover Page (a path list: installed, then own).
     let cover_dirs = std::env::var_os("UI_SHOT_COVERS").map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
-    let mut app = WordApp::new(Session::new(doc), Services { cover_dirs, ..Default::default() }).with_control(rx);
+    // UI_SHOT_AGENT_DIR: the AI Agent's folder (where attached files are copied).
+    let agent_dir = std::env::var_os("UI_SHOT_AGENT_DIR").map(std::path::PathBuf::from);
+    let mut app = WordApp::new(Session::new(doc), Services { cover_dirs, agent_dir, ..Default::default() }).with_control(rx);
     // The window as on macOS; `UI_SHOT_CAPTION=1` draws it as under a system caption (Windows, Linux).
     app.integrated_titlebar = std::env::var_os("UI_SHOT_CAPTION").is_none();
     if lines.first().is_some_and(|l| l.get("startScreen").is_some()) {
