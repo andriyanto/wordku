@@ -93,8 +93,25 @@ Kedalaman air diatur di Canvas › Channel dalam persen dari tinggi saluran (baw
 
 Simbol *(usulan)* hanya dikerjakan bila disetujui.
 
+## H. Electrical Engineering (24 Desember 2026)
+
+Kelompok **Electrical Engineering** di tab Canvas berisi 46 simbol, dengan kode `elec.…`. Aturan umumnya sama dengan simbol sipil: digambar dari geometri sendiri, ditempatkan pada titik acuan yang menempel ke titik snap, bisa diputar, dibalik, dan diberi label. Komponen yang dilalui kabel punya terminal di sisi kiri dan kanan bingkainya pada satu ketinggian, dan titik acuannya adalah terminal kiri.
+
+| Keluarga | Simbol |
+|---|---|
+| Sources | Cell, Battery, DC Source, AC Source, Current Source, Earth, Chassis Ground |
+| Passive Components | Resistor (kotak, IEC), Resistor (Zigzag), Variable Resistor, Potentiometer, Capacitor, Polarized Capacitor, Inductor, Transformer, Fuse, Lamp |
+| Switches and Protection | Switch (Open), Switch (Closed), Two-Way Switch, Push Button, Contact (Normally Open), Contact (Normally Closed), Relay Coil, Circuit Breaker, Isolator |
+| Semiconductors | Diode, LED, Zener Diode, Thyristor, NPN Transistor, PNP Transistor, Operational Amplifier |
+| Machines and Meters | Motor, Generator, Voltmeter, Ammeter, Wattmeter |
+| Installation | Socket Outlet, Wall Switch, Distribution Board, Antenna |
+| Wiring | Wire, Junction, Crossing (No Connection), Terminal |
+
+Belum termasuk: gerbang logika, simbol tiga fasa, dan simbol diagram satu garis.
+
 ## Referensi konvensi
 
 - Simbol tumpuan, beban, dan rangka batang mengikuti idealisasi yang umum di buku dan kuliah analisis struktur: sendi menahan dua arah geser, rol satu arah, dan jepit menahan geser serta putaran.
 - Garis titik-strip untuk garis as dan sumbu, serta garis tipis untuk arsiran, mengikuti jenis garis yang lazim pada gambar teknik (seri ISO 128). Isi standar ISO tidak disalin.
 - Kait sengkang 135° mengikuti praktik detail tulangan yang umum di Indonesia.
+- Simbol listrik mengikuti bentuk yang lazim di buku teks rangkaian listrik dan seri IEC 60617. Isi standar tidak disalin; gambarnya dibuat sendiri.

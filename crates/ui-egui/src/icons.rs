@@ -1084,6 +1084,14 @@ fn paint_view_and_tables(pen: &Pen, name: &str) -> bool {
             pen.line_c(&[(4.5, 14.0), (8.5, 8.0), (11.5, 11.5), (15.5, 6.0)], a);
         }
         // Civil Engineering: a pin support under a beam.
+        // Electrical symbols: a resistor's zigzag between its leads, over an earth.
+        "elecSymbols" => {
+            pen.line_c(&[(1.5, 7.0), (4.5, 7.0), (6.0, 4.0), (8.5, 10.0), (11.0, 4.0), (13.5, 10.0), (15.0, 7.0), (18.5, 7.0)], c);
+            pen.line_c(&[(10.0, 11.5), (10.0, 13.5)], a);
+            pen.line_c(&[(6.5, 13.5), (13.5, 13.5)], a);
+            pen.line_c(&[(8.0, 15.5), (12.0, 15.5)], a);
+            pen.line_c(&[(9.3, 17.5), (10.7, 17.5)], a);
+        }
         "support" => {
             pen.line_c(&[(2.0, 5.0), (18.0, 5.0)], c);
             pen.line(&[(10.0, 5.0), (6.0, 12.0), (14.0, 12.0), (10.0, 5.0)]);

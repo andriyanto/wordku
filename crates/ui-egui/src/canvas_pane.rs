@@ -110,7 +110,12 @@ fn member_name(c: &GroupChild) -> String {
     };
     let ShapeExtra { symbol, dimension, .. } = extra;
     if let Some(code) = symbol.map(|k| k.code()) {
-        let name = crate::ribbon::canvas::SYMBOL_GROUPS.iter().flat_map(|(_, list)| list.iter()).find(|(c, _)| *c == code).map(|(_, n)| *n);
+        let name = crate::ribbon::canvas::SYMBOL_GROUPS
+            .iter()
+            .chain(crate::ribbon::canvas::ELECTRICAL_GROUPS.iter())
+            .flat_map(|(_, list)| list.iter())
+            .find(|(c, _)| *c == code)
+            .map(|(_, n)| *n);
         return tl!(name.unwrap_or("Symbol")).into();
     }
     if dimension.is_some() {

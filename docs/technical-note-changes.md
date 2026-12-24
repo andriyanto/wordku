@@ -1329,3 +1329,30 @@ Limits, and what was not tried.
   of its shapes), and an object any part of which already shows is left where it is
   (`canvas::selected_object_rect`, `update_caret_scroll`). An object out of sight (picked from
   the Selection Pane, or by a command) is still scrolled to.
+
+## 68. Canvas › Electrical Engineering: circuit and installation symbols (24 December 2026)
+
+- Asked: a set of electrical symbols for sketches, beside the civil ones.
+- The Canvas tab has a group **Electrical Engineering** with a **Symbols** gallery of 46
+  symbols in seven families: sources (cell, battery, DC, AC and current source, earth, chassis
+  ground), passive components (resistor in both forms, variable resistor, potentiometer,
+  capacitor, polarized capacitor, inductor, transformer, fuse, lamp), switches and protection
+  (open and closed switch, two-way switch, push button, normally open and normally closed
+  contact, relay coil, circuit breaker, isolator), semiconductors (diode, LED, Zener diode,
+  thyristor, NPN and PNP transistor, operational amplifier), machines and meters (motor,
+  generator, voltmeter, ammeter, wattmeter), installation (socket outlet, wall switch,
+  distribution board, antenna) and wiring (wire, junction, crossing without connection,
+  terminal).
+- They are symbols like the civil ones: `SymbolKind` gained the kinds with codes `elec.…`
+  (`crates/doc/src/connector.rs`), placed by `canvas.symbol`, snapped by an anchor, rotated,
+  flipped, labelled, listed in the Canvas pane under their names, and saved as freeforms named
+  "Symbol elec.…". Their sizes, anchors and drawings are in
+  `crates/engine/src/cmd/canvas/electrical.rs`. A component on a wire has its terminals on the
+  left and right sides of its frame at one level, and its anchor is the left terminal, so
+  connectors and wires meet it on the snap grid.
+- The drawings are this project's own, of the forms the public standards and textbooks describe
+  (the rectangle resistor of IEC 60617 and the zigzag one are both offered). The letters of
+  meters and machines are strokes: a symbol is geometry only, so it needs no font.
+- Not done: values beside a component are typed as its label (Canvas › Label), not offered by
+  default; logic gates, three-phase and single-line (one-line diagram) symbols are not in this
+  set; wires do not join or break by themselves where they cross.
