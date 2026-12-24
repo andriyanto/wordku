@@ -171,6 +171,20 @@ pub(super) fn developer(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// The AI Agent tab: the pane where Claude Code answers and works on the document, and its
+/// sign-in. The name is WordKu's own; that it runs Claude Code is said in plain text.
+pub(super) fn agent(app: &mut WordApp, ui: &mut Ui) {
+    group(ui, "Agent", None, app, |ui, app| {
+        big(ui, app, "macros", "Agent\nPane", "ui.agentPane", json!({}), false);
+        big(ui, app, "newComment", "New\nConversation", "ui.agentNew", json!({}), false);
+        big(ui, app, "mediaStop", "Stop", "ui.agentStop", json!({}), false);
+    });
+    group(ui, "Sign-in", None, app, |ui, app| {
+        big(ui, app, "user", "Sign In…", "ui.agentSignIn", json!({}), false);
+        big(ui, app, "close", "Sign Out", "ui.agentSignOut", json!({}), false);
+    });
+}
+
 pub(super) fn help(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Help", None, app, |ui, app| {
         big(ui, app, "help", "Help", "ui.dialog", json!({"name": "about"}), false);

@@ -54,6 +54,7 @@ macro_rules! tl {
 
 pub mod a11y;
 pub mod a11y_pane;
+pub mod agent;
 pub mod async_saves;
 pub mod autoscroll;
 pub mod backstage;
@@ -692,6 +693,8 @@ pub struct WordApp {
     /// Language pack installs, the missing-pack bar ([`language_packs`]).
     pub(crate) packs_rt: language_packs::Runtime,
     control_rx: Option<std::sync::mpsc::Receiver<ControlRequest>>,
+    /// The AI Agent: its conversation, the run answering a request, and what waits to be allowed.
+    pub(crate) agent: agent::Agent,
     /// Admitted `ui.screenshot` requests: count/byte budgets, retries and completion slots.
     shots: control::Shots,
     /// Monotonic geometry epoch; any size/DPI/zoom/surface/document change increments it,

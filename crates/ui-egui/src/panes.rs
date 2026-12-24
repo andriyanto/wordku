@@ -68,6 +68,8 @@ pub enum Pane {
     /// The document's canvases and the shapes on the selected one, while a canvas is selected or
     /// View › Show › Canvas Pane keeps it open.
     Canvas,
+    /// AI Agent: the conversation with Claude Code about the open document.
+    Agent,
 }
 
 impl Pane {
@@ -86,6 +88,7 @@ impl Pane {
             Self::Comments => "Comments",
             Self::Formula => "Formula",
             Self::Canvas => "Canvas",
+            Self::Agent => "AI Agent",
         }
     }
 
@@ -104,6 +107,7 @@ impl Pane {
             Self::Comments => (Edge::End, 290.0),
             Self::Formula => (Edge::End, 270.0),
             Self::Canvas => (Edge::End, 260.0),
+            Self::Agent => (Edge::End, 340.0),
         };
         PaneState::docked(edge, width)
     }
@@ -124,10 +128,11 @@ impl Pane {
             Self::Comments => "comments",
             Self::Formula => "formula",
             Self::Canvas => "canvas",
+            Self::Agent => "agent",
         }
     }
 
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::SmartArtText,
         Self::Navigation,
         Self::Clipboard,
@@ -141,6 +146,7 @@ impl Pane {
         Self::Comments,
         Self::Formula,
         Self::Canvas,
+        Self::Agent,
     ];
 
     fn from_key(key: &str) -> Option<Self> {
@@ -160,7 +166,7 @@ impl Pane {
             Self::AltText => Some("view.altTextPane"),
             Self::FormatShape => Some("view.formatShapePane"),
             Self::Comments => Some("view.commentsPane"),
-            Self::RestrictEditing | Self::Proofing | Self::Formula | Self::Canvas => None,
+            Self::RestrictEditing | Self::Proofing | Self::Formula | Self::Canvas | Self::Agent => None,
         }
     }
 }
@@ -188,6 +194,7 @@ impl PaneContent<Pane> for Content<'_> {
             Pane::Comments => comments(app, ui),
             Pane::Formula => crate::formula_pane::body(app, ui),
             Pane::Canvas => crate::canvas_pane::body(app, ui),
+            Pane::Agent => crate::agent::pane(app, ui),
         })
     }
 

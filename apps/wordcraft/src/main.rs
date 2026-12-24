@@ -151,6 +151,7 @@ impl eframe::App for App {
         if let Some(key_file) = &self.2 {
             key_file.remove();
         }
+        control_server::remove_agent_keys();
     }
 }
 
@@ -223,6 +224,7 @@ fn schedule_macos_terminate(app: &mut WordApp, key_file: Option<&control_server:
     if let Some(key_file) = key_file {
         key_file.remove();
     }
+    control_server::remove_agent_keys();
     dispatch2::DispatchQueue::main().exec_async(|| {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
             objc2_app_kit::NSApplication::sharedApplication(mtm).terminate(None);
@@ -377,6 +379,15 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         // Personal templates live in `Templates` in the settings folder (#2852), made on first save.
         templates_dir: wordcraft_control_key::settings_dir().map(|d| d.join("Templates")),
         cover_dirs: covers::dirs(),
+        // AI Agent: Claude Code reaches the document through `wordku-cli mcp --connect`, on a
+        // control channel of its own, opened the first time something is sent.
+        agent_channel: Some(Box::new(|ctx| {
+            let (port, requests) = control_server::start_agent(ctx.clone(), wordcraft_control_key::settings_dir().as_deref())?;
+            Some(wordcraft_ui_egui::agent::AgentChannel { port, requests })
+        })),
+        agent_cli: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(if cfg!(windows) { "wordku-cli.exe" } else { "wordku-cli" }))),
+        agent_dir: wordcraft_control_key::settings_dir().map(|d| d.join("agent")),
+        agent_claude: None,
         animations_enabled: Some(animations::hook(ctx)),
         clipboard_text: Some(Box::new(clipboard::text)),
         clipboard_html: Some(Box::new(clipboard::html)),

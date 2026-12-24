@@ -66,7 +66,7 @@ use layout::{columns_items, margins_items, orientation_items};
 use mailings::mailings;
 use picture::picture_format;
 use references::{references, zotero};
-use review::{developer, help, review};
+use review::{agent, developer, help, review};
 #[cfg(test)]
 pub(crate) use shape::gradient_menu;
 use shape::shape_format;
@@ -494,6 +494,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         "View" => view(app, ui),
                         "Developer" => developer(app, ui),
                         "Zotero" => zotero(app, ui),
+                        "AI Agent" => agent(app, ui),
                         "Help" => help(app, ui),
                         "Table Design" => table_design(app, ui),
                         "Table Layout" => table_layout(app, ui),

@@ -156,7 +156,11 @@ impl Remote {
                 Ok(s) => {
                     s.set_nodelay(true).ok();
                     // The app answers within 60 s (its own timeout); leave headroom.
-                    s.set_read_timeout(Some(Duration::from_secs(90))).ok();
+                    // The AI Agent's channel answers only once the user allowed a change: its
+                    // MCP server is started with a longer wait (seconds, at most a day).
+                    let wait =
+                        std::env::var("WORDCRAFT_CONTROL_REPLY_SECS").ok().and_then(|v| v.parse::<u64>().ok()).map_or(90, |v| v.clamp(90, 86_400));
+                    s.set_read_timeout(Some(Duration::from_secs(wait))).ok();
                     self.send_key = may_send_key(&self.addr, s.peer_addr().ok());
                     let read = s.try_clone()?;
                     self.conn = Some((BufReader::new(read), s));

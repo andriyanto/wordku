@@ -107,6 +107,14 @@ pub struct Services {
     /// The folders Insert › Cover Page lists cover templates from, in the order shown: the ones
     /// installed with the app, then the user's own (last; the dialog names it).
     pub cover_dirs: Vec<std::path::PathBuf>,
+    /// AI Agent: opens the control channel the agent reaches the document through (desktop).
+    pub agent_channel: Option<crate::agent::OpenChannel>,
+    /// AI Agent: `wordku-cli`, whose `mcp --connect` is the MCP server Claude Code is given.
+    pub agent_cli: Option<std::path::PathBuf>,
+    /// AI Agent: the folder its configuration files are written to, and Claude Code runs in.
+    pub agent_dir: Option<std::path::PathBuf>,
+    /// AI Agent: Claude Code's program, when it is not to be looked for (tests).
+    pub agent_claude: Option<std::path::PathBuf>,
 }
 
 /// Files delivered asynchronously.
