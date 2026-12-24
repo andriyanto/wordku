@@ -1,0 +1,67 @@
+# Delete this repository's releases once they have been moved to andriyanto/wordku-release.
+#
+# Releases are published in andriyanto/wordku-release since 23 December 2026, and the earlier
+# ones (v1.0.0 to v1.4.0) are copied there by that repository's "Import releases from wordku"
+# workflow. This one is run afterwards, by the owner, from the Actions tab: type HAPUS to
+# confirm. A release is deleted only when andriyanto/wordku-release has a published release with
+# the same tag and the same files (names and sizes); any other is left and the run fails, saying
+# which. The tags stay: they mark the source each release was built from.
+#
+# Deleting a release cannot be undone here; the copy in andriyanto/wordku-release is what is left.
+# WordKu 1.4.0 and earlier look for updates among this repository's releases, so those versions
+# stop offering an update once the releases are gone.
+name: Remove moved releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type HAPUS to delete the releases that are in andriyanto/wordku-release"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: remove-moved-releases
+  cancel-in-progress: false
+
+jobs:
+  remove:
+    name: Remove
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HERE: ${{ github.repository }}
+      MOVED_TO: andriyanto/wordku-release
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Delete the releases that were moved
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "HAPUS" ]; then echo "::error::Nothing was deleted: type HAPUS to confirm."; exit 1; fi
+          work="$RUNNER_TEMP/moved"; mkdir -p "$work"
+          gh api --paginate "repos/$HERE/releases?per_page=100" | jq -s 'add' > "$work/here.json"
+          gh api --paginate "repos/$MOVED_TO/releases?per_page=100" | jq -s 'add | map(select(.draft | not))' > "$work/there.json"
+          # The files of release `$1` in the list `$2` as "size name" lines, sorted.
+          files() { jq -r --arg t "$1" '.[] | select(.tag_name == $t) | .assets[] | select(.state == "uploaded") | "\(.size) \(.name)"' "$2" | sort; }
+          kept=""
+          while read -r id tag; do
+            files "$tag" "$work/here.json" > "$work/old"
+            files "$tag" "$work/there.json" > "$work/new"
+            if [ ! -s "$work/new" ] || ! cmp -s "$work/old" "$work/new"; then
+              echo "::error::$tag is kept: $MOVED_TO has no published release $tag with the same files."
+              kept="$kept $tag"
+              continue
+            fi
+            gh api -X DELETE "repos/$HERE/releases/$id"
+            echo "$tag: release deleted here ($(wc -l < "$work/old") files are in $MOVED_TO); its tag stays."
+          done < <(jq -r '.[] | "\(.id) \(.tag_name)"' "$work/here.json")
+          {
+            echo "### Releases left in $HERE"
+            gh api --paginate "repos/$HERE/releases?per_page=100" | jq -rs 'add | if length == 0 then "None." else .[] | "- \(.tag_name)" end'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$kept" ]; then echo "::error::Kept:$kept"; exit 1; fi

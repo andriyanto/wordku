@@ -13,10 +13,10 @@
   <img src="docs/images/wordku.png" alt="WordKu dengan tab Home pada ribbon terbuka di atas dokumen contoh dua halaman. Panel Navigation di kiri berisi judul-judul dokumen, dan galeri Styles menampilkan pratinjau Normal, Heading 1, Title dan Subtitle." width="100%">
 </p>
 
-> **Rilis pertama bernama WordKu adalah v1.1.0.** Rilis v1.0.0 sampai v1.0.2 di halaman
-> [Releases](https://github.com/andriyanto/wordku/releases) masih bernama WordCraft; WordKu
-> terpasang sebagai aplikasi baru di sampingnya. Mulai 23 Desember 2026 rilis baru diterbitkan di
-> [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release/releases).
+> **Semua rilis ada di [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release/releases).**
+> Rilis pertama bernama WordKu adalah v1.1.0; rilis v1.0.0 sampai v1.0.2 masih bernama WordCraft,
+> dan WordKu terpasang sebagai aplikasi baru di sampingnya. Rilis sampai v1.4.0 semula terbit di
+> repo ini dan dipindahkan ke sana pada Desember 2026.
 
 ## Apa yang bisa dilakukan
 
