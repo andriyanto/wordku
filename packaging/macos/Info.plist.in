@@ -43,7 +43,7 @@
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © ArtCraft Team and the WordCraft contributors; WordKu modifications by andriyanto. MIT OR Apache-2.0.</string>
+  <string>Copyright © ArtCraft Team and the WordCraft contributors; WordKu modifications by andriyanto. GPL-3.0-or-later.</string>
 
   <!-- Documents WordKu opens (system type declarations). -->
   <key>CFBundleDocumentTypes</key>

@@ -15,7 +15,7 @@ priority: optional
 maintainer: ${WORDCRAFT_MAINTAINER}
 vendor: andriyanto
 homepage: https://github.com/andriyanto/wordku
-license: MIT OR Apache-2.0
+license: GPL-3.0-or-later
 description: |-
   Open-source, native word processor that works the way Word users expect.
   The ribbon, styles, tables, track changes, references and mail merge; reads

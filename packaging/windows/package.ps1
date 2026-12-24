@@ -127,7 +127,7 @@ if ($env:CRAFT_FONTS_DIR) {
 # ---- end font notices for the MSI --------------------------------------------------------------
 
 # ---- MSI ---------------------------------------------------------------------------------------
-# The installer's welcome page shows the license: build its RTF from LICENSE-MIT and LICENSE-APACHE
+# The installer's welcome page shows the license: build its RTF from LICENSE (the GNU GPL), LICENSE-MIT and LICENSE-APACHE
 # so it never drifts from them. Hard-wrapped lines are rejoined into paragraphs so the text wraps
 # to the dialog's width.
 function ConvertTo-RtfText([string] $Text) {
@@ -142,8 +142,8 @@ function ConvertTo-RtfText([string] $Text) {
 }
 $paragraphs = [System.Collections.Generic.List[string]]::new()
 $paragraphs.Add('\b WordKu\b0')
-$paragraphs.Add((ConvertTo-RtfText 'WordKu is dual-licensed under the MIT License or the Apache License, Version 2.0, at your option. Both license texts follow. Bundled fonts and other third-party material keep their own open licenses, listed in NOTICE and ATTRIBUTION.md at https://github.com/andriyanto/wordku.'))
-foreach ($file in 'LICENSE-MIT', 'LICENSE-APACHE') {
+$paragraphs.Add((ConvertTo-RtfText 'WordKu is free software under the GNU General Public License, version 3 or (at your option) any later version; it comes without any warranty. The parts that come from WordCraft were published under the MIT License or the Apache License, Version 2.0. The three license texts follow. Bundled fonts and other third-party material keep their own open licenses, listed in NOTICE and ATTRIBUTION.md at https://github.com/andriyanto/wordku.'))
+foreach ($file in 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE') {
   $title = $true  # each file opens with its license's name: show it bold
   foreach ($para in ((Get-Content -Raw (Join-Path $Root $file)) -split '\r?\n\s*\r?\n')) {
     $joined = (($para -split '\r?\n') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' '

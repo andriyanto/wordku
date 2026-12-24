@@ -211,10 +211,15 @@ didukung oleh ArtCraft Team; nama dan logo ArtCraft adalah merek dagang mereka d
 di sini. Perubahan teknis dibanding proyek asal dicatat di
 [docs/technical-note-changes.md](docs/technical-note-changes.md).
 
-Kode berlisensi ganda, pilih salah satu:
+WordKu adalah perangkat lunak bebas berlisensi
+[GNU General Public License versi 3 atau yang lebih baru](LICENSE) (`GPL-3.0-or-later`): siapa
+pun boleh memakai, mempelajari, mengubah, dan membagikannya, dengan syarat versi yang dibagikan
+tetap berlisensi GPL dan kode sumbernya ikut tersedia. WordKu diberikan tanpa jaminan apa pun.
 
-- [MIT](LICENSE-MIT)
-- [Apache License 2.0](LICENSE-APACHE)
+Sampai 24 Desember 2026 (versi 1.4.0 dan sebelumnya) WordKu berlisensi ganda MIT atau Apache 2.0;
+salinan yang diterima dengan lisensi itu tetap memakainya. Bagian yang berasal dari WordCraft
+diterbitkan pembuatnya dengan lisensi [MIT](LICENSE-MIT) atau [Apache 2.0](LICENSE-APACHE); kedua
+teks lisensi dan pemberitahuan hak ciptanya tetap disertakan.
 
 Hak cipta (c) 2026 ArtCraft Team dan para kontributor WordCraft; perubahan untuk WordKu: hak cipta
 (c) 2026 andriyanto dan para kontributor WordKu. Pemberitahuan yang diwajibkan lisensi pihak

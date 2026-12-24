@@ -1215,7 +1215,7 @@ fn about_dialog(ui: &mut Ui, d: &mut Dialog) -> bool {
             // The licences ask that the original copyright notice stay with the program.
             ui.label(
                 egui::RichText::new(tl!(
-                    "MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors; modifications by andriyanto."
+                    "GPL-3.0-or-later, without any warranty. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors; modifications by andriyanto."
                 ))
                 .small()
                 .weak(),

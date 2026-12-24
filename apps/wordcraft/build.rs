@@ -21,7 +21,7 @@ fn main() {
         .set("ProductName", "WordKu")
         .set("FileDescription", "WordKu word processor")
         .set("CompanyName", "andriyanto")
-        .set("LegalCopyright", "Copyright (c) ArtCraft Team and the WordCraft contributors; WordKu modifications by andriyanto. MIT OR Apache-2.0.")
+        .set("LegalCopyright", "Copyright (c) ArtCraft Team and the WordCraft contributors; WordKu modifications by andriyanto. GPL-3.0-or-later.")
         .set("OriginalFilename", "wordku.exe")
         .set("InternalName", "wordku");
     if let Err(e) = res.compile() {
