@@ -617,11 +617,9 @@ fn the_pane_asks_for_an_account_before_it_offers_the_box() {
 
 /// While the agent types, the page it writes on is the page that shows: the view goes down the
 /// pages with its caret, and the line being written stays in the upper part of the window, with
-/// the page below it in sight, not at the window's lower edge. The tokens line of a finished
-/// request is drawn in the pane.
+/// the page below it in sight, not at the window's lower edge.
 #[test]
 fn the_page_follows_the_agent_as_it_types() {
-    use egui_kittest::kittest::Queryable;
     let (tx, rx) = channel();
     let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
     app.ui.language = "en".into();
@@ -672,11 +670,25 @@ fn the_page_follows_the_agent_as_it_types() {
     // And the line being written did not sit at the lower edge: but for the frame in which it
     // starts a page, a good part of the page showed below it.
     assert!(low <= pages, "{low} frames of {} with the line at the lower edge", seen.len());
+}
 
-    // The pane, with a finished request's tokens.
-    h.state_mut().agent.say(Entry::Tokens(Usage { input: 7, cache_write: 3492, cache_read: 35012, output: 97 }));
-    h.state_mut().agent.signed_in = SignedIn::Yes;
-    h.state_mut().agent.act(Action::Show(true));
-    h.run_steps(4);
+/// The pane says what a finished request used, under its answer: the total, and the input and
+/// the output apart. (Claude Code here is a path nothing runs: the pane is only drawn.)
+#[test]
+fn the_pane_shows_the_tokens_a_request_used() {
+    use egui_kittest::kittest::Queryable;
+    let services = crate::Services { agent_claude: std::env::current_exe().ok(), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    app.ui.language = "en".into();
+    app.agent.signed_in = SignedIn::Yes;
+    app.agent.say(Entry::User("Write the report".into()));
+    app.agent.say(Entry::Agent("The report is written.".into()));
+    app.agent.say(Entry::Tokens(Usage { input: 7, cache_write: 3492, cache_read: 35012, output: 97 }));
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(340.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
+    h.run_steps(3);
+    assert!(h.query_by_label("The report is written.").is_some());
     assert!(h.query_by_label("Tokens used: 38,608 (input 38,511, output 97)").is_some(), "the pane says what the request used");
 }
