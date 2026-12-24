@@ -128,6 +128,10 @@ pub struct CanvasState {
     /// Set while a command runs for a mouse drag on a table: the pointer is already
     /// on the target, so the view stays put instead of following the caret (#1738).
     pub keep_view: bool,
+    /// Set for a frame in which the AI Agent wrote into the document: the view goes along with
+    /// its caret a page at a time, so the page being written shows, instead of holding the caret
+    /// at the window's lower edge.
+    pub(crate) follow_writer: bool,
     /// A heading navigation click aligns its page against the navigation pane, not just visible.
     pub(crate) nav_to_caret: bool,
     /// Touchpad travel not yet converted to an entire reading-column turn.
@@ -231,7 +235,7 @@ pub struct CanvasState {
     pub(crate) auto_scroll: crate::autoscroll::AutoScroll,
     /// The scroll offset and its maximum at the end of last frame.
     pub(crate) scroll_offset: egui::Vec2,
-    scroll_max: egui::Vec2,
+    pub(crate) scroll_max: egui::Vec2,
     /// Explicit scroll position to apply on the next frame (reading navigation buttons/keys, a
     /// window moving into another viewport).
     pub(crate) scroll_request: Option<egui::Vec2>,
@@ -399,6 +403,7 @@ impl Default for CanvasState {
             markup_facts: std::cell::Cell::new(None),
             scroll_to_caret: true,
             keep_view: false,
+            follow_writer: false,
             nav_to_caret: false,
             read_wheel_accum: 0.0,
             read_viewport: Settle::default(),
@@ -651,8 +656,12 @@ fn prepare_view(app: &mut WordApp, ui: &Ui, full: Rect, layout: &DocLayout) -> C
     CanvasView { area, hruler, vruler, paper, animate, zooming, hinted, opts, geo, dim_body, grid_story, caret, rescaled }
 }
 
+/// How close to the window's top the agent's line may come before the view moves up to it.
+const FOLLOW_MARGIN: f32 = 20.0;
+
 fn update_caret_scroll(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
     let mut target = None;
+    let following = std::mem::take(&mut app.canvas.follow_writer);
     if app.canvas.nav_to_caret {
         app.canvas.read_target_page = None;
         if let Some(c) = view.caret
@@ -673,6 +682,20 @@ fn update_caret_scroll(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
                 app.canvas.read_target_page = None;
                 app.canvas.scroll_request = Some(vec2((pr.left() - GAP).max(0.0), 0.0));
             }
+        }
+    } else if app.canvas.scroll_to_caret
+        && following
+        && !app.session.view.read_mode
+        && let Some(c) = view.caret
+        && let Some(pr) = view.geo.rects.get(c.page)
+    {
+        // The agent writes: its line stays in the upper part of the window. Once it is past
+        // three quarters of the way down (or above the top), the view moves so that it is a
+        // quarter of the way down, and the page it writes on shows below it.
+        let (top, bottom) = (pr.top() + c.top * view.geo.scale, pr.top() + (c.top + c.height) * view.geo.scale);
+        let (seen, height) = (app.canvas.scroll_offset.y, view.area.height());
+        if top < seen + FOLLOW_MARGIN || bottom > seen + height * 0.75 {
+            app.canvas.scroll_request = Some(vec2(app.canvas.scroll_offset.x, (top - height * 0.25).max(0.0)));
         }
     } else if app.canvas.scroll_to_caret
         && let Some(object) = selected_object_rect(app, view)

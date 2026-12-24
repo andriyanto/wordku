@@ -20,11 +20,21 @@ fn stream_lines_become_events() {
     assert!(parse_line(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"x","input":{}}]}}"#).is_empty());
     assert_eq!(
         parse_line(r#"{"type":"result","subtype":"success","is_error":false,"result":"All done","session_id":"abc-123"}"#),
-        [Event::Done { text: "All done".into(), failed: false, session: Some("abc-123".into()) }]
+        [Event::Done { text: "All done".into(), failed: false, session: Some("abc-123".into()), usage: None }]
     );
     assert_eq!(
         parse_line(r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}"#),
-        [Event::Done { text: "Not logged in".into(), failed: true, session: None }]
+        [Event::Done { text: "Not logged in".into(), failed: true, session: None, usage: None }]
+    );
+    // The tokens the run used, when its last line says so.
+    let counted = r#"{"type":"result","subtype":"success","is_error":false,"result":"Done","session_id":"s","total_cost_usd":0.025,"usage":{"input_tokens":7,"cache_creation_input_tokens":3492,"cache_read_input_tokens":35012,"output_tokens":97,"service_tier":"standard"}}"#;
+    let used = Usage { input: 7, cache_write: 3492, cache_read: 35012, output: 97 };
+    assert_eq!(parse_line(counted), [Event::Done { text: "Done".into(), failed: false, session: Some("s".into()), usage: Some(used) }]);
+    assert_eq!((used.input_total(), used.total()), (38511, 38608));
+    assert_eq!([grouped(0), grouped(999), grouped(1000), grouped(38608), grouped(1234567)], ["0", "999", "1,000", "38,608", "1,234,567"]);
+    assert_eq!(
+        parse_line(r#"{"type":"result","is_error":false,"result":"x","usage":{"input_tokens":"many","output_tokens":-3}}"#),
+        [Event::Done { text: "x".into(), failed: false, session: None, usage: None }]
     );
     assert!(parse_line(r#"{"type":"user","message":{"content":[]}}"#).is_empty());
     assert!(parse_line("Warning: not json").is_empty());
@@ -61,7 +71,7 @@ echo '{{"type":"system","subtype":"init","session_id":"s-1"}}'
 echo '{{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"Work"}}}}}}'
 while [ ! -e '{go}' ]; do sleep 0.02; done
 echo '{{"type":"assistant","parent_tool_use_id":null,"message":{{"content":[{{"type":"text","text":"Working on it."}}]}}}}'
-echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title is bold now.","session_id":"s-1"}}'
+echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title is bold now.","session_id":"s-1","usage":{{"input_tokens":12,"cache_creation_input_tokens":300,"cache_read_input_tokens":4000,"output_tokens":88}}}}'
 "#,
             dir = dir.display(),
             go = go.display()
@@ -208,6 +218,8 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
         })
         .collect();
     assert_eq!(said, ["Working on it.", "The title is bold now."]);
+    // The tokens the request used are the last thing the pane says of it.
+    assert_eq!(entries(&app).last(), Some(&Entry::Tokens(Usage { input: 12, cache_write: 300, cache_read: 4000, output: 88 })));
     assert!(app.agent.writing.is_empty());
     // Bold, italic and underline were three commands: one step to undo.
     assert_eq!(app.session.undo_mark(), undo_before + 1);
@@ -601,4 +613,70 @@ fn the_pane_asks_for_an_account_before_it_offers_the_box() {
     assert!(!work.join("api-key").exists() && !ready(h.state()));
     assert!(h.query_by_role(egui::accesskit::Role::MultilineTextInput).is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// While the agent types, the page it writes on is the page that shows: the view goes down the
+/// pages with its caret, and the line being written stays in the upper part of the window, with
+/// the page below it in sight, not at the window's lower edge. The tokens line of a finished
+/// request is drawn in the pane.
+#[test]
+fn the_page_follows_the_agent_as_it_types() {
+    use egui_kittest::kittest::Queryable;
+    let (tx, rx) = channel();
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    app.ui.language = "en".into();
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    app.agent.allow_all = true;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 1000.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(4);
+    assert!(h.state().canvas.scroll_offset.y < 1.0);
+    let report: String = (1..=150).map(|n| format!("Line {n} of the report the agent writes.\n")).collect();
+    let (request, reply) = ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": report}}));
+    tx.send(request).unwrap();
+    // How far the caret is from the lower edge of the pages' area, each frame.
+    let room_below = |app: &mut WordApp| {
+        let area = app.canvas.canvas_rect.unwrap();
+        let (at, height) = crate::canvas::caret_screen(app).unwrap();
+        (area.bottom() - (at.y + height), area.height())
+    };
+    // The frames in which the line being written sat low in the window although the view could
+    // still go down (at the end of the document's last page it cannot).
+    let (mut seen, mut low) = (Vec::new(), 0);
+    for _ in 0..3000 {
+        h.step();
+        let (offset, most) = (h.state().canvas.scroll_offset.y, h.state().canvas.scroll_max.y);
+        seen.push(offset);
+        let (room, area) = room_below(h.state_mut());
+        if room < area * 0.2 && offset < most - 1.0 {
+            low += 1;
+        }
+        if reply.try_recv().is_ok() {
+            break;
+        }
+    }
+    h.run_steps(4);
+    let pages = h.state_mut().session.layout().pages.len();
+    assert!(pages >= 3, "the report runs over several pages");
+    let end = h.state().canvas.scroll_offset.y;
+    assert!(end > 1500.0, "the view went down the pages with the text: {end}");
+    // It went there with the caret, not in one jump at the end.
+    let half = seen.get(seen.len() / 2).copied().unwrap_or_default();
+    assert!(half > 300.0 && half < end - 300.0, "half way through the view was half way down: {half} of {end}");
+    // And the line being written did not sit at the lower edge: but for the frame in which it
+    // starts a page, a good part of the page showed below it.
+    assert!(low <= pages, "{low} frames of {} with the line at the lower edge", seen.len());
+
+    // The pane, with a finished request's tokens.
+    h.state_mut().agent.say(Entry::Tokens(Usage { input: 7, cache_write: 3492, cache_read: 35012, output: 97 }));
+    h.state_mut().agent.signed_in = SignedIn::Yes;
+    h.state_mut().agent.act(Action::Show(true));
+    h.run_steps(4);
+    assert!(h.query_by_label("Tokens used: 38,608 (input 38,511, output 97)").is_some(), "the pane says what the request used");
 }
