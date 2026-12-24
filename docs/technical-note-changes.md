@@ -1290,3 +1290,18 @@ Limits, and what was not tried.
 - Nothing limits what Claude Code itself may do beyond its own rules for `-p` runs: its file
   and shell tools need an approval nobody can give there, so they are refused, and it is
   started in an empty folder.
+
+## 64. The macOS tests run on main, not on every pull request (24 December 2026)
+
+- Of the last 15 runs of the Printing workflow, 8 failed, each on `Print (macos-latest)` alone
+  and each the same way: the job was cancelled 15 minutes after it was made, with no runner
+  and not one step run. GitHub's note on those jobs: "The job was not acquired by Runner of
+  type hosted even after multiple attempts", and "Due to capacity constraints, jobs targeting
+  macOS arm64 runners may experience longer queue times." The 7 runs that got a runner passed:
+  nothing was wrong in the workflow or the tests.
+- `printing.yml` now runs Linux and Windows for a pull request, and macOS as well for a push to
+  `main` and for a run started by hand (the matrix is chosen by `github.event_name`). A pull
+  request is no longer red for a queue, and the macOS runners are asked about half as often.
+- The cost: what breaks only on macOS shows after the merge, on main's run. A branch can be
+  tried there first by starting the workflow by hand on it. A run on main can still end in the
+  same cancellation; it is run again by hand (there is no automatic retry).
