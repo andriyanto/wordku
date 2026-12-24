@@ -5408,3 +5408,42 @@ fn right_click_on_picked_shapes_offers_group_and_ungroup() {
     h.run_steps(3);
     assert_eq!(drawings(h.state()).iter().map(|(_, group)| *group).collect::<Vec<_>>(), [false, false], "two shapes again");
 }
+
+/// A click on a shape of a canvas leaves the page where it is. With the page wider than the
+/// window (zoomed in), selecting a shape scrolled across to the caret of the canvas's anchor,
+/// at the far end of a canvas as wide as the text, and the shape went out of sight.
+#[test]
+fn picking_a_shape_on_a_canvas_does_not_scroll_the_page_away() {
+    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    a.ui.language = "en".into();
+    a.run("insert.canvasBlock", json!({})).unwrap();
+    a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+    // The canvas's own selection, to pick its shape from later.
+    let on_canvas = a.session.sel.clone();
+    a.session.sel = wordcraft_engine::Selection::caret(a.session.doc.start_of(wordcraft_doc::StoryRef::Body));
+    a.run("view.zoom", json!({"value": 300})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 800.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(8);
+    assert!(h.state().canvas.scroll_max.x > 100.0, "the page is wider than the window: {:?}", h.state().canvas.scroll_max);
+    // The view at the page's left, where the shape is.
+    let top = h.state().canvas.scroll_offset.y;
+    h.state_mut().canvas.scroll_request = Some(egui::vec2(0.0, top));
+    h.run_steps(4);
+    let before = h.state().canvas.scroll_offset;
+    assert!(before.x < 1.0, "{before:?}");
+    // The shape is picked, as a click on it does.
+    h.state_mut().session.sel = on_canvas;
+    h.state_mut().run("select.member", json!({"index": 0})).unwrap();
+    assert!(wordcraft_engine::cmd::canvas::selected_member(&h.state().session).is_some());
+    h.state_mut().canvas.scroll_to_caret = true;
+    h.run_steps(8);
+    let after = h.state().canvas.scroll_offset;
+    assert!((after.x - before.x).abs() < 1.0 && (after.y - before.y).abs() < 1.0, "the page moved from {before:?} to {after:?}");
+}

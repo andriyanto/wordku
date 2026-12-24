@@ -1316,3 +1316,16 @@ Limits, and what was not tried.
   is signed in (`agent::watch`), and stops once it is: the button turns to Sign Out by itself.
   It looks whether or not the terminal could be opened (the user may sign in in their own). A
   look that could not be made leaves the state as it was. Check is still there.
+
+## 67. A click on a shape of a canvas no longer moves the page (24 December 2026)
+
+- Reported: with a canvas on the page, a click on a drawn symbol sometimes slid the page
+  sideways, and the symbol went out of sight. It happened where the page is wider than the
+  window (zoomed in, or with panes open).
+- Cause: after a selection the view is brought to the caret. For a picture, a shape or a canvas
+  the caret is that of the object's anchor, and for a canvas as wide as the text it sits at the
+  canvas's far end; the view scrolled across to it (in the test, 1438 points).
+- Now what is brought into view for such a selection is the object itself (the canvas, for one
+  of its shapes), and an object any part of which already shows is left where it is
+  (`canvas::selected_object_rect`, `update_caret_scroll`). An object out of sight (picked from
+  the Selection Pane, or by a command) is still scrolled to.
