@@ -163,7 +163,7 @@ fn start_turn(
     cli: &Path,
     dir: &Path,
     port: u16,
-    (session, model): (Option<&str>, &str),
+    (session, model, key): (Option<&str>, &str, Option<&str>),
     prompt: &str,
     wake: egui::Context,
 ) -> Result<(Child, Receiver<Event>), String> {
@@ -195,6 +195,12 @@ fn start_turn(
         c.args(["--model", model]);
     }
     // In a folder of its own: nothing of the user's is in reach of its file tools.
+    // The user's API key, when they gave WordKu one: handed to Claude Code in its environment,
+    // which is where it looks for a key. Without one, its own sign-in (or the user's own
+    // environment) decides.
+    if let Some(key) = key {
+        c.env("ANTHROPIC_API_KEY", key);
+    }
     c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().map_err(|e| format!("{}: {e}", binary.display()))?;
     // The request goes in on its input, which is then closed.
@@ -259,6 +265,79 @@ pub enum Entry {
         allowed: Option<bool>,
     },
     Error(String),
+}
+
+/// The file the user's API key is kept in: in the agent's folder under the settings folder,
+/// readable by the user alone (mode 0600; on Windows the profile folder's own protection), as
+/// Claude Code keeps its own credentials on Windows and Linux.
+fn key_file(app: &WordApp) -> Option<PathBuf> {
+    app.services.agent_dir.as_ref().map(|d| d.join("api-key"))
+}
+
+/// Whether `key` can be an API key: one word of printable ASCII of a key's length.
+fn key_shaped(key: &str) -> bool {
+    (20..=400).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// The API key the user gave WordKu, if there is one. It is read when a request is sent and
+/// handed to Claude Code; it is never shown, logged or sent anywhere by WordKu.
+fn api_key(app: &WordApp) -> Option<String> {
+    let text = std::fs::read_to_string(key_file(app)?).ok()?;
+    let key = text.trim();
+    key_shaped(key).then(|| key.to_string())
+}
+
+/// Whether the user gave WordKu an API key.
+pub fn has_api_key(app: &WordApp) -> bool {
+    api_key(app).is_some()
+}
+
+/// Keep `key` as the API key requests are sent with. A text that cannot be a key is refused.
+pub fn set_api_key(app: &mut WordApp, key: &str) -> Result<(), String> {
+    let key = key.trim();
+    if !key_shaped(key) {
+        return Err(tl!("That does not look like an API key: it is one word, without spaces.").to_string());
+    }
+    let path = key_file(app).ok_or("There is no settings folder to keep the key in.")?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    // Made anew, for the user alone, before the key goes in.
+    let _ = std::fs::remove_file(&path);
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let mut file = open.open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    file.write_all(key.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
+    app.agent.key_field.clear();
+    Ok(())
+}
+
+/// Forget the API key.
+pub fn remove_api_key(app: &mut WordApp) {
+    if let Some(path) = key_file(app) {
+        let _ = std::fs::remove_file(path);
+    }
+    app.agent.key_field.clear();
+}
+
+/// The ways Claude Code is given an account that are the user's own, set outside WordKu: with
+/// one of these in the environment a request can be answered though nobody signed in here.
+const OWN_ACCOUNT: [&str; 6] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+];
+
+/// Whether a request can be sent: Claude Code is signed in, or the user gave an API key (here,
+/// or in their environment). Until then the pane shows how to do one of the two, and no box
+/// to write in.
+pub fn ready(app: &WordApp) -> bool {
+    app.agent.signed_in == SignedIn::Yes || has_api_key(app) || OWN_ACCOUNT.iter().any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
 }
 
 /// The models offered: what `claude --model` is given (none for Claude Code's own choice) and
@@ -432,6 +511,8 @@ pub struct Agent {
     inbox: VecDeque<ControlRequest>,
     /// A text the agent is writing into the document, a little each frame.
     typing: Option<Typing>,
+    /// The API key being typed into the pane, until it is saved (then it is cleared).
+    key_field: String,
 }
 
 /// A `text.insert` of the agent's under way: written into the document a few characters a
@@ -782,6 +863,9 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
     if busy(app) {
         return Err("The agent is still answering.".into());
     }
+    if !ready(app) {
+        return Err("Sign in to Claude Code or paste an API key first.".into());
+    }
     let binary = binary(app).ok_or("Claude Code is not installed.")?;
     let cli = app
         .services
@@ -811,7 +895,8 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
     let session = app.agent.session.clone();
     let files = std::mem::take(&mut app.agent.attached);
     let model = app.agent.model.clone();
-    let started = start_turn(&binary, &cli, &dir, port, (session.as_deref(), &model), &request_text(text, &files), ctx.clone());
+    let key = api_key(app);
+    let started = start_turn(&binary, &cli, &dir, port, (session.as_deref(), &model, key.as_deref()), &request_text(text, &files), ctx.clone());
     let (child, events) = match started {
         Ok(started) => started,
         Err(e) => {
@@ -1085,6 +1170,53 @@ pub fn answer(app: &mut WordApp, ctx: &egui::Context, allow: bool, all: bool) {
     }
 }
 
+/// What the pane shows while there is no account to answer with: that one is needed, and the
+/// two ways to give one. Sign In… leaves it to Claude Code (a subscription, or a Console
+/// account); a pasted API key is kept by WordKu for the user and handed to Claude Code.
+fn account_needed(app: &mut WordApp, ui: &mut Ui, t: &Tokens) {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(tl!("Sign in or add an API key to use the agent.")).strong());
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new(tl!("With your Claude account")).size(11.5).color(t.text_dim));
+    ui.horizontal(|ui| {
+        if ui
+            .button(tl!("Sign In…"))
+            .on_hover_text(tl!("Claude Code signs you in, in a terminal window and your browser. WordKu never sees your account."))
+            .clicked()
+        {
+            let _ = app.run("ui.agentSignIn", json!({}));
+        }
+        if ui.small_button(tl!("Check")).on_hover_text(tl!("Look again whether Claude Code is signed in.")).clicked() {
+            app.agent.act(Action::Show(true));
+        }
+    });
+    ui.add_space(10.0);
+    ui.label(egui::RichText::new(tl!("Or with an API key")).size(11.5).color(t.text_dim));
+    let mut key = std::mem::take(&mut app.agent.key_field);
+    let field = egui::TextEdit::singleline(&mut key).password(true).desired_width(f32::INFINITY).hint_text(tl!("Paste your API key"));
+    let edit = ui.add(field);
+    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, tl!("API key")));
+    let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let save = ui.add_enabled(!key.trim().is_empty(), egui::Button::new(tl!("Save Key"))).clicked();
+    app.agent.key_field = key;
+    if (save || entered) && !app.agent.key_field.trim().is_empty() {
+        let key = std::mem::take(&mut app.agent.key_field);
+        if let Err(e) = app.run("ui.agentKey", json!({"key": key})) {
+            app.agent.say(Entry::Error(e));
+        }
+    }
+    ui.label(
+        egui::RichText::new(tl!("The key is kept on this computer, in a file only you can read, and given to Claude Code when a request is sent. Requests are billed to its account, by use."))
+            .size(11.0)
+            .color(t.text_dim),
+    );
+    // Why something was refused (a text that is no key, a sign-in that could not be started).
+    if let Some(Entry::Error(why)) = app.agent.entries.last() {
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(egui::RichText::new(why).color(ui.visuals().error_fg_color)).wrap());
+    }
+}
+
 /// The pane: who answers and whether it is signed in, the conversation, what waits to be
 /// allowed, and the box to type in.
 pub fn pane(app: &mut WordApp, ui: &mut Ui) {
@@ -1112,31 +1244,42 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
         ui.hyperlink_to(tl!("How to install Claude Code"), INSTALL_URL);
         return;
     }
+    let has_key = has_api_key(app);
+    if !ready(app) {
+        // No account yet: how to get one, and nothing to write in.
+        if checking && signed_in == SignedIn::Unknown {
+            ui.label(egui::RichText::new(tl!("Checking the sign-in…")).size(11.5));
+            return;
+        }
+        account_needed(app, ui, &t);
+        return;
+    }
     ui.horizontal(|ui| {
-        let status = match (checking, signed_in) {
-            (true, _) => tl!("Checking the sign-in…"),
-            (false, SignedIn::Yes) => tl!("Signed in to Claude Code"),
-            (false, SignedIn::No) => tl!("Not signed in to Claude Code"),
-            (false, SignedIn::Unknown) => tl!("Sign-in not checked"),
+        // A key comes before the sign-in: Claude Code uses it when it is given one.
+        let status = match (has_key, checking, signed_in) {
+            (true, _, _) => tl!("Using your API key"),
+            (false, true, _) => tl!("Checking the sign-in…"),
+            (false, false, SignedIn::Yes) => tl!("Signed in to Claude Code"),
+            (false, false, _) => tl!("Using the account set in your environment"),
         };
         ui.label(egui::RichText::new(status).size(11.5));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if signed_in == SignedIn::Yes {
-                if ui.small_button(tl!("Sign Out")).clicked() {
-                    let _ = app.run("ui.agentSignOut", json!({}));
+            if has_key {
+                if ui
+                    .small_button(tl!("Remove Key"))
+                    .on_hover_text(tl!("Forget the API key. Requests then go with Claude Code's own sign-in."))
+                    .clicked()
+                {
+                    let _ = app.run("ui.agentKeyRemove", json!({}));
                 }
-            } else if ui
-                .small_button(tl!("Sign In…"))
-                .on_hover_text(tl!("Claude Code signs you in, in a terminal window and your browser. WordKu never sees your account."))
-                .clicked()
-            {
-                let _ = app.run("ui.agentSignIn", json!({}));
-            }
-            if ui.small_button(tl!("Check")).on_hover_text(tl!("Look again whether Claude Code is signed in.")).clicked() {
-                app.agent.act(Action::Show(true));
+            } else if signed_in == SignedIn::Yes && ui.small_button(tl!("Sign Out")).clicked() {
+                let _ = app.run("ui.agentSignOut", json!({}));
             }
         });
     });
+    if has_key {
+        ui.label(egui::RichText::new(tl!("Requests are billed to the API key's account, by use.")).size(11.0).color(t.text_dim));
+    }
     ui.separator();
     // The box and its buttons keep their place at the bottom; the conversation takes the rest.
     egui::Panel::bottom("agent_prompt").frame(egui::Frame::NONE).show(ui, |ui| {
@@ -1369,6 +1512,17 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
         "ui.agentSignOut" => {
             app.agent.act(Action::SignOut);
             Value::Null
+        }
+        // The key is set at once (it needs no window): what was refused is the command's error.
+        "ui.agentKey" => {
+            if let Err(e) = set_api_key(app, p.get("key").and_then(Value::as_str).unwrap_or_default()) {
+                return Some(Err(e));
+            }
+            json!({"key": true})
+        }
+        "ui.agentKeyRemove" => {
+            remove_api_key(app);
+            json!({"key": false})
         }
         _ => return None,
     };
