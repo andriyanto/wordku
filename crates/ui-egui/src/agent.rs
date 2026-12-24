@@ -257,6 +257,103 @@ pub enum Entry {
     Error(String),
 }
 
+/// A file attached to a request: the name it was picked under and its copy in the agent's
+/// folder, which is what Claude Code reads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attached {
+    pub name: String,
+    /// The copy, relative to the folder Claude Code runs in.
+    pub copy: String,
+}
+
+/// At most this many files go with one request, none larger than [`MAX_ATTACHED_BYTES`].
+pub const MAX_ATTACHED: usize = 10;
+pub const MAX_ATTACHED_BYTES: u64 = 50 << 20;
+
+/// Sound and film: Claude Code reads pictures, PDFs and text, not these.
+const UNREADABLE: [&str; 18] =
+    ["mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v", "mpg", "mpeg", "3gp", "flv", "mp3", "wav", "m4a", "flac", "ogg", "aac", "wma"];
+/// Documents WordKu reads itself: attached as their text (Markdown), which Claude Code reads.
+const DOCUMENTS: [&str; 6] = ["docx", "dotx", "docm", "odt", "rtf", "doc"];
+
+/// Attach the file at `path` to the request being written. It is copied into the agent's own
+/// folder (Claude Code may read there without asking, and nowhere else): a picture, a PDF or
+/// a text file as it is, a document WordKu reads as its text. Video and sound are refused:
+/// Claude Code cannot read them.
+pub fn attach(app: &mut WordApp, path: &Path) -> Result<Attached, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("That is not a file.")?;
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if UNREADABLE.contains(&ext.as_str()) {
+        return Err(tl!("Claude Code cannot read video or sound files. Attach pictures, PDFs, documents or text.").to_string());
+    }
+    if app.agent.attached.len() >= MAX_ATTACHED {
+        return Err(crate::i18n::tn(
+            MAX_ATTACHED as u64,
+            "No more than {n} file goes with one request.",
+            "No more than {n} files go with one request.",
+        ));
+    }
+    let size = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
+    if !size.is_file() {
+        return Err(tl!("That is not a file.").to_string());
+    }
+    if size.len() > MAX_ATTACHED_BYTES {
+        return Err(format!("{name}: {}", tl!("the file is larger than 50 MB.")));
+    }
+    let dir = app.services.agent_dir.clone().ok_or("There is no settings folder for the agent's files.")?;
+    let folder = dir.join(ATTACHMENTS);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    // A plain name of its own in the folder: a number, then the file's letters and digits.
+    let plain: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+    let plain = clip(plain.trim_start_matches('.'), 80);
+    let number = app.agent.files.saturating_add(1);
+    let copy = if DOCUMENTS.contains(&ext.as_str()) {
+        let doc = wordcraft_engine::io::open_path(path).map_err(|e| format!("{name}: {e}"))?;
+        let text = wordcraft_engine::io::save_bytes("attached.md", &doc).map_err(|e| format!("{name}: {e}"))?;
+        let copy = format!("{number}-{plain}.md");
+        std::fs::write(folder.join(&copy), text).map_err(|e| format!("{name}: {e}"))?;
+        copy
+    } else {
+        let copy = format!("{number}-{plain}");
+        std::fs::copy(path, folder.join(&copy)).map_err(|e| format!("{name}: {e}"))?;
+        copy
+    };
+    app.agent.files = number;
+    let attached = Attached { name, copy: format!("{ATTACHMENTS}/{copy}") };
+    app.agent.attached.push(attached.clone());
+    Ok(attached)
+}
+
+/// Take the `index`-th attached file off the request being written (its copy goes too).
+pub fn detach(app: &mut WordApp, index: usize) {
+    if index < app.agent.attached.len() {
+        let gone = app.agent.attached.remove(index);
+        if let Some(dir) = &app.services.agent_dir {
+            let _ = std::fs::remove_file(dir.join(&gone.copy));
+        }
+    }
+}
+
+/// The files attached to the request being written.
+pub fn attached(app: &WordApp) -> Vec<Attached> {
+    app.agent.attached.clone()
+}
+
+/// The folder of attached files, inside the folder Claude Code runs in.
+const ATTACHMENTS: &str = "attachments";
+
+/// What a request says to Claude Code: the user's words, then where the attached files are.
+fn request_text(text: &str, attached: &[Attached]) -> String {
+    if attached.is_empty() {
+        return text.to_string();
+    }
+    let mut out = format!("{text}\n\nFiles attached to this request, in your working folder. Read each one with the Read tool before you answer:\n");
+    for a in attached {
+        out.push_str(&format!("- {} (attached as \"{}\")\n", a.copy, a.name));
+    }
+    out
+}
+
 /// A request of the agent's that waits for the user.
 struct Waiting {
     request: ControlRequest,
@@ -292,6 +389,11 @@ pub struct Agent {
     checking: Option<Receiver<SignedIn>>,
     /// What the user asked for since the last frame.
     actions: Vec<Action>,
+    /// The files attached to the request being written: sent with it, then kept in the agent's
+    /// folder for the rest of the conversation.
+    attached: Vec<Attached>,
+    /// How many files this conversation has taken: the next one's number.
+    files: usize,
 }
 
 impl Agent {
@@ -317,10 +419,16 @@ pub enum Action {
     Send(String),
     Stop,
     New,
-    Allow { all: bool },
+    Allow {
+        all: bool,
+    },
     Decline,
     SignIn,
     SignOut,
+    /// Attach the file at this path.
+    Attach(PathBuf),
+    /// Take the n-th attached file off.
+    Detach(usize),
 }
 
 impl Agent {
@@ -365,6 +473,12 @@ pub fn reset(app: &mut WordApp) {
     a.entries.clear();
     a.session = None;
     a.prompt.clear();
+    a.attached.clear();
+    a.files = 0;
+    // The files of the conversation that ended go with it.
+    if let Some(dir) = &app.services.agent_dir {
+        let _ = std::fs::remove_dir_all(dir.join(ATTACHMENTS));
+    }
 }
 
 /// Runs `claude <args>` on a worker and takes what it says about being signed in: `loggedIn`
@@ -456,7 +570,8 @@ pub fn sign_out(app: &mut WordApp, ctx: &egui::Context) {
 /// and without Claude Code or the document's channel.
 pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), String> {
     let text = text.trim();
-    if text.is_empty() {
+    // Files alone are a request too: "look at these".
+    if text.is_empty() && app.agent.attached.is_empty() {
         return Err("Type what you want done first.".into());
     }
     if busy(app) {
@@ -489,10 +604,20 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
         }
     };
     let session = app.agent.session.clone();
-    let (child, events) = start_turn(&binary, &cli, &dir, port, session.as_deref(), text, ctx.clone())?;
+    let files = std::mem::take(&mut app.agent.attached);
+    let started = start_turn(&binary, &cli, &dir, port, session.as_deref(), &request_text(text, &files), ctx.clone());
+    let (child, events) = match started {
+        Ok(started) => started,
+        Err(e) => {
+            // Not sent: the files stay with the request.
+            app.agent.attached = files;
+            return Err(e);
+        }
+    };
     let mark = app.session.undo_mark();
     let a = &mut app.agent;
-    a.say(Entry::User(text.to_string()));
+    let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+    a.say(Entry::User(if names.is_empty() { text.to_string() } else { format!("{text}\n[{}]", names.join(", ")).trim().to_string() }));
     a.writing.clear();
     a.allow_all = false;
     a.turn = Some(Turn { child, events, mark });
@@ -591,6 +716,11 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
             }
             Action::Decline => {
                 answer(app, ctx, false, false);
+                Ok(())
+            }
+            Action::Attach(path) => attach(app, &path).map(|_| ()),
+            Action::Detach(index) => {
+                detach(app, index);
                 Ok(())
             }
             Action::SignIn => sign_in(app),
@@ -813,6 +943,20 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
             });
             ui.add_space(4.0);
         }
+        // The files that go with the request, each with a way to take it off again.
+        let files = app.agent.attached.clone();
+        if !files.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                for (i, file) in files.iter().enumerate() {
+                    let chip =
+                        ui.add_enabled(!running, egui::Button::new(egui::RichText::new(format!("{}  ×", clip(&file.name, 40))).size(11.0)).small());
+                    if chip.on_hover_text(tl!("Take this file off the request")).clicked() {
+                        let _ = app.run("ui.agentDetach", json!({"index": i}));
+                    }
+                }
+            });
+            ui.add_space(2.0);
+        }
         let mut prompt = std::mem::take(&mut app.agent.prompt);
         let hint = tl!("Ask about the document, or say what to change…");
         let edit = ui.add_enabled(!running, egui::TextEdit::multiline(&mut prompt).desired_rows(3).desired_width(f32::INFINITY).hint_text(hint));
@@ -825,8 +969,16 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                 if ui.button(tl!("Stop")).clicked() {
                     let _ = app.run("ui.agentStop", json!({}));
                 }
-            } else if ui.add_enabled(!prompt.trim().is_empty(), egui::Button::new(tl!("Send"))).clicked() {
-                send_now = true;
+            } else {
+                if ui.add_enabled(!prompt.trim().is_empty() || !files.is_empty(), egui::Button::new(tl!("Send"))).clicked() {
+                    send_now = true;
+                }
+                let attach = ui
+                    .button(tl!("Attach…"))
+                    .on_hover_text(tl!("Add a picture, a PDF, a document or a text file for the agent to read. Video and sound cannot be read."));
+                if attach.clicked() {
+                    let _ = app.run("ui.agentAttach", json!({}));
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(!entries.is_empty(), egui::Button::new(tl!("New Conversation")).small()).clicked() {
@@ -834,7 +986,7 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                 }
             });
         });
-        if (send_now || enter) && !running && !prompt.trim().is_empty() {
+        if (send_now || enter) && !running && (!prompt.trim().is_empty() || !files.is_empty()) {
             let text = prompt.trim_end_matches('\n').to_string();
             prompt.clear();
             if let Err(e) = app.run("ui.agentSend", json!({"text": text})) {

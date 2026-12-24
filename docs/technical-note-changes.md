@@ -1235,6 +1235,20 @@ How a request runs (`crates/ui-egui/src/agent.rs`).
   own commands (`ui.agent…`) are refused on the channel: the agent cannot allow itself.
 - What one request changed is one step to undo. Stop ends Claude Code and declines what waits.
 
+Files with a request (**Attach…**, `ui.agentAttach`, `agent::attach`).
+
+- A file attached to the request being written is copied into `<settings>/agent/attachments`,
+  under a number and a plain name, and the request tells Claude Code where the copies are.
+  That folder is inside the one Claude Code runs in, the only place it may read without an
+  approval; nothing is said of where the file came from, and no other folder is opened to it.
+- A picture, a PDF or a text file is copied as it is. A document WordKu reads (.docx, .dotx,
+  .docm, .odt, .rtf, .doc) is attached as its text, in Markdown: Claude Code cannot open those.
+- **Video and sound are refused, with the reason**: Claude Code reads pictures, PDFs and text,
+  and a film it cannot read would only look attached.
+- At most 10 files a request, 50 MB each. A file's name in the pane takes it off again. The
+  copies stay for the conversation (a later request may speak of them) and go with New
+  Conversation.
+
 Limits, and what was not tried.
 
 - **It has not been run against a real Claude Code.** The tests use a script that answers in

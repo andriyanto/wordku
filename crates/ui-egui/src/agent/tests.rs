@@ -231,3 +231,101 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     assert!(entries(&app).is_empty() && !shown(&app));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Files attached to a request are copied into the agent's own folder and named in what Claude
+/// Code is sent: a picture as it is, a Word document as its text. Video and sound are refused,
+/// as are too many files; a file can be taken off again, and a new conversation removes them.
+#[cfg(unix)]
+#[test]
+fn attached_files_go_with_the_request() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("claude");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncat > '{}/prompt'\necho '{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Seen.\",\"session_id\":\"s-9\"}}'\n",
+            dir.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let work = dir.join("work");
+    let services = crate::Services {
+        agent_channel: Some(Box::new(|_| {
+            let (tx, rx) = channel();
+            // Kept open for the test's length.
+            std::mem::forget(tx);
+            Some(AgentChannel { port: 45_679, requests: rx })
+        })),
+        agent_cli: Some(script.clone()),
+        agent_dir: Some(work.clone()),
+        agent_claude: Some(script.clone()),
+        // Attach… with no path asks which file.
+        pick_open: Some(Box::new({
+            let dir = dir.clone();
+            move |purpose| (purpose == "agentFile").then(|| dir.join("notes.txt").to_string_lossy().into_owned())
+        })),
+        ..Default::default()
+    };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let ctx = egui::Context::default();
+    // The files: a picture, a Word document, a text file, a film.
+    let picture = dir.join("Site photo (1).png");
+    std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
+    let document = dir.join("Brief.docx");
+    wordcraft_engine::io::save_path(&document, &wordcraft_doc::Document::from_text("The brief's first line")).unwrap();
+    std::fs::write(dir.join("notes.txt"), "plain notes").unwrap();
+    let film = dir.join("walkthrough.MP4");
+    std::fs::write(&film, "x").unwrap();
+
+    let a = attach(&mut app, &picture).unwrap();
+    assert_eq!((a.name.as_str(), a.copy.as_str()), ("Site photo (1).png", "attachments/1-Site_photo__1_.png"));
+    assert_eq!(std::fs::read(work.join(&a.copy)).unwrap(), [0x89, b'P', b'N', b'G'], "copied as it is");
+    let b = attach(&mut app, &document).unwrap();
+    assert_eq!(b.copy, "attachments/2-Brief.docx.md");
+    assert!(std::fs::read_to_string(work.join(&b.copy)).unwrap().contains("The brief's first line"), "a document goes as its text");
+    let refused = attach(&mut app, &film).unwrap_err();
+    assert!(refused.contains("video"), "{refused}");
+    assert!(attach(&mut app, &dir.join("missing.pdf")).is_err());
+    assert_eq!(attached(&app).len(), 2);
+    // Attach… asks which file; a click on a file's name takes it off, copy and all.
+    app.run("ui.agentAttach", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(attached(&app).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Site photo (1).png", "Brief.docx", "notes.txt"]);
+    app.run("ui.agentDetach", json!({"index": 1})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(attached(&app).len(), 2);
+    assert!(!work.join(&b.copy).exists());
+    // No more than ten go with one request.
+    for _ in 0..MAX_ATTACHED - 2 {
+        attach(&mut app, &picture).unwrap();
+    }
+    assert!(attach(&mut app, &picture).is_err());
+    while attached(&app).len() > 2 {
+        detach(&mut app, 2);
+    }
+
+    // Sent: the request names the copies, and the conversation the files.
+    app.run("ui.agentSend", json!({"text": "What is in these?"})).unwrap();
+    for _ in 0..600 {
+        drain(&mut app, &ctx);
+        if !busy(&app) && entries(&app).len() >= 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    let prompt = std::fs::read_to_string(dir.join("prompt")).unwrap();
+    assert!(prompt.starts_with("What is in these?\n\nFiles attached to this request"), "{prompt}");
+    assert!(prompt.contains("- attachments/1-Site_photo__1_.png (attached as \"Site photo (1).png\")"), "{prompt}");
+    assert!(prompt.contains("- attachments/3-notes.txt"), "{prompt}");
+    assert_eq!(entries(&app), [Entry::User("What is in these?\n[Site photo (1).png, notes.txt]".into()), Entry::Agent("Seen.".into())]);
+    assert!(attached(&app).is_empty(), "they went with the request");
+    assert!(work.join("attachments/1-Site_photo__1_.png").exists(), "and stay for the conversation");
+    // A new conversation removes them.
+    reset(&mut app);
+    assert!(!work.join("attachments").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
