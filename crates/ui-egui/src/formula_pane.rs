@@ -26,8 +26,10 @@ fn block_start(app: &WordApp) -> Option<Pos> {
 }
 
 /// Whether the pane shows: kept open, or opened by the block the caret is in and not closed for it.
+/// A block the agent is writing in does not open it (`agent::working_here`).
 pub(crate) fn shown(app: &WordApp) -> bool {
-    app.session.view.formula_pane || block_start(app).is_some_and(|b| app.canvas.formula_pane_closed_for.as_ref() != Some(&b))
+    app.session.view.formula_pane
+        || (!crate::agent::working_here(app) && block_start(app).is_some_and(|b| app.canvas.formula_pane_closed_for.as_ref() != Some(&b)))
 }
 
 /// Forgets the block the pane was closed for once the caret has left it, so the next block opens
