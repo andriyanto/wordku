@@ -993,6 +993,8 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
     if !ready(app) {
         return Err("Sign in to Claude Code or paste an API key first.".into());
     }
+    // A new request: the page goes along with what the agent writes again.
+    app.canvas.follow_paused = false;
     let binary = binary(app).ok_or("Claude Code is not installed.")?;
     let cli = app
         .services

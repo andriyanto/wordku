@@ -731,6 +731,78 @@ fn the_page_follows_the_agent_as_it_types() {
     assert!(low <= pages, "{low} frames of {} with the line at the lower edge", seen.len());
 }
 
+/// The user scrolls back up while the agent types: the page stays where they put it. It was
+/// pulled back down to the agent's line in the very next frame, against the wheel, for as long
+/// as the agent wrote. The next request sent follows the agent again.
+#[test]
+fn the_page_stays_where_the_user_scrolled_it_while_the_agent_types() {
+    let (tx, rx) = channel();
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    app.ui.language = "en".into();
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    app.agent.allow_all = true;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 1000.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(4);
+    let report: String = (1..=150).map(|n| format!("Line {n} of the report the agent writes.\n")).collect();
+    let (request, reply) = ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": report}}));
+    tx.send(request).unwrap();
+    // The agent types until the view has gone well down the first page.
+    for _ in 0..3000 {
+        h.step();
+        if h.state().canvas.scroll_offset.y > 600.0 {
+            break;
+        }
+    }
+    let followed = h.state().canvas.scroll_offset.y;
+    assert!(followed > 600.0, "the view went down with the agent: {followed}");
+    assert!(reply.try_recv().is_err(), "the agent is still typing");
+    // The user turns the wheel up, over the page.
+    let over_page = h.state().canvas.canvas_rect.unwrap().center();
+    h.event(egui::Event::PointerMoved(over_page));
+    h.step();
+    for _ in 0..6 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 3.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.step();
+    }
+    h.run_steps(30);
+    let put = h.state().canvas.scroll_offset.y;
+    assert!(put < followed - 100.0, "the wheel moved the page up: {followed} -> {put}");
+    // The agent goes on typing to the end; the page stays where the user put it.
+    let mut most = put;
+    let mut done = false;
+    for _ in 0..3000 {
+        h.step();
+        most = most.max(h.state().canvas.scroll_offset.y);
+        if reply.try_recv().is_ok() {
+            done = true;
+            break;
+        }
+    }
+    h.run_steps(4);
+    assert!(done, "the agent typed all of it");
+    assert!(h.state_mut().session.layout().pages.len() >= 3);
+    most = most.max(h.state().canvas.scroll_offset.y);
+    assert!(most <= put + 1.0, "the page stayed where the user scrolled it: {put}, then {most}");
+    // A new request is followed again.
+    assert!(h.state().canvas.follow_paused);
+    h.state_mut().agent.signed_in = SignedIn::Yes;
+    let _ = send(h.state_mut(), &egui::Context::default(), "Go on");
+    assert!(!h.state().canvas.follow_paused, "the next request goes along with the agent again");
+}
+
 /// The pane says what a finished request used, under its answer: the total, and the input and
 /// the output apart. (Claude Code here is a path nothing runs: the pane is only drawn.)
 #[test]

@@ -35,6 +35,9 @@ pub fn nearest_page(rects: &[Rect], p: Pos2) -> Option<usize> {
 pub(super) fn scrollbar_page_tip(app: &mut WordApp, ui: &Ui, scroll: egui::Id, rects: &[Rect], bands: &[(f32, f32)], pages: usize) {
     // egui's scroll bars sense under the scroll area's id with the axis (1: vertical).
     let dragged = ui.ctx().is_being_dragged(scroll.with(1usize));
+    if dragged || ui.ctx().is_being_dragged(scroll.with(0usize)) {
+        app.canvas.follow_paused = true;
+    }
     app.canvas.scrollbar_page =
         (dragged && !rects.is_empty() && pages > 0).then(|| top_page(rects, bands, app.canvas.scroll_offset.y).min(pages - 1));
     let (Some(page), Some(at)) = (app.canvas.scrollbar_page, ui.ctx().pointer_latest_pos()) else { return };

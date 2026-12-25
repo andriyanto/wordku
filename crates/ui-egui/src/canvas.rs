@@ -132,6 +132,10 @@ pub struct CanvasState {
     /// its caret a page at a time, so the page being written shows, instead of holding the caret
     /// at the window's lower edge.
     pub(crate) follow_writer: bool,
+    /// The user scrolled or zoomed the page by hand since the last request to the AI Agent
+    /// was sent: the view stays where they put it instead of going along with the agent, which
+    /// pulled the page back under the wheel many times a second. The next request follows again.
+    pub(crate) follow_paused: bool,
     /// A heading navigation click aligns its page against the navigation pane, not just visible.
     pub(crate) nav_to_caret: bool,
     /// Touchpad travel not yet converted to an entire reading-column turn.
@@ -404,6 +408,7 @@ impl Default for CanvasState {
             scroll_to_caret: true,
             keep_view: false,
             follow_writer: false,
+            follow_paused: false,
             nav_to_caret: false,
             read_wheel_accum: 0.0,
             read_viewport: Settle::default(),
@@ -607,6 +612,7 @@ fn prepare_view(app: &mut WordApp, ui: &Ui, full: Rect, layout: &DocLayout) -> C
             (app.canvas.scale / PX_PER_PT * zoom_delta * 100.0).clamp(if read_mode { 75.0 } else { 10.0 }, if read_mode { 150.0 } else { 500.0 });
         let id = if read_mode { "view.readTextSize" } else { "view.zoom" };
         app.canvas.wheel.cancel();
+        app.canvas.follow_paused = true;
         let _ = app.run(id, json!({"value": pct}));
     }
     let avail = if read_mode { area.size() } else { area.size() - vec2(SCROLLBAR, 0.0) };
@@ -662,6 +668,11 @@ const FOLLOW_MARGIN: f32 = 20.0;
 fn update_caret_scroll(app: &mut WordApp, view: &CanvasView) -> Option<Rect> {
     let mut target = None;
     let following = std::mem::take(&mut app.canvas.follow_writer);
+    if following && app.canvas.follow_paused && !app.canvas.nav_to_caret {
+        // The user is looking at another place while the agent writes: the view stays there.
+        app.canvas.scroll_to_caret = false;
+        return None;
+    }
     if app.canvas.nav_to_caret {
         app.canvas.read_target_page = None;
         if let Some(c) = view.caret
@@ -804,6 +815,9 @@ fn scroll_motion(app: &mut WordApp, ui: &Ui, full: Rect, view: &CanvasView) -> S
 /// scrolling is applied (Synchronous Scrolling, #322): what the window scrolls beyond it is its own.
 fn configure_scroll_area(app: &mut WordApp, ui: &Ui, view: &CanvasView, motion: ScrollMotion) -> (egui::ScrollArea, f32) {
     let delta = motion.wheel + motion.auto + motion.middle;
+    if motion.wheel != egui::Vec2::ZERO || motion.middle != egui::Vec2::ZERO {
+        app.canvas.follow_paused = true;
+    }
     // The canvas scrolls itself on wheel/touchpad input (crate::scroll): touchpads 1:1 with
     // momentum, wheel notches eased in (or all at once with animation effects off). Applied
     // before drawing, so it shows this frame. In reading mode, wheel and touchpad events turn
