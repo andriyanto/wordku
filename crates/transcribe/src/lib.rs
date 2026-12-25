@@ -14,6 +14,7 @@
 pub mod audio;
 pub mod decoder;
 pub mod mel;
+pub mod models;
 pub mod sampling;
 
 use std::path::Path;

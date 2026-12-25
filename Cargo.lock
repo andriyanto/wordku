@@ -7699,6 +7699,8 @@ dependencies = [
  "wordcraft-fonts",
  "wordcraft-mcp",
  "wordcraft-render",
+ "wordcraft-transcribe",
+ "wordcraft-update",
  "wordcraft-zotero",
  "zip",
 ]

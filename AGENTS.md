@@ -106,7 +106,7 @@ Typing, Enter, Backspace, Tab, lists, AutoCorrect and AutoFormat follow Word's o
 - Drive it with JSON lines on `127.0.0.1:7981`, each with the window's key from `~/.config/wordku/control-key.local-7981` (macOS: `~/Library/Application Support/WordKu/`), e.g. `{"id":1,"key":"…","method":"engine.execute","params":{"command":"text.insert","params":{"text":"Hello"}}}` then `{"id":2,"key":"…","method":"ui.screenshot","params":{"path":"/tmp/shot.png"}}`. Methods: `crates/ui-egui/src/control.rs`; docs: `docs/control-protocol.md` (Keys).
 - **Headless window screenshots** (no focus stealing, works with a locked screen): `cargo run --release -p wordcraft-ui-egui --example ui_shot -- script.jsonl` (see the example's header).
 - **For UI work, look at the result** (screenshot, read the PNG) and compare with Word side by side.
-- CLI: `wordku-cli convert in.docx out.pdf`, `wordku-cli run --template sample --cmd 'select.text={"text":"Studio"}' --cmd format.bold --save out.docx`, `wordku-cli commands`, `wordku-cli parity`.
+- CLI: `wordku-cli convert in.docx out.pdf`, `wordku-cli run --template sample --cmd 'select.text={"text":"Studio"}' --cmd format.bold --save out.docx`, `wordku-cli commands`, `wordku-cli parity`, `wordku-cli transcribe meeting.m4a --model light --download --times` (speech to text; the model is fetched only with `--download`).
 - MCP: `wordku-cli mcp` (headless) or `wordku-cli mcp --connect 127.0.0.1:7981` (drives the running app). See `docs/mcp.md`.
 - Shell gotcha: `mv`/`cp` may be aliased interactive — use `/bin/mv -f` / `/bin/cp -f`.
 - Parallel agents: separate `CARGO_TARGET_DIR` per agent; edit only the crates you own; delete your target dir when done (disk).

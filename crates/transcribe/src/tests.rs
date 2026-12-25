@@ -396,3 +396,71 @@ fn a_damaged_configuration_is_refused() {
     }
     let _ = vb;
 }
+
+/// The three models are pinned: a commit and, for every file, a size and a checksum; a file is
+/// fetched from its repository at that commit, over HTTPS.
+#[test]
+fn the_models_are_pinned() {
+    use super::models::Tier;
+    for tier in Tier::ALL {
+        let spec = tier.spec();
+        assert_eq!((spec.tier, Tier::from_id(tier.id())), (tier, Some(tier)));
+        assert!(spec.revision.len() == 40 && spec.revision.bytes().all(|b| b.is_ascii_hexdigit()), "{}", spec.name);
+        assert_eq!(spec.files.each_ref().map(|f| f.name), ["config.json", "tokenizer.json", "model.safetensors"]);
+        for f in &spec.files {
+            assert!(
+                f.size > 0 && f.sha256.len() == 64 && f.sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                "{} {}",
+                spec.name,
+                f.name
+            );
+            assert_eq!(spec.url(f), format!("https://huggingface.co/{}/resolve/{}/{}", spec.repository, spec.revision, f.name));
+        }
+        // The licences the repositories state are on the allowlist.
+        assert!(["Apache-2.0", "MIT"].contains(&spec.licence));
+    }
+    assert!(Tier::Light.spec().size() < Tier::Medium.spec().size() && Tier::Medium.spec().size() < Tier::Heavy.spec().size());
+    assert_eq!(Tier::from_id("huge"), None);
+}
+
+/// A model is put in its own folder, file by file; what is there already is not fetched again,
+/// a fetch that fails stops it with what the fetch said, and a file that arrives short is not
+/// taken for the model.
+#[test]
+fn a_model_is_installed_file_by_file() {
+    use super::models::{Tier, install};
+    let root = std::env::temp_dir().join(format!("wordku-transcribe-models-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let spec = Tier::Light.spec();
+    assert!(!spec.installed(&root));
+    // A fetch that writes a file of the right size (sparse: nothing of that size is written).
+    let whole = |dest: &std::path::Path, size: u64| std::fs::File::create(dest).and_then(|f| f.set_len(size)).map_err(|e| e.to_string());
+    // The big file fails the first time: the two small ones stay.
+    let mut asked = Vec::new();
+    let failed = install(spec, &root, &mut |url, dest, f| {
+        asked.push((url.to_string(), f.before, f.total));
+        if f.file.name == "model.safetensors" { Err("the connection was lost".into()) } else { whole(dest, f.file.size) }
+    });
+    assert_eq!(failed, Err("the connection was lost".into()));
+    assert_eq!(asked.len(), 3);
+    assert!(asked[0].0.ends_with("/config.json") && asked[0].1 == 0 && asked[2].1 == 1983 + 2_480_466 && asked[2].2 == spec.size());
+    assert!(!spec.installed(&root));
+    // Again: only the big file is asked for.
+    let mut asked = Vec::new();
+    let folder = install(spec, &root, &mut |_, dest, f| {
+        asked.push(f.file.name);
+        whole(dest, f.file.size)
+    })
+    .unwrap();
+    assert_eq!(asked, ["model.safetensors"]);
+    assert_eq!(folder, root.join("whisper-base"));
+    assert!(spec.installed(&root) && !Tier::Medium.spec().installed(&root));
+    // All there: nothing is fetched.
+    install(spec, &root, &mut |_, _, _| Err("nothing should be fetched".into())).unwrap();
+    // A file that came short is not the model.
+    std::fs::File::create(folder.join("config.json")).unwrap().set_len(10).unwrap();
+    assert!(!spec.installed(&root));
+    let short = install(spec, &root, &mut |_, dest, _| whole(dest, 11));
+    assert_eq!(short, Err("config.json did not arrive whole.".into()));
+    let _ = std::fs::remove_dir_all(&root);
+}
