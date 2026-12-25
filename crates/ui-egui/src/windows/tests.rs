@@ -974,3 +974,56 @@ fn the_features_work_in_a_second_and_a_third_document() {
         assert_eq!(now.1, 0, "{name} undone: no object left");
     }
 }
+
+/// While the agent works in a document the window keeps still: the ribbon stays on its tab, and
+/// the Formula and Canvas panes do not come up for the formulas and canvases the agent goes
+/// through (they made the whole window jump many times a second). Another document's window,
+/// and this one once the agent is done, follow the caret as before.
+#[test]
+fn the_window_keeps_still_while_the_agent_works() {
+    let ctx = backend();
+    let mut a = app("Agent");
+    let first = a.session.document_id();
+    a.ui.tab = "AI Agent".into();
+    frames(&ctx, &mut a, 2);
+    let panes = |a: &WordApp| (crate::formula_pane::shown(a), crate::canvas_pane::shown(a));
+    assert_eq!(panes(&a), (false, false));
+
+    a.agent_working_for_tests(Some(first));
+    // The agent writes a formula, draws on a canvas, and adds a shape.
+    a.run("text.newParagraph", json!({})).unwrap();
+    a.run("insert.formula", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert!(!a.session.formula_block().is_empty(), "the caret is in the formula");
+    assert_eq!((a.ui.tab.as_str(), panes(&a)), ("AI Agent", (false, false)), "a formula of the agent's");
+    a.run("select.collapse", json!({"end": true})).unwrap();
+    a.run("text.newParagraph", json!({})).unwrap();
+    a.run("insert.canvasBlock", json!({"height": 60})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert!(wordcraft_engine::cmd::canvas::selected_paper(&a.session).is_some(), "the canvas is selected");
+    assert_eq!((a.ui.tab.as_str(), panes(&a)), ("AI Agent", (false, false)), "a canvas of the agent's");
+    a.run("select.collapse", json!({"end": true})).unwrap();
+    a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.ui.tab, "AI Agent", "a shape of the agent's");
+
+    // A pane the user keeps open stays open.
+    a.session.view.formula_pane = true;
+    assert!(crate::formula_pane::shown(&a), "the user's own Formula pane");
+    a.session.view.formula_pane = false;
+
+    // Another document is not the agent's: its window follows the caret.
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_ne!(a.session.document_id(), first);
+    a.run("insert.canvasBlock", json!({"height": 60})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!((a.ui.tab.as_str(), panes(&a).1), ("Canvas", true), "the other document's canvas");
+
+    // The agent is done: the first document follows the caret again.
+    a.run("view.switchWindows", json!({"id": first})).unwrap();
+    a.agent_working_for_tests(None);
+    a.ui.tab = "AI Agent".into();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.ui.tab, "Shape Format", "the selected shape brings its tab up once the agent is done");
+}

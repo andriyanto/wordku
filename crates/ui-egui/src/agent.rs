@@ -548,6 +548,10 @@ pub struct Agent {
     looked: Option<std::time::Instant>,
     /// The AI Agent tab has looked for the sign-in ([`look_for_ribbon`]).
     ribbon_looked: bool,
+    /// For tests elsewhere: the document the agent counts as working in, without a Claude
+    /// Code running.
+    #[cfg(test)]
+    working_for_tests: Option<u64>,
     /// What the user asked for since the last frame.
     actions: Vec<Action>,
     /// The files attached to the request being written: sent with it, then kept in the agent's
@@ -792,6 +796,18 @@ pub fn entries(app: &WordApp) -> Vec<Entry> {
 /// Whether a request is being answered.
 pub fn busy(app: &WordApp) -> bool {
     app.agent.turn.is_some()
+}
+
+/// Whether the agent is answering a request in the document this window shows. While it is,
+/// the interface does not follow the caret the way it follows the user's: the agent goes
+/// through formulas, canvases and shapes many times a second, and a ribbon tab, a pane and a
+/// popup that came up and went away for each of them made the whole window jump.
+pub fn working_here(app: &WordApp) -> bool {
+    #[cfg(test)]
+    if app.agent.working_for_tests == Some(app.session.document_id()) {
+        return true;
+    }
+    app.agent.turn.as_ref().is_some_and(|t| t.doc == app.session.document_id())
 }
 
 /// Whether a ribbon button of the agent's can be pressed now; `None` for an id that is not one
@@ -1704,6 +1720,11 @@ pub const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
 /// For tests elsewhere: the agent's channel is `requests`, and what comes in on it is allowed.
 #[cfg(test)]
 impl WordApp {
+    /// The agent counts as answering a request in document `doc` (`None`: in none).
+    pub(crate) fn agent_working_for_tests(&mut self, doc: Option<u64>) {
+        self.agent.working_for_tests = doc;
+    }
+
     pub(crate) fn agent_channel_for_tests(&mut self, requests: Receiver<ControlRequest>) {
         self.agent.channel = Some(AgentChannel { port: 1, requests });
         self.agent.allow_all = true;

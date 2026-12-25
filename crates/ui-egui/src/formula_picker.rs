@@ -89,6 +89,10 @@ pub(crate) fn placement(line: Rect, viewport: Rect) -> Option<Rect> {
 /// Shows the picker beside `line` (the frame of the formula line being edited) while the caret is
 /// in a formula block and it hasn't been put away for this block.
 pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) {
+    // The agent is writing the formulas: the picker is for a person's hand.
+    if crate::agent::working_here(app) {
+        return;
+    }
     let block = app.session.formula_block();
     let Some(first) = block.first().cloned() else {
         // Out of a block: the next block shows the picker again.

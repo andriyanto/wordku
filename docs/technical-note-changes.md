@@ -1545,3 +1545,17 @@ after every command were read.
   status`); after Sign In… and Sign Out the existing watch keeps the state current.
 - An API key does not move the switch: it is about Claude Code's own sign-in, and the key has
   its own Remove Key in the pane.
+
+## 75. The window keeps still while the agent works (25 December 2026)
+
+- Reported with a screen recording: while the agent wrote, the whole window jumped. The agent
+  goes in and out of formulas, canvases and shapes many times a second, and the interface
+  followed its caret as it follows a person's: the ribbon switched to Equation, Canvas or Shape
+  Format and back, the Formula and Canvas panes opened and closed (and the page moved over
+  each time), and the formula picker came up beside each formula line.
+- `agent::working_here` says whether a request is being answered in the document the window
+  shows. While it is: the ribbon does not bring a contextual tab up or add one to the strip
+  (going back to a tab still happens), the Formula and Canvas panes are not opened by the
+  caret (one the user keeps open stays), and the formula picker is not shown.
+- It is per document: another document's window follows its caret as before, and so does this
+  one as soon as the answer ends.

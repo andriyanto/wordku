@@ -101,9 +101,13 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         reading_toolbar(app, ui, t);
         return;
     }
+    // While the agent works in this document the ribbon stays on the tab it is on: the agent
+    // goes in and out of equations, canvases and shapes many times a second, and a tab that
+    // came up for each of them made the ribbon flash. Going back to a tab still happens.
+    let quiet = crate::agent::working_here(app);
     // Editing an equation brings up the Equation tab; leaving it goes back.
     if app.session.math.is_some() {
-        if app.equation_prev_tab.is_none() {
+        if app.equation_prev_tab.is_none() && !quiet {
             app.equation_prev_tab = Some(app.ui.tab.clone());
             app.ui.tab = "Equation".into();
         }
@@ -132,7 +136,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     // Selecting a canvas (Insert › Canvas) brings up the Canvas tab; leaving it goes back.
     let canvas_prev = app.window_id("canvas_prev_tab");
     if canvas::canvas_selected(&app.session) && app.session.math.is_none() {
-        if ui.ctx().data(|d| d.get_temp::<String>(canvas_prev)).is_none() {
+        if !quiet && ui.ctx().data(|d| d.get_temp::<String>(canvas_prev)).is_none() {
             let prev = app.ui.tab.clone();
             ui.ctx().data_mut(|d| d.insert_temp(canvas_prev, prev));
             app.ui.tab = "Canvas".into();
@@ -150,7 +154,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let object = object_tab(&app.session).filter(|_| app.session.math.is_none());
     let held = ui.ctx().data(|d| d.get_temp::<ObjectTab>(object_prev));
     match (object, held) {
-        (Some((tab, at)), held) if held.as_ref().is_none_or(|h| h.tab != tab || h.at != at) => {
+        (Some((tab, at)), held) if !quiet && held.as_ref().is_none_or(|h| h.tab != tab || h.at != at) => {
             // From one object straight to another: the tab to go back to is the first one's.
             let prev = match held {
                 Some(h) if app.ui.tab == h.tab => h.prev,
@@ -185,6 +189,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let mut tabs: Vec<(String, bool)> = vec![("File".to_string(), false)];
     tabs.extend(user_tabs.iter().filter(|e| !e.hidden).map(|e| (e.name.clone(), e.custom)));
     for ct in contextual_tabs(&app.session) {
+        // The agent's selection does not add tabs to the strip either; the one shown stays.
+        if quiet && ct != app.ui.tab && ct != "Outlining" {
+            continue;
+        }
         if ct == "Outlining" {
             tabs.insert(1.min(tabs.len()), (ct.to_string(), false));
         } else if !tabs.iter().any(|(n, _)| n == ct) {

@@ -28,8 +28,10 @@ fn selected(app: &WordApp) -> Option<Pos> {
 }
 
 /// Whether the pane shows: kept open, or opened by the selected canvas and not closed for it.
+/// A canvas the agent is drawing in does not open it (`agent::working_here`).
 pub(crate) fn shown(app: &WordApp) -> bool {
-    app.session.view.canvas_pane || selected(app).is_some_and(|c| app.canvas.canvas_pane_closed_for.as_ref() != Some(&c))
+    app.session.view.canvas_pane
+        || (!crate::agent::working_here(app) && selected(app).is_some_and(|c| app.canvas.canvas_pane_closed_for.as_ref() != Some(&c)))
 }
 
 /// Forgets the canvas the pane was closed for once it is no longer selected. Called every frame.
