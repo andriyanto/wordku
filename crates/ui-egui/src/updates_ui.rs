@@ -142,6 +142,11 @@ impl WordApp {
     pub fn set_store_page(&mut self, page: &'static str) {
         self.updates_rt.store_page = Some(page);
     }
+
+    /// Whether this copy is the Microsoft Store's ([`set_store_page`](Self::set_store_page)).
+    pub(crate) fn is_store_copy(&self) -> bool {
+        self.updates_rt.store_page.is_some()
+    }
 }
 
 pub(crate) fn check(app: &mut WordApp) {

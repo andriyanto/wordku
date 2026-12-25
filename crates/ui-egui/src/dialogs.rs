@@ -808,7 +808,8 @@ impl Dialog {
             "contributors" => Dialog::About { tab: 1 },
             "models" => Dialog::About { tab: 2 },
             "languageData" => Dialog::About { tab: 3 },
-            "support" => Dialog::About { tab: 4 },
+            // The Microsoft Store's copy has no such tab (`crate::support`): About itself opens.
+            "support" => Dialog::About { tab: if app.is_store_copy() { 0 } else { 4 } },
             // The current list to edit, or a new one to type.
             "recipientList" | "newRecipientList" => {
                 let m = &app.session.merge;
