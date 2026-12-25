@@ -1572,3 +1572,39 @@ after every command were read.
   pinch zoom, and a drag of a scroll bar. While it is set, a frame in which the agent wrote
   asks for no scroll at all, so the page stays where the user put it. Sending the next request
   clears it, and the page follows the agent again.
+
+## 77. Speech to text on the user's computer: the `transcribe` crate (25 December 2026)
+
+- The first part of "minutes from a recording" for the AI Agent. Claude takes text, pictures
+  and documents, not audio, so a recording is first written out as text on the user's own
+  computer; the agent then writes the minutes from that text. Nothing of the recording leaves
+  the computer.
+- `crates/transcribe` (`wordcraft-transcribe`, layer 1, depends on no other crate of ours)
+  runs OpenAI's Whisper models in Rust with candle. No C or C++ is built or linked. Nothing in
+  the app uses it yet: the models' download and the pane come in the next parts.
+- **Audio** (`audio`): `symphonia` reads MP3, M4A/AAC, WAV, FLAC and Ogg Vorbis. The content
+  decides the format, not the file's name (the owner's test recording is AAC in an MP4 box
+  named `.mp3`). A piece that cannot be decoded is left out and counted, and the rest is read:
+  that recording has one damaged packet at its start, and a reader that stopped there read
+  nothing of its two hours. The file is read a window at a time, mixed to one channel and
+  brought to 16 kHz by a windowed-sinc resampler written here, so hours of audio are never in
+  memory at once. Limits: twelve hours, 32 channels, 4 to 384 kHz, 2000 damaged pieces in a row.
+- **The model** (`Model`): candle's encoder as it is; the mel filter bank is computed (`mel`)
+  instead of shipped as a table; the weights are read without `unsafe` (no memory map). A
+  `config.json` whose sizes are not a Whisper model's is refused before anything is allocated.
+- **The decoder** (`decoder`) is written here in plain arithmetic. candle's is given the whole
+  sentence again for every new token; this one keeps each layer's keys and values, so a token
+  is one step. `the_decoder_agrees_with_candles` gives both the same weights and audio and
+  compares them token for token. On the owner's recording (two minutes of it, 2 cores) the
+  `small` model went from 142 s to 70 s, with timestamps now written as well.
+- **Windows and times** (`sampling`): Whisper's rules for which token may follow which
+  (timestamps in pairs, never going back), the next window starting where the last whole
+  segment ended, a window of silence left out, and a run of the same words over and over cut.
+  The result is segments with their start and end in seconds.
+- `MPL-2.0` is added to the licence allowlist for `symphonia`, by the owner's decision. The
+  crate brings 77 packages into `Cargo.lock`; none builds native code. candle needs `zip` 9.1.3, so
+  that crate moves from 9.1.0 to 9.1.3 and no further.
+- Measured on the owner's recording, 2 cores, two minutes of Indonesian speech: `tiny` 10 s
+  (unusable text), `base` 22 s (weak), `small` 70 s (readable; names and abbreviations are
+  still misheard). The time is now mostly memory traffic through the model's weights, which a
+  machine with more cores and faster memory does faster. The largest model was not measured.

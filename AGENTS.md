@@ -44,6 +44,7 @@ Dependencies and assets use SPDX identifiers. An expression is allowed when ever
 - `CC-BY-4.0`
 - `CC-BY-SA-4.0`
 - `LicenseRef-Public-Domain`
+- `MPL-2.0` (added by the owner on 25 December 2026, for the audio file reader `symphonia`)
 
 `LicenseRef-Storyteller-Trademark` is not in this list. It covers Storyteller brand marks only, where a repository already says so.
 
@@ -80,7 +81,7 @@ People trust WordCraft with their writing; a crash loses their work. **This outr
 | Layer | Crate | Job |
 |---|---|---|
 | L0 | `geom` | units, rects, measurement parsing |
-| L1 | `doc`, `fonts` | document model + edit primitives; font DB, shaping, Word font substitution |
+| L1 | `doc`, `fonts`, `transcribe` | document model + edit primitives; font DB, shaping, Word font substitution; speech to text from an audio file, on the user's computer (Whisper models run with candle; the models are not in this repository) |
 | L2 | `layout`, `docx`, `formats` | line breaking, pagination, tables, headers/footers, hit testing; OOXML I/O; TXT/MD/HTML/RTF/ODT |
 | L3 | `render`, `pdf` | vello_cpu rasteriser; krilla PDF |
 | L4 | `engine` | Session, undo, **command registry**, Word feature catalog, samples, I/O dispatch |

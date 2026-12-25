@@ -1,0 +1,20 @@
+[package]
+name = "wordcraft-transcribe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Speech to text on the user's own computer: reads an audio file and writes what is said in it, with OpenAI's Whisper models run in Rust (candle)"
+
+[lints]
+workspace = true
+
+[dependencies]
+# Tensors and the Whisper encoder. CPU only: no feature that links a native library.
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+# The model's vocabulary (candle-core depends on it already).
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+# Audio files: MPL-2.0, added to the allowlist by the owner on 25 December 2026.
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "wav", "flac", "ogg", "vorbis", "pcm"] }
+serde_json = { workspace = true }
