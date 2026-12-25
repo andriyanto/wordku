@@ -1634,3 +1634,17 @@ after every command were read.
   against 70 s for medium and 24 s for light, and its text is clearly the best of the three
   (it gets "kondisi di lapangan dengan kebutuhan pengambilan keputusan para pimpinan di pusat"
   where medium hears "polisi" and "perempuan").
+
+## 79. A package for the Microsoft Store (25 December 2026)
+
+- The Store signs an MSIX itself, so its copy installs without a certificate of ours. The MSI
+  and the portable zip stay as they are, unsigned.
+- `packaging/msix/package.ps1` makes the MSIX from a portable zip: the same programs, nothing
+  compiled again. The manifest has the identity Partner Center assigned and the MSI's file types;
+  tests in `apps/wordcraft/src/store.rs` hold both.
+- `store::is_store_copy` knows the copy by the `AppxManifest.xml` beside the program, which every
+  MSIX has. That copy does not look for releases on GitHub, since the Store updates it: Help ▸
+  Check for Updates and Download Latest open its Store page. File ▸ Options' button for the
+  default app opens Settings by the package's name.
+- Not tried yet: no package has been built or installed. What to check, the AI Agent first, is in
+  `packaging/msix/README.md`.

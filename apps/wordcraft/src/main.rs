@@ -27,6 +27,7 @@ mod graphics;
 mod logging;
 mod print;
 mod region;
+mod store;
 #[cfg(target_os = "macos")]
 mod traffic_lights;
 mod user_name;
@@ -669,7 +670,12 @@ fn main() -> eframe::Result {
             let mut session = Session::new(doc);
             session.system_region = region;
             let mut app = WordApp::new(session, services(file_dialog, &cc.egui_ctx));
-            app.set_startup_update_check(true);
+            if store::is_store_copy() {
+                // The Store updates its own copy.
+                app.set_store_page(store::PAGE);
+            } else {
+                app.set_startup_update_check(true);
+            }
             load_prefs(&mut app);
             // Comments and tracked changes go under the computer's user name, unless the person
             // set one in File › Options. Runs without preferences (agents' tests) keep the

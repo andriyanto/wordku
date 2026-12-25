@@ -9,6 +9,9 @@
 //!
 //! The check and the two windows come from the update module, `crates/update` (`check_for_update`, `StartupPrompt`,
 //! `CheckResultDialog`); what is left out is its self-update (`updater::Updater`).
+//!
+//! **The Microsoft Store's copy never asks GitHub.** The Store updates it, so there is no check at
+//! startup, and both Help buttons open WordKu's page in the Store (`WordApp::set_store_page`).
 
 use crate::WordApp;
 
@@ -62,6 +65,8 @@ pub(crate) struct Runtime {
     #[cfg(not(target_arch = "wasm32"))]
     repaint: Option<egui::Context>,
     pub(crate) manual_window_open: bool,
+    /// WordKu's page in the Microsoft Store, in the copy the Store installed.
+    store_page: Option<&'static str>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) status_message: Option<String>,
 }
@@ -90,6 +95,7 @@ impl Default for Runtime {
             #[cfg(not(target_arch = "wasm32"))]
             repaint: None,
             manual_window_open: false,
+            store_page: None,
             #[cfg(target_arch = "wasm32")]
             status_message: None,
         }
@@ -130,9 +136,19 @@ impl WordApp {
     pub fn set_startup_update_check(&mut self, on: bool) {
         self.updates_rt.startup_check = on;
     }
+
+    /// This copy is the Microsoft Store's, which updates it: no check for a release, and Help's
+    /// update buttons open `page`.
+    pub fn set_store_page(&mut self, page: &'static str) {
+        self.updates_rt.store_page = Some(page);
+    }
 }
 
 pub(crate) fn check(app: &mut WordApp) {
+    if let Some(page) = app.updates_rt.store_page {
+        app.canvas.open_url = Some(page.into());
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let rt = &mut app.updates_rt;
@@ -152,9 +168,10 @@ pub(crate) fn check(app: &mut WordApp) {
     }
 }
 
-/// Help ▸ Download Latest…: open this repository's releases page in the browser.
+/// Help ▸ Download Latest…: open this repository's releases page in the browser, or the Store's
+/// page in the Store's copy.
 pub(crate) fn download(app: &mut WordApp) {
-    app.canvas.open_url = Some(download_page());
+    app.canvas.open_url = Some(app.updates_rt.store_page.map_or_else(download_page, str::to_string));
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -216,7 +233,7 @@ pub(crate) fn tick(app: &mut WordApp, ctx: &egui::Context) {
         rt.repaint = Some(ctx.clone());
         if std::mem::take(&mut rt.check_requested) {
             rt.begin(ctx, true);
-        } else if rt.startup_check && !rt.started {
+        } else if rt.startup_check && rt.store_page.is_none() && !rt.started {
             rt.started = true;
             rt.begin(ctx, false);
         }
@@ -463,5 +480,32 @@ mod tests {
         let mut app = app_with(Ok(None));
         app.ui_command("ui.downloadUpdate", &serde_json::json!({})).expect("a UI command").expect("it runs");
         assert_eq!(app.canvas.open_url.as_deref(), Some("https://github.com/andriyanto/wordku-release/releases"));
+    }
+
+    /// The Microsoft Store's copy asks for no release, at start or from Help, and offers none:
+    /// both buttons open its Store page.
+    #[test]
+    fn the_store_copy_never_checks_for_a_release_and_opens_the_store() {
+        let store = "https://apps.microsoft.com/detail/9N821WJWN3VZ";
+        let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = asked.clone();
+        app.updates_rt.source = Some(Arc::new(move || {
+            seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(Some(release("https://github.com/andriyanto/wordku-release/releases/tag/v99.0.0")))
+        }));
+        app.set_startup_update_check(true);
+        app.set_store_page(store);
+        let ctx = egui::Context::default();
+        settle(&mut app, &ctx);
+        for id in ["ui.checkForUpdates", "ui.downloadUpdate"] {
+            app.canvas.open_url = None;
+            app.ui_command(id, &serde_json::json!({})).expect("a UI command").expect("it runs");
+            assert_eq!(app.canvas.open_url.as_deref(), Some(store), "{id}");
+            settle(&mut app, &ctx);
+        }
+        assert!(!asked.load(std::sync::atomic::Ordering::SeqCst), "no check ran");
+        assert!(app.updates_rt.prompt.is_none() && !app.updates_rt.manual_window_open);
+        assert_eq!(app.updates_rt.status, Status::Idle);
     }
 }

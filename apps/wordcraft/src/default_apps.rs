@@ -87,8 +87,13 @@ mod windows {
     /// `HKLM\Software\RegisteredApplications` (the MSI writes it).
     const SETTINGS_URI: &str = "ms-settings:defaultapps?registeredAppMachine=WordKu";
 
+    /// The same page for the Microsoft Store's copy, which Windows knows by its package: the
+    /// Package Family Name from Partner Center, `!`, and the manifest's application id.
+    const STORE_SETTINGS_URI: &str = "ms-settings:defaultapps?registeredAUMID=AndriYanto.WordKu_svk12xe6b7vvw%21WordKu";
+
     pub(super) fn open_default_apps() -> Result<DefaultApp, String> {
-        open::that_detached(SETTINGS_URI).map_err(|e| format!("couldn't open Settings: {e}"))?;
+        let page = if crate::store::is_store_copy() { STORE_SETTINGS_URI } else { SETTINGS_URI };
+        open::that_detached(page).map_err(|e| format!("couldn't open Settings: {e}"))?;
         Ok(DefaultApp::SettingsOpened)
     }
 }

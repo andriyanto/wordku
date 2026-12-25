@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WordKu for the Microsoft Store. @VERSION@ is major.minor.patch from Cargo.toml (the fourth part
+     must stay 0); @ARCH@ is x64 or arm64. Name, Publisher and PublisherDisplayName are assigned by
+     Partner Center (Product identity) and must match it exactly. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="AndriYanto.WordKu"
+            Publisher="CN=7D79760E-39CC-4AD2-9E33-EBEBF2CB8C99"
+            Version="@VERSION@.0"
+            ProcessorArchitecture="@ARCH@" />
+  <Properties>
+    <DisplayName>WordKu</DisplayName>
+    <PublisherDisplayName>Andri Yanto</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="id-id" />
+  </Resources>
+  <Applications>
+    <Application Id="WordKu" Executable="wordku.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="WordKu"
+                          Description="Write and design documents; open and save Word files."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="document">
+            <uap:DisplayName>Word Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.docx</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="documentmacro">
+            <uap:DisplayName>Word Macro-Enabled Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.docm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="template">
+            <uap:DisplayName>Word Template</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.dotx</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="templatemacro">
+            <uap:DisplayName>Word Macro-Enabled Template</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.dotm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="legacydocument">
+            <uap:DisplayName>Legacy Word Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.doc</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="legacytemplate">
+            <uap:DisplayName>Legacy Word Template</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.dot</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="richtext">
+            <uap:DisplayName>Rich Text Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.rtf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="opendocument">
+            <uap:DisplayName>OpenDocument Text</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.odt</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="markdown">
+            <uap:DisplayName>Markdown Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.md</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="plaintext">
+            <uap:DisplayName>Text Document</uap:DisplayName>
+            <uap:Logo>Assets\DocumentLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.txt</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
