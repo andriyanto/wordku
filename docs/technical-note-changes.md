@@ -1559,3 +1559,16 @@ after every command were read.
   caret (one the user keeps open stays), and the formula picker is not shown.
 - It is per document: another document's window follows its caret as before, and so does this
   one as soon as the answer ends.
+
+## 76. The page stays where the user scrolled it while the agent writes (25 December 2026)
+
+- The owner's report, on a second look at the recording: the window was smooth until they
+  scrolled and zoomed while the agent was still writing. Since §70 the view goes along with the
+  agent's line, and it did so in every frame the agent wrote: a turn of the wheel moved the
+  page, and the next frame took it back to the agent's line (a scroll asked for by the follow
+  also replaced the wheel's own movement in that frame). The same for a zoom and for the
+  scroll bar.
+- `canvas.follow_paused` is set by the user's own wheel, middle-button scroll, Ctrl+wheel or
+  pinch zoom, and a drag of a scroll bar. While it is set, a frame in which the agent wrote
+  asks for no scroll at all, so the page stays where the user put it. Sending the next request
+  clears it, and the page follows the agent again.
