@@ -17,4 +17,9 @@ ignore = [
     # sigstore): it runs while building, not in WordKu. This entry goes when
     # `cargo tree -i chrono --target all` is empty.
     "RUSTSEC-2026-0543",
+    # Unmaintained, not vulnerable: paste, a macro that joins identifiers while compiling. It
+    # comes with gemm, the matrix multiplication of candle (speech to text, `crates/transcribe`),
+    # and runs only at build time: nothing of it is in WordKu. No fixed version exists. This
+    # entry goes when `cargo tree -i paste` is empty (gemm moving to another macro).
+    "RUSTSEC-2024-0436",
 ]
