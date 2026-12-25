@@ -3,6 +3,7 @@
 
 mod automation_args;
 mod script;
+mod transcribe;
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -66,6 +67,17 @@ USAGE:
                                               running): addEditCitation, addEditBibliography,
                                               addNote, refresh, removeCodes, setDocPrefs
                                               (--cmd runs first, e.g. --cmd caret.docEnd)
+  wordku-cli transcribe <audio> [--model light|medium|heavy] [--language CODE] [--times] [--seconds N]
+                        [--download] [--models DIR]
+                                              write what is said in an audio file (mp3, m4a, wav, flac,
+                                              ogg) as text, worked out on this computer with a Whisper
+                                              model; --model is medium unless given; --language is the
+                                              spoken language (id, en, ms…), heard from the audio when
+                                              not given; --times starts each line with its time;
+                                              --seconds stops after that much audio; a model that is not
+                                              on the computer is fetched only with --download (light
+                                              280 MB, medium 925 MB, heavy 1546 MB), into --models or the
+                                              app's own models folder
   wordku-cli [<command>] -h | --help       this help
   wordku-cli --version
 
@@ -81,7 +93,7 @@ same output on every machine.
 ";
 
 /// The subcommands, in `USAGE` order; `--help` or `-h` after any of them prints `USAGE` (#968).
-const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "render", "run", "commands", "parity", "mcp", "zotero"];
+const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "render", "run", "commands", "parity", "mcp", "zotero", "transcribe"];
 
 fn wants_help(cmd: &str, rest: &[String]) -> bool {
     SUBCOMMANDS.contains(&cmd) && rest.iter().any(|a| a == "--help" || a == "-h")
@@ -118,7 +130,7 @@ fn open(path: &Path, password: Option<&str>) -> Result<Session, Failure> {
 
 /// The commands that open a file, and which positional argument it is, excluding option values.
 /// `run` opens the value of `--file`.
-const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("render", 0), ("zotero", 1)];
+const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("render", 0), ("zotero", 1), ("transcribe", 0)];
 
 /// The arguments as text. Only the file the command opens may have a name that isn't valid Unicode,
 /// such as a Latin-1 one (#1440): it comes back as the path to open, and lossy among the arguments.
@@ -130,6 +142,7 @@ fn text_args<S: AsRef<OsStr>>(raw: &[S]) -> Result<(Vec<String>, Option<PathBuf>
         "convert" => CONVERT_OPTIONS,
         "render" => RENDER_OPTIONS,
         "zotero" => ZOTERO_OPTIONS,
+        "transcribe" => transcribe::OPTIONS,
         _ => PASSWORD_OPTIONS,
     };
     let file_at = match OPENS_FILE.iter().find(|(c, _)| *c == cmd) {
@@ -553,6 +566,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
     }
     match cmd {
         "convert" => run_convert(&rest, open),
+        "transcribe" => transcribe::run(&rest, file.as_deref()),
         "info" => {
             validate_options("info", &rest, PASSWORD_OPTIONS)?;
             let paths = positionals(&rest, PASSWORD_OPTIONS);
