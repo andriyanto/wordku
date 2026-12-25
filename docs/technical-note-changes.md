@@ -1608,3 +1608,29 @@ after every command were read.
   (unusable text), `base` 22 s (weak), `small` 70 s (readable; names and abbreviations are
   still misheard). The time is now mostly memory traffic through the model's weights, which a
   machine with more cores and faster memory does faster. The largest model was not measured.
+
+## 78. The models, pinned, and `wordku-cli transcribe` (25 December 2026)
+
+- Three sizes are offered (`transcribe::models`): **light** `openai/whisper-base` (280 MB),
+  **medium** `openai/whisper-small` (925 MB), **heavy** `openai/whisper-large-v3-turbo`
+  (1546 MB). Each is pinned to one commit of its repository on huggingface.co, with the size
+  and SHA-256 of each of its three files, so what is on a computer is what was tried here. The
+  repositories state Apache-2.0 (base, small) and MIT (large-v3-turbo). No model is in this
+  repository or in an installer.
+- `models::install` puts a model in its own folder file by file, skips what is already there,
+  and is given the function that fetches a file: the crate itself does not reach the network.
+  Models are kept with the app's local data (`models::default_root`: `%LOCALAPPDATA%\WordKu`
+  on Windows, not the roaming settings folder), under `models/<name>`.
+- `wordku-cli transcribe <audio>` writes what is said in a file, a segment a line (`--times`
+  for the time of each), with `--model light|medium|heavy` (medium unless given), `--language`,
+  `--seconds` for a sample of a long recording, and `--models DIR`. A model that is not on the
+  computer is fetched **only with `--download`**; without it the command says which model is
+  missing, its size and where it comes from, and writes nothing. The download is the update
+  crate's (`wordcraft-update` without its windows): resumed where it stopped, through the
+  system's proxy, and kept only when it matches the pinned checksum.
+- Tried here: the light model was fetched with `--download` (290 MB, checksum matched) and a
+  minute of the owner's recording transcribed with it. The heavy model, fetched by hand for a
+  measurement: two minutes of that recording took 166 s on 2 cores (1.2 times real time),
+  against 70 s for medium and 24 s for light, and its text is clearly the best of the three
+  (it gets "kondisi di lapangan dengan kebutuhan pengambilan keputusan para pimpinan di pusat"
+  where medium hears "polisi" and "perempuan").

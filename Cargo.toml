@@ -72,6 +72,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 craft-pdf = { path = "vendor/craft-libs/crates/pdf", version = "=0.1.0", default-features = false, features = ["write"] }
 # WordKu's own copy of craft-libs' craft-update (crates/update); it no longer follows craft-libs.
 wordcraft-update = { path = "crates/update" }
+wordcraft-transcribe = { path = "crates/transcribe" }
 quick-xml = "0.41"
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 # zlib streams (compressed metafile pictures in `.doc` drawings); already in the lock as a dependency of other crates.

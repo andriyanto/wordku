@@ -608,3 +608,54 @@ fn invisible_characters_are_escaped_and_json_lines_still_parse_back() {
     assert!(line.contains("\\ud800") || line.contains("\\udb40"), "{line}");
     assert_eq!(serde_json::from_str::<Value>(&line).unwrap(), value);
 }
+
+/// `transcribe` checks what it is given before it reads a file or reaches the network: a model
+/// that is not on the computer is said to be missing, with its size and where it would come
+/// from, and nothing is fetched without `--download`.
+#[test]
+fn transcribe_says_what_it_needs_and_fetches_nothing_unasked() {
+    let models = std::env::temp_dir().join(format!("wordku-cli-no-models-{}", std::process::id()));
+    let models = models.to_string_lossy().into_owned();
+    // A file that is there (what is in it is not read before a model is).
+    let audio = std::env::temp_dir().join(format!("wordku-cli-meeting-{}.m4a", std::process::id()));
+    std::fs::write(&audio, b"not read").unwrap();
+    let audio = audio.to_string_lossy().into_owned();
+    let said = |options: &[&str]| {
+        let mut argv = args(&["transcribe", &audio]);
+        argv.extend(args(options));
+        run(&argv).unwrap_err().to_string()
+    };
+    assert_eq!(said(&["--model", "giant"]), "transcribe: --model is light, medium or heavy");
+    assert_eq!(said(&["--model"]), "transcribe: --model needs a value");
+    assert_eq!(said(&["--model", "light", "--model", "heavy"]), "transcribe: --model given more than once");
+    assert_eq!(said(&["--seconds", "-3"]), "transcribe: --seconds is a number of seconds above 0");
+    assert_eq!(said(&["--seconds", "soon"]), "transcribe: --seconds is a number of seconds above 0");
+    assert_eq!(said(&["--fast"]), "transcribe: unknown option --fast");
+    assert!(run(&args(&["transcribe"])).unwrap_err().to_string().starts_with("missing argument"));
+    // No model there, and no --download: it says so and makes no folder.
+    let missing = said(&["--models", &models]);
+    assert!(missing.starts_with("The medium model (whisper-small, 925 MB) is not on this computer yet."), "{missing}");
+    assert!(missing.contains("--download") && missing.contains("huggingface.co/openai/whisper-small"), "{missing}");
+    let missing = said(&["--models", &models, "--model", "heavy"]);
+    assert!(missing.contains("whisper-large-v3-turbo, 1546 MB"), "{missing}");
+    assert!(!std::path::Path::new(&models).exists(), "nothing was written without --download");
+    // A file that is not there is said first, before any model is asked for.
+    let none = run(&args(&["transcribe", "/no/such/meeting.m4a", "--models", &models])).unwrap_err().to_string();
+    assert!(none.starts_with("/no/such/meeting.m4a:") && none.contains("No such file"), "{none}");
+    let _ = std::fs::remove_file(&audio);
+    assert!(USAGE.contains("wordku-cli transcribe <audio>") && SUBCOMMANDS.contains(&"transcribe"));
+}
+
+/// A transcript is written a segment a line, with its time when asked.
+#[test]
+fn transcribe_writes_a_segment_a_line() {
+    use wordcraft_transcribe::Segment;
+    let segments = [
+        Segment { start: 0.0, end: 4.0, text: "Selamat pagi.".into() },
+        Segment { start: 65.4, end: 70.0, text: "Kita mulai.".into() },
+        Segment { start: 3725.0, end: 3730.0, text: "Terima kasih.".into() },
+    ];
+    assert_eq!(transcribe::lines(&segments, false), ["Selamat pagi.", "Kita mulai.", "Terima kasih."]);
+    assert_eq!(transcribe::lines(&segments, true), ["[0:00] Selamat pagi.", "[1:05] Kita mulai.", "[1:02:05] Terima kasih."]);
+    assert_eq!((transcribe::clock(-1.0), transcribe::clock(f32::NAN), transcribe::clock(59.9)), ("0:00".into(), "0:00".into(), "0:59".into()));
+}
