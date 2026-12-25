@@ -21,6 +21,9 @@ Android build: the project has no Android target. The app looks for updates ther
 andriyanto/wordku: the first release made in wordku-release is published in andriyanto/wordku
 too, once, so they find it.
 
+The Microsoft Store's packages are made from the Windows portable zips by hand:
+[`packaging/msix/README.md`](../packaging/msix/README.md).
+
 The rest of this page describes the release inherited from the original project, whose workflow
 this repository no longer has.
 
