@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/wordku.png" alt="WordKu dengan tab Home pada ribbon terbuka di atas dokumen contoh dua halaman. Panel Navigation di kiri berisi judul-judul dokumen, dan galeri Styles menampilkan pratinjau Normal, Heading 1, Title dan Subtitle." width="100%">
+  <img src="docs/images/wordku.png" alt="WordKu di Windows dengan tab Home terbuka di atas laporan berbahasa Indonesia yang memuat daftar isi. Panel AI Agent di kanan menampilkan perintah yang diizinkan dan jawaban agen." width="100%">
 </p>
 
 > **Semua rilis ada di [andriyanto/wordku-release](https://github.com/andriyanto/wordku-release/releases).**
