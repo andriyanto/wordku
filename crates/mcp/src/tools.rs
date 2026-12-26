@@ -186,7 +186,37 @@ pub fn tool_definitions() -> Value {
             obj(json!({}), &[]),
             true
         ),
+        tool(
+            PERMISSION_TOOL,
+            "Ask permission",
+            "For the program that runs the agent, not for the agent: asks the person at WordKu's AI Agent pane whether a tool of that program may be used (Claude Code's --permission-prompt-tool). Do not call it yourself.",
+            obj(json!({"tool_name": s("The tool that asks"), "input": {"type": "object", "description": "What it was asked to do"}}), &["tool_name"]),
+            true
+        ),
     ])
+}
+
+/// The tool a host program asks a person's leave through, for a tool of its own.
+pub const PERMISSION_TOOL: &str = "ask_permission";
+
+/// Leave for a tool of the host's: the app's AI Agent pane asks the person and answers
+/// `{"allow": bool, "message": text}`. The result is the one block of text the host reads,
+/// `{"behavior": "allow", "updatedInput": …}` or `{"behavior": "deny", "message": …}`. Without
+/// the app, or when the app does not answer so, it is a refusal: nothing is allowed by default.
+fn ask_permission(b: &mut dyn Backend, a: &Value) -> ToolResult {
+    let deny = |message: &str| ToolResult::text(json!({"behavior": "deny", "message": message}).to_string());
+    let Some(tool) = a.get("tool_name").and_then(Value::as_str).filter(|t| !t.is_empty()) else { return deny("no tool was named") };
+    let input = a.get("input").filter(|i| i.is_object()).cloned().unwrap_or_else(|| json!({}));
+    if !b.has_ui() {
+        return deny("there is no one to ask: this needs the WordKu app's AI Agent pane");
+    }
+    match b.call("agent.permission", json!({"tool": tool, "input": input})) {
+        Ok(answer) if answer.get("allow").and_then(Value::as_bool) == Some(true) => {
+            ToolResult::text(json!({"behavior": "allow", "updatedInput": input}).to_string())
+        }
+        Ok(answer) => deny(answer.get("message").and_then(Value::as_str).filter(|m| !m.is_empty()).unwrap_or("the user declined this")),
+        Err(e) => deny(&e),
+    }
 }
 
 fn exec(b: &mut dyn Backend, id: &str, params: Value, doc: Option<&Value>) -> Result<Value, String> {
@@ -343,6 +373,7 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
         "click" => wrap(b.call("ui.click", a.clone())),
         "key" => wrap(b.call("ui.key", a.clone())),
         "ui_inspect" => wrap(b.call("ui.inspect", json!({}))),
+        PERMISSION_TOOL => ask_permission(b, a),
         other => ToolResult::error(format!("unknown tool `{other}`")),
     }
 }
@@ -418,5 +449,71 @@ mod tests {
         let schema = &open["inputSchema"];
         assert!(schema["properties"]["password"].is_object(), "the schema offers no password");
         assert_eq!(schema["required"], json!(["path"]), "the password stays optional");
+    }
+
+    /// A backend with an app behind it, that answers a request for leave as told.
+    struct Pane {
+        answer: Result<Value, String>,
+        asked: Vec<(String, Value)>,
+    }
+
+    impl Backend for Pane {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            self.asked.push((method.to_string(), params));
+            self.answer.clone()
+        }
+        fn has_ui(&self) -> bool {
+            true
+        }
+        fn describe(&self) -> String {
+            "pane".into()
+        }
+    }
+
+    /// The one block of text the host reads back from `ask_permission`.
+    fn decision(b: &mut dyn Backend, args: Value) -> Value {
+        let result = call_tool(b, PERMISSION_TOOL, &args);
+        assert!(!result.is_error && result.content.len() == 1, "{result:?}");
+        serde_json::from_str(result.content[0]["text"].as_str().unwrap()).unwrap()
+    }
+
+    /// Leave for a tool of the host's is the app's to give: the person's yes comes back as
+    /// `allow` with the input as it was asked, anything else as `deny` with what to tell the
+    /// agent. With no app, a failed call or an answer that is not a plain yes, it is a refusal.
+    #[test]
+    fn ask_permission_allows_only_on_the_apps_yes() {
+        let search = json!({"tool_name": "WebSearch", "input": {"query": "harga besi beton 2026"}, "tool_use_id": "toolu_1"});
+        let mut pane = Pane { answer: Ok(json!({"allow": true, "message": ""})), asked: Vec::new() };
+        assert_eq!(decision(&mut pane, search.clone()), json!({"behavior": "allow", "updatedInput": {"query": "harga besi beton 2026"}}));
+        assert_eq!(pane.asked, [("agent.permission".to_string(), json!({"tool": "WebSearch", "input": {"query": "harga besi beton 2026"}}))]);
+        for (answer, message) in [
+            (
+                Ok(json!({"allow": false, "message": "the user declined this; do not ask for it again"})),
+                "the user declined this; do not ask for it again",
+            ),
+            (Ok(json!({"allow": false})), "the user declined this"),
+            (Ok(json!({"allow": "true"})), "the user declined this"),
+            (Ok(json!({})), "the user declined this"),
+            (Ok(Value::Null), "the user declined this"),
+            (Err("the user stopped the agent".to_string()), "the user stopped the agent"),
+        ] {
+            let mut pane = Pane { answer, asked: Vec::new() };
+            assert_eq!(decision(&mut pane, search.clone()), json!({"behavior": "deny", "message": message}));
+        }
+        // No app: nobody is asked, and it is a refusal.
+        let mut headless = Recording { seen: None };
+        assert_eq!(decision(&mut headless, search)["behavior"], "deny");
+        assert!(headless.seen.is_none());
+        // A call that names no tool, or whose input is not an object, does not get through as it is.
+        let mut pane = Pane { answer: Ok(json!({"allow": true})), asked: Vec::new() };
+        assert_eq!(decision(&mut pane, json!({"input": {"query": "x"}}))["behavior"], "deny");
+        assert!(pane.asked.is_empty());
+        assert_eq!(
+            decision(&mut pane, json!({"tool_name": "WebFetch", "input": "https://example.org"})),
+            json!({"behavior": "allow", "updatedInput": {}})
+        );
+        // The host finds the tool by its name in the list.
+        let listed = tool_definitions();
+        assert!(listed.as_array().unwrap().iter().any(|t| t["name"] == PERMISSION_TOOL));
     }
 }

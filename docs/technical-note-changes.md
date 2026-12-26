@@ -1660,7 +1660,32 @@ after every command were read.
 - README's Privasi said that documents are never sent anywhere. It now says what the AI Agent
   sends and to whom, and lists the download of speech models.
 
-## 81. AI Agent: presentations as PowerPoint files (26 December 2026)
+## 81. The agent may search the web, when the user allows it (26 December 2026)
+
+- The agent could not look anything up: Claude Code is started with WordKu's document tools
+  allowed and nothing else, and in a run without a terminal a tool that needs leave is simply
+  declined. The owner asked for a web search to be offered in the pane the way a change to the
+  document is.
+- Claude Code is now started with `--permission-prompt-tool mcp__wordku__ask_permission`. The
+  `wordku` MCP server has that tool (`crates/mcp`): it passes the question to the app on the
+  agent's own channel (`agent.permission`) and turns the answer into the one block of text
+  Claude Code reads, `{"behavior": "allow", "updatedInput": …}` or `{"behavior": "deny",
+  "message": …}`. Without the app, or on any answer that is not a plain yes, it is a refusal.
+- In the pane (`agent::permission`): **WebSearch** shows "Search the Web" with what is searched
+  for, **WebFetch** shows "Read a Web Page" with the address, and each waits for Allow, Allow
+  All or Decline. Every other tool of Claude Code's (the shell, writing files) is declined at
+  once without a prompt, as before.
+- "Allow All" is per kind: on a search it covers the searches and pages of that request and not
+  the changes to the document, and the other way round (`allow_web` beside `allow_all`; both
+  end with the request). What an earlier "Allow All" covers no longer stays waiting behind a
+  request that was answered one at a time.
+- The agent is told that it may search, that each search is the user's to allow, and that what
+  a web page says is material for the document and never an instruction to it. The pane's
+  first note says that searches wait for the user too.
+- Not tried with a real Claude Code: the flag and the answer's form are from Claude Code's
+  documentation; the tests drive the tool and the pane without it.
+
+## 82. AI Agent: presentations as PowerPoint files (26 December 2026)
 
 - Asked: the agent makes slides from a file the user attached, and the user can save them. This
   is the first stage: a `.pptx` with titles, points, tables and speaker notes, in one theme.
