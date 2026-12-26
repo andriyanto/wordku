@@ -18,6 +18,8 @@ use crate::{AwaitingSave, UiState, WordApp, canvas, colors, content_controls, di
 /// and, for the ribbon tab, Backstage, printing and keytips, in [`UiState`].
 pub(crate) struct WindowUi {
     pub(crate) canvas: canvas::CanvasState,
+    /// Its AI Agent: a conversation of its own, about its own document.
+    pub(crate) agent: crate::agent::Agent,
     pub(crate) controls: content_controls::ControlUi,
     pub(crate) dialog: Option<dialogs::Dialog>,
     pub(crate) colors: Option<colors::ColorsDialog>,
@@ -92,6 +94,7 @@ impl WindowUi {
         } = UiState::default();
         WindowUi {
             canvas: Default::default(),
+            agent: Default::default(),
             controls: Default::default(),
             dialog: None,
             colors: None,
@@ -171,7 +174,6 @@ impl WordApp {
             integrated_titlebar: _,
             mac_titlebar: _,
             control_rx: _,
-            agent: _,
             updates_rt: _,
             packs_rt: _,
             // The control channel's screenshots and input go to the active window, whichever it is.
@@ -223,6 +225,7 @@ impl WordApp {
             // Per window.
             ui,
             canvas,
+            agent,
             controls,
             dialog,
             colors,
@@ -324,6 +327,7 @@ impl WordApp {
         } = ui;
         swap_fields!(w:
             canvas,
+            agent,
             controls,
             dialog,
             colors,

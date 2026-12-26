@@ -36,6 +36,7 @@ impl WordApp {
         // What the window shows starts as a new window's.
         let window_ui::WindowUi {
             canvas,
+            agent,
             controls,
             dialog,
             colors,
@@ -109,7 +110,7 @@ impl WordApp {
             updates_rt: updates_ui::Runtime::default(),
             packs_rt: Default::default(),
             control_rx: None,
-            agent: Default::default(),
+            agent,
             shots: crate::control::Shots::default(),
             capture_epoch: 0,
             surface_geometry: None,
@@ -328,8 +329,8 @@ impl WordApp {
             self.poll_printing(ctx);
         }
         self.drain_control(ctx);
-        // The AI Agent: what Claude Code said and what it asks of the document.
-        crate::agent::drain(self, ctx);
+        // The AI Agent: what Claude Code said and what it asks of the document, in every window.
+        self.drain_agents(ctx);
         // The active window's own work; with native windows each window does it again as it
         // draws, for itself.
         self.window_work(ctx);
