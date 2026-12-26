@@ -125,7 +125,7 @@ modules:
       # The interface translations and Language data at the commit in wordku-support.rev (a test
       # keeps the two equal).
       - type: git
-        url: https://github.com/andriyanto/wordku-support
-        commit: 2a77ad9b8288528025d8f215e7493609e7f10525
+        url: https://github.com/andriyanto/warkah-support
+        commit: d8e2566137eec7d89d98e37ca180aae1c0f166ac
         dest: wordku-support
       - cargo-sources.json

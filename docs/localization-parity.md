@@ -5,7 +5,7 @@
 Interface languages, script support and proofing per language. How translation works (adding a
 language, the embedded catalogs): `crates/ui-egui/src/i18n.rs`. The catalogs, their format and
 the clean-room rule live in [storytold/craft-i18n](https://github.com/storytold/craft-i18n)
-(`locales/<locale>/wordcraft.tsv` and the shared `common.tsv`).
+(`locales/<locale>/warkah.tsv` and the shared `common.tsv`).
 
 **Dimension: ~29% (estimated; 28% before Italian proofing, 27% before Portuguese proofing, 25% before Polish and per-run proofing languages), 70–115 h to full
 for the twelve key languages** plus ~45 h for the other ~17 languages Word ships, plus
