@@ -21,7 +21,7 @@ set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 LINUX="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.wordcraft
+APP_ID=io.github.andriyanto.warkah
 
 SKIP_BUILD=0
 DRY_RUN=0

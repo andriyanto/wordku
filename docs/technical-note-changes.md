@@ -1884,6 +1884,23 @@ after every command were read.
   until the application id changes. The macOS disk image's background still shows the old icon
   and the old name; it changes with the name.
 
+## 93. The application id is io.github.andriyanto.warkah (26 December 2026)
+
+- The id was the original project's, `ai.storyteller.wordcraft`. It names the Linux desktop
+  entry, its icon, the MIME and metainfo files, the Flatpak, the window's app id and the macOS
+  bundle. All of them are `io.github.andriyanto.warkah` now, and the files with the id in their
+  names are renamed.
+- The icon files lose the old names too: `assets/app-icon/warkah.svg`, `warkah.ico`,
+  `warkah.icns`, `warkah-1024.png`, `warkah-macos-512.png`, `warkah-document.svg`,
+  `warkah-document-small.svg`, `warkah-document.ico`.
+- To the desktop this is another application: a default-app choice, a pinned launcher or macOS
+  preferences made for the old id do not carry over.
+- `crates/update` is left alone. It is this repository's copy of the suite's updater and knows
+  the original apps by their `ai.storyteller.*` ids; this app only uses it to look for a newer
+  version.
+- The clipboard format `application/x-wordku-document` is not an application id and is
+  unchanged here.
+
 ## 94. A newer version is announced in the first window only (26 December 2026)
 
 - At the owner's request. Each document opened from the desktop starts the program again, and

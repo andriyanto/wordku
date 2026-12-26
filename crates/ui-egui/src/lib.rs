@@ -36,7 +36,7 @@ pub const UPDATE_APP: warkah_update::app::App = warkah_update::app::App {
     // No release of this project carried another name: WordCraft's releases are another app's.
     former_ids: &[],
     former_names: &[],
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.wordcraft.png")),
+    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/io.github.andriyanto.warkah.png")),
     // The blue of the icon's lettering; its lighter tile would be too pale for buttons.
     accent: Some([0x1d, 0x5c, 0xa8]),
     header: Some([0x59, 0xa1, 0xef]),
