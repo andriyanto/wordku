@@ -87,6 +87,8 @@ pub(crate) enum AfterPick {
     CoverTemplate,
     /// AI Agent › Attach…: the file goes with the request being written.
     AgentFile,
+    /// AI Agent › Save As… under a file it made (its number), then `open` it if asked to.
+    AgentResult { id: u64, open: bool },
 }
 
 /// What to do once Save As has written the document.
@@ -296,6 +298,11 @@ impl WordApp {
             AfterPick::AgentFile => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.agent.act(crate::agent::Action::Attach(std::path::PathBuf::from(&path)));
+                Ok(json!({"picked": true}))
+            }
+            AfterPick::AgentResult { id, open } => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.agent.act(crate::agent::Action::Keep { id, path: std::path::PathBuf::from(&path), open });
                 Ok(json!({"picked": true}))
             }
             AfterPick::CoverTemplate => {

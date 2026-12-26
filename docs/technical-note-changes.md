@@ -1684,3 +1684,31 @@ after every command were read.
   first note says that searches wait for the user too.
 - Not tried with a real Claude Code: the flag and the answer's form are from Claude Code's
   documentation; the tests drive the tool and the pane without it.
+
+## 82. AI Agent: presentations as PowerPoint files (26 December 2026)
+
+- Asked: the agent makes slides from a file the user attached, and the user can save them. This
+  is the first stage: a `.pptx` with titles, points, tables and speaker notes, in one theme.
+  A PDF of the same slides with a preview, then charts, pictures and more themes, come later.
+- **The agent says what is on the slides, WordKu makes the file.** The command is
+  `presentation.create` (`crates/engine/src/cmd/presentation.rs`); the file is written by
+  `wordcraft_formats::pptx`, from ECMA-376 and without a new dependency. The agent still has no
+  shell and no way of its own to write a file. The open document is neither read nor changed.
+- **What fits is decided here** (`pptx::fit`): content is set smaller down to 16 pt for points
+  and 12 pt for tables, then goes on over further slides with the same title and "(2/3)" after
+  it; a table's header is repeated. Widths are estimated from average letters, since the program
+  that opens the file picks the font. Titles, points and notes are real placeholders and the
+  table a real table, so all of it can be edited. The theme's colours are our own; it names the
+  font Arial and embeds none.
+- **In the pane** a presentation asked for without a `path` appears as a card with **Save As…**
+  and **Open**, without the question every change waits for: nothing is written until the user
+  saves it, and that is where they decide. It is kept in memory until then, so closing WordKu or
+  starting a new conversation loses one that was not saved. Open saves an unsaved one first:
+  edits made in the other program would otherwise go to a copy nobody finds again. Given a
+  `path`, the command writes a file outside the document and waits to be allowed, as
+  `file.exportPdf` does. From `wordku-cli` and the headless MCP server `path` is required and is
+  held to the automation write root.
+- **A presentation can be attached** (`.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`): it
+  goes as its text (`pptx::read_text`), with tables and notes. Before, the file itself was
+  copied, which Claude Code cannot read. The old binary `.ppt` still is copied as it is.
+- The new words of the pane are English until they are translated in wordku-support.

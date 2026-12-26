@@ -1,7 +1,7 @@
 //! WordCraft import/export for the "other" text formats: plain text, Markdown (CommonMark subset
 //! plus GFM tables and strikethrough), HTML (and MHT web archives, read-only), RTF, OpenDocument
 //! Text and LaTeX — and, read-only, spreadsheet cells for mail-merge recipient lists ([`sheet`]:
-//! .xlsx/.xlsm/.xls/.ods).
+//! .xlsx/.xlsm/.xls/.ods). [`pptx`] writes a presentation from a list of slides, and reads one as text.
 //!
 //! Every format maps to a small flow model ([`model::Flow`]: paragraphs with a kind, list
 //! membership, alignment and formatted spans; tables of cells), which [`model::to_doc`] and
@@ -18,6 +18,7 @@ pub mod mathml;
 pub mod mht;
 pub mod model;
 pub mod odt;
+pub mod pptx;
 pub mod rtf;
 pub mod sheet;
 pub mod txt;

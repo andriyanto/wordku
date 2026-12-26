@@ -33,6 +33,7 @@ pub mod page;
 pub mod para;
 pub mod paste;
 pub mod phonetic;
+pub mod presentation;
 pub mod protect;
 pub mod references;
 pub mod review;
@@ -103,6 +104,7 @@ pub fn registry() -> Registry {
     v.extend(tools::specs());
     v.extend(templates::specs());
     v.extend(user_templates::specs());
+    v.extend(presentation::specs());
     v.extend(protect::specs());
     v.extend(speech::specs());
     v.extend(controls::specs());

@@ -7683,6 +7683,7 @@ dependencies = [
  "wordcraft-engine",
  "wordcraft-fonts",
  "wordcraft-ui-egui",
+ "wordcraft-update",
  "x11rb 0.14.0",
  "zbus",
 ]
