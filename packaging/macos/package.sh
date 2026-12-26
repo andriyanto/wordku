@@ -117,7 +117,7 @@ echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
 cp "$WORK/bin/wordku" "$APP/Contents/MacOS/WordKu"
-cp "$ROOT/assets/app-icon/wordcraft.icns" "$APP/Contents/Resources/WordKu.icns"
+cp "$ROOT/assets/app-icon/warkah.icns" "$APP/Contents/Resources/WordKu.icns"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR).
 copy_docs "$APP/Contents/Resources"
 # Where the app looks for its installed covers: ../Resources/Cover Pages from the program.

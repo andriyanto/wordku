@@ -1179,7 +1179,7 @@ fn the_flatpak_manifest_pins_the_wordku_support_rev() {
     let rev = std::fs::read_to_string(root.join("wordku-support.rev")).unwrap();
     let rev = rev.trim();
     assert!(rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()), "wordku-support.rev holds one full SHA: {rev:?}");
-    let manifest = std::fs::read_to_string(root.join("packaging/linux/flatpak/ai.storyteller.wordcraft.yml")).unwrap();
+    let manifest = std::fs::read_to_string(root.join("packaging/linux/flatpak/io.github.andriyanto.warkah.yml")).unwrap();
     let source = manifest.split("url: https://github.com/andriyanto/warkah-support").nth(1).expect("a wordku-support git source");
     let source = source.split("- type:").next().unwrap_or(source);
     let commit = source.lines().find_map(|l| l.trim().strip_prefix("commit:")).expect("the wordku-support source pins a commit");

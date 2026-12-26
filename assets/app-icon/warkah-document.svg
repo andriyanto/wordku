@@ -5,7 +5,7 @@
   <path d="M324 16V104Q324 128 348 128H436Z" fill="#B4C7AB" stroke="#3F5A3B" stroke-width="14" stroke-linejoin="round"/>
   <!-- Baris teks -->
   <path d="M116 84H270M116 128H270" fill="none" stroke="#3F5A3B" stroke-width="14" stroke-linecap="round" opacity=".45"/>
-  <!-- Ikon aplikasi (sama dengan wordcraft.svg) -->
+  <!-- Ikon aplikasi (sama dengan warkah.svg) -->
   <g transform="translate(92 152) scale(3.4166667)">
     <polygon points="4,18 25,18 43,80 22,80" fill="#7E9B76"/>
     <polygon points="53,80 74,80 92,18 71,18" fill="#7E9B76"/>

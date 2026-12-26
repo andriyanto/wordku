@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate every app icon from assets/app-icon/wordcraft.svg, and the Windows document icon from
-# wordku-document.svg (wordku-document-small.svg up to 32 px, where the book and its text blur).
+# Regenerate every app icon from assets/app-icon/warkah.svg, and the Windows document icon from
+# warkah-document.svg (warkah-document-small.svg up to 32 px, where the book and its text blur).
 #
 # Needs: resvg (brew install resvg / cargo install resvg). On macOS, iconutil also writes the
 # .icns. The outputs are committed, so builds and packaging never need these tools.
@@ -9,8 +9,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="$ROOT/assets/app-icon"
-SVG="$DIR/wordcraft.svg"
-ID="ai.storyteller.wordcraft"
+SVG="$DIR/warkah.svg"
+ID="io.github.andriyanto.warkah"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -28,9 +28,9 @@ render() {
   return 0
 }
 
-render "$SVG" 1024 "$DIR/wordcraft-1024.png"
+render "$SVG" 1024 "$DIR/warkah-1024.png"
 # Runtime window/Dock icon on macOS (embedded by apps/warkah); other platforms use hicolor 256.
-render "$MAC" 512 "$DIR/wordcraft-macos-512.png"
+render "$MAC" 512 "$DIR/warkah-macos-512.png"
 
 # Linux hicolor theme.
 for s in 16 24 32 48 64 128 256 512; do
@@ -46,27 +46,27 @@ for s in 16 20 24 32 40 48 64 128 256; do
   render "$SVG" "$s" "$TMP/ico-$s.png"
   ICO_PNGS+=("$TMP/ico-$s.png")
 done
-(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/wordcraft.ico" "${ICO_PNGS[@]}")
+(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/warkah.ico" "${ICO_PNGS[@]}")
 
 # Windows document icon: what Explorer shows for files that open in WordKu.
 DOC_PNGS=()
 for s in 16 20 24 32 40 48 64 128 256; do
-  if [ "$s" -le 32 ]; then src="$DIR/wordku-document-small.svg"; else src="$DIR/wordku-document.svg"; fi
+  if [ "$s" -le 32 ]; then src="$DIR/warkah-document-small.svg"; else src="$DIR/warkah-document.svg"; fi
   render "$src" "$s" "$TMP/doc-$s.png"
   DOC_PNGS+=("$TMP/doc-$s.png")
 done
-(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/wordku-document.ico" "${DOC_PNGS[@]}")
+(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/warkah-document.ico" "${DOC_PNGS[@]}")
 
 # macOS .icns.
 if command -v iconutil >/dev/null; then
-  SET="$TMP/wordcraft.iconset"
+  SET="$TMP/warkah.iconset"
   mkdir -p "$SET"
   for s in 16 32 128 256 512; do
     render "$MAC" "$s" "$SET/icon_${s}x${s}.png"
     render "$MAC" $((s * 2)) "$SET/icon_${s}x${s}@2x.png"
   done
-  iconutil -c icns -o "$DIR/wordcraft.icns" "$SET"
+  iconutil -c icns -o "$DIR/warkah.icns" "$SET"
 else
-  echo "warning: iconutil not found (macOS only); wordcraft.icns not regenerated" >&2
+  echo "warning: iconutil not found (macOS only); warkah.icns not regenerated" >&2
 fi
 echo "icons written to $DIR"

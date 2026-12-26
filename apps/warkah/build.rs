@@ -7,8 +7,8 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=../../assets/app-icon/wordcraft.ico");
-    println!("cargo:rerun-if-changed=../../assets/app-icon/wordku-document.ico");
+    println!("cargo:rerun-if-changed=../../assets/app-icon/warkah.ico");
+    println!("cargo:rerun-if-changed=../../assets/app-icon/warkah-document.ico");
     println!("cargo:rerun-if-env-changed=WORDCRAFT_REQUIRE_WINRES");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -16,8 +16,8 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     // Explorer counts icons in the order of their ids: the app's is 0, the documents' 1 (the
     // installer's `ProgId`s name it, packaging/windows/wordcraft.wxs).
-    res.set_icon("../../assets/app-icon/wordcraft.ico")
-        .set_icon_with_id("../../assets/app-icon/wordku-document.ico", "2")
+    res.set_icon("../../assets/app-icon/warkah.ico")
+        .set_icon_with_id("../../assets/app-icon/warkah-document.ico", "2")
         .set("ProductName", "WordKu")
         .set("FileDescription", "WordKu word processor")
         .set("CompanyName", "andriyanto")
