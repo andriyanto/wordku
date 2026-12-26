@@ -218,6 +218,45 @@ struct Turn {
     doc: u64,
 }
 
+/// A run ends with its window: a closed window's agent would go on, with nobody to see it.
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The files an agent keeps on disk, removed with it.
+struct Leavings(PathBuf);
+
+impl Drop for Leavings {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The folder the drawn window's agent works in: Claude Code runs there and reads the attached
+/// files there. The first window's is the agent's folder itself, any other's a folder in it, so
+/// that two windows' files and configuration do not replace each other's.
+fn folder(app: &WordApp) -> Option<PathBuf> {
+    let base = app.services.agent_dir.as_ref()?;
+    Some(match app.windows.shown() {
+        crate::windows::FIRST_KEY => base.clone(),
+        key => base.join(format!("window-{key}")),
+    })
+}
+
+/// [`folder`], for writing in: what is written goes when the window closes. The first window's
+/// folder also holds the API key, so there only the attached files go.
+fn own_folder(app: &mut WordApp) -> Result<PathBuf, String> {
+    let dir = folder(app).ok_or("There is no settings folder for the agent's files.")?;
+    if app.agent.leavings.is_none() {
+        let mine = if app.services.agent_dir.as_ref() == Some(&dir) { dir.join(ATTACHMENTS) } else { dir.clone() };
+        app.agent.leavings = Some(Leavings(mine));
+    }
+    Ok(dir)
+}
+
 /// Start `claude -p` on `prompt`, continuing `session` and asking for `model`, with the document reachable through
 /// the control channel on `port`. Its configuration files are written to `dir`.
 fn start_turn(
@@ -495,8 +534,7 @@ pub fn attach(app: &mut WordApp, path: &Path) -> Result<Attached, String> {
     if size.len() > MAX_ATTACHED_BYTES {
         return Err(format!("{name}: {}", tl!("the file is larger than 50 MB.")));
     }
-    let dir = app.services.agent_dir.clone().ok_or("There is no settings folder for the agent's files.")?;
-    let folder = dir.join(ATTACHMENTS);
+    let folder = own_folder(app)?.join(ATTACHMENTS);
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     // A plain name of its own in the folder: a number, then the file's letters and digits.
     let plain: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
@@ -529,7 +567,7 @@ pub fn attach(app: &mut WordApp, path: &Path) -> Result<Attached, String> {
 pub fn detach(app: &mut WordApp, index: usize) {
     if index < app.agent.attached.len() {
         let gone = app.agent.attached.remove(index);
-        if let Some(dir) = &app.services.agent_dir {
+        if let Some(dir) = folder(app) {
             let _ = std::fs::remove_file(dir.join(&gone.copy));
         }
     }
@@ -573,7 +611,8 @@ pub enum SignedIn {
     No,
 }
 
-/// The agent of this app: one conversation, in one pane.
+/// The agent of one window: one conversation, in one pane, about the window's document. Every
+/// window has its own ([`crate::window_ui`]).
 #[derive(Default)]
 pub struct Agent {
     open: bool,
@@ -625,6 +664,9 @@ pub struct Agent {
     typing: Option<Typing>,
     /// The API key being typed into the pane, until it is saved (then it is cleared).
     key_field: String,
+    /// What it wrote on disk. Last, so that it goes once its run ([`Turn`]) has ended: Windows
+    /// does not remove the folder a program runs in.
+    leavings: Option<Leavings>,
 }
 
 /// A `text.insert` of the agent's under way: written into the document a few characters a
@@ -722,7 +764,7 @@ fn thumbnail(app: &mut WordApp, ctx: &egui::Context, file: &Attached) -> Option<
     if let Some(known) = app.agent.thumbs.get(&file.copy) {
         return known.clone();
     }
-    let made = app.services.agent_dir.as_ref().and_then(|dir| {
+    let made = folder(app).and_then(|dir| {
         let mut reader = image::ImageReader::open(dir.join(&file.copy)).ok()?.with_guessed_format().ok()?;
         // A picture from anywhere: no more memory than a large photo needs.
         let mut limits = image::Limits::default();
@@ -836,6 +878,37 @@ impl Agent {
     pub fn act(&mut self, action: Action) {
         self.actions.push(action);
     }
+
+    /// The agent of a new window: no conversation, and what is known of the program and chosen
+    /// for it as in this one.
+    pub(crate) fn beside(&self) -> Agent {
+        Agent { signed_in: self.signed_in, ribbon_looked: self.ribbon_looked, model: self.model.clone(), ..Agent::default() }
+    }
+
+    /// Whether there is something to do for it now ([`drain`]) while its window is not the
+    /// active one: a request being answered, a text half typed, a request that came in, a
+    /// sign-in looked for.
+    pub(crate) fn has_work(&mut self) -> bool {
+        if let Some(channel) = &self.channel {
+            while let Ok(r) = channel.requests.try_recv() {
+                self.inbox.push_back(r);
+            }
+        }
+        self.turn.is_some()
+            || self.typing.is_some()
+            || !self.inbox.is_empty()
+            || !self.actions.is_empty()
+            || self.checking.is_some()
+            || self.watching.is_some()
+    }
+
+    pub(crate) fn signed_in(&self) -> SignedIn {
+        self.signed_in
+    }
+
+    pub(crate) fn set_signed_in(&mut self, found: SignedIn) {
+        self.signed_in = found;
+    }
 }
 
 /// Whether the pane is open.
@@ -921,7 +994,7 @@ pub fn reset(app: &mut WordApp) {
     a.thumbs.clear();
     a.files = 0;
     // The files of the conversation that ended go with it.
-    if let Some(dir) = &app.services.agent_dir {
+    if let Some(dir) = folder(app) {
         let _ = std::fs::remove_dir_all(dir.join(ATTACHMENTS));
     }
 }
@@ -1003,6 +1076,18 @@ fn watch(app: &mut WordApp, ctx: &egui::Context) {
     ctx.request_repaint_after(WATCH_EVERY);
 }
 
+/// What a look at the sign-in found, once it has: every window's agent is told.
+fn take_sign_in(app: &mut WordApp) {
+    let a = &mut app.agent;
+    let Some(found) = a.checking.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
+    a.checking = None;
+    // A look that could not be made says nothing: what was known stays.
+    if found != SignedIn::Unknown || a.watching.is_none() {
+        a.signed_in = found;
+        app.share_sign_in();
+    }
+}
+
 /// Opens a terminal window that runs `claude auth login`.
 fn open_terminal(binary: &Path, dir: Option<&Path>) -> Result<(), String> {
     let started = if cfg!(windows) {
@@ -1065,7 +1150,7 @@ pub fn send(app: &mut WordApp, ctx: &egui::Context, text: &str) -> Result<(), St
         .clone()
         .filter(|p| p.is_file())
         .ok_or("wordku-cli was not found beside WordKu, so the agent cannot reach the document.")?;
-    let dir = app.services.agent_dir.clone().ok_or("There is no settings folder for the agent's files.")?;
+    let dir = own_folder(app)?;
     // The channel is opened once, the first time something is sent.
     let port = {
         let known = app.agent.channel.as_ref().map(|c| c.port);
@@ -1353,16 +1438,10 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     watch(app, ctx);
+    take_sign_in(app);
     // What the run said.
     let (events, ended) = {
         let a = &mut app.agent;
-        if let Some(found) = a.checking.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            // A look that could not be made says nothing: what was known stays.
-            if found != SignedIn::Unknown || a.watching.is_none() {
-                a.signed_in = found;
-            }
-            a.checking = None;
-        }
         let mut events = Vec::new();
         if let Some(turn) = &a.turn {
             while let Ok(e) = turn.events.try_recv() {
@@ -1990,6 +2069,15 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
 
 /// Where Anthropic says how to install Claude Code.
 pub const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
+
+// The test that asks runs a shell script in Claude Code's place.
+#[cfg(all(test, unix))]
+impl Agent {
+    /// Whether a Claude Code is running for it.
+    pub(crate) fn running_for_tests(&self) -> bool {
+        self.turn.is_some()
+    }
+}
 
 /// For tests elsewhere: the agent's channel is `requests`, and what comes in on it is allowed.
 #[cfg(test)]

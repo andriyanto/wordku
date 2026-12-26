@@ -879,8 +879,6 @@ fn held(a: &WordApp) -> (String, usize) {
 fn the_features_work_in_a_second_and_a_third_document() {
     let ctx = backend();
     let mut a = app("First");
-    let (tx, rx) = std::sync::mpsc::channel();
-    a.agent_channel_for_tests(rx);
     frames(&ctx, &mut a, 2);
     let first = a.session.document_id();
     a.run("file.new", json!({})).unwrap();
@@ -932,7 +930,9 @@ fn the_features_work_in_a_second_and_a_third_document() {
         a.run("insert.formula", json!({})).unwrap();
         frames(&ctx, &mut a, 2);
         assert!(!a.session.formula_block().is_empty(), "{name}: the caret is in its formula");
-        // A text of the agent's, typed in.
+        // A text of this window's agent, typed in.
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.agent_channel_for_tests(rx);
         a.run("select.collapse", json!({"end": true})).unwrap();
         let said = format!("The agent wrote this in {name}, and it is long enough to be typed in.");
         let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": said}}));
@@ -1026,4 +1026,131 @@ fn the_window_keeps_still_while_the_agent_works() {
     a.ui.tab = "AI Agent".into();
     frames(&ctx, &mut a, 2);
     assert_eq!(a.ui.tab, "Shape Format", "the selected shape brings its tab up once the agent is done");
+}
+
+/// Every window has an AI Agent of its own. What was asked in one window's pane showed in every
+/// other window's as well, and a request sent there went on in the same conversation. Here each
+/// pane shows its own conversation, a request goes on in its own document while the user is in
+/// another window, two are answered at the same time, and a window that closes takes its agent
+/// and the agent's files with it.
+// Two conversations beside each other from the first request to the closing: the steps depend
+// on each other.
+#[allow(clippy::cognitive_complexity)]
+#[cfg(unix)]
+#[test]
+fn each_window_has_an_agent_of_its_own() {
+    use crate::agent::{self, AgentChannel, Entry, SignedIn};
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc::Sender;
+    let dir = std::env::temp_dir().join(format!("wordku-agent-windows-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // A Claude Code that repeats the request once the test lets that one go on: the file is
+    // named after the request's first word.
+    let script = dir.join("claude");
+    let lines = r#"#!/bin/sh
+read -r word rest
+while [ ! -e 'DIR/go-'"$word" ]; do sleep 0.02; done
+echo '{"type":"result","subtype":"success","is_error":false,"result":"Answer to '"$word"'","session_id":"s-'"$word"'"}'
+"#;
+    std::fs::write(&script, lines.replace("DIR", &dir.to_string_lossy())).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let requests: std::rc::Rc<RefCell<Vec<Sender<crate::ControlRequest>>>> = Default::default();
+    let keep = requests.clone();
+    let work = dir.join("work");
+    let services = Services {
+        agent_channel: Some(Box::new(move |_| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            keep.borrow_mut().push(tx);
+            Some(AgentChannel { port: 45_700, requests: rx })
+        })),
+        agent_cli: Some(script.clone()),
+        agent_dir: Some(work.clone()),
+        agent_claude: Some(script),
+        ..Default::default()
+    };
+    let ctx = backend();
+    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("One")), services);
+    a.agent.set_signed_in(SignedIn::Yes);
+    frames(&ctx, &mut a, 2);
+    let first = a.session.document_id();
+    let notes = dir.join("notes.txt");
+    std::fs::write(&notes, "from the first").unwrap();
+    agent::attach(&mut a, &notes).unwrap();
+    a.run("ui.agentPane", json!({"value": true})).unwrap();
+    a.run("ui.agentSend", json!({"text": "first question"})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let asked = |a: &WordApp| {
+        let said: Vec<String> = agent::entries(a)
+            .into_iter()
+            .map(|e| match e {
+                Entry::User(t) | Entry::Agent(t) | Entry::Error(t) => t,
+                other => format!("{other:?}"),
+            })
+            .collect();
+        said
+    };
+    assert_eq!(asked(&a), ["first question\n[notes.txt]"]);
+    assert!(agent::busy(&a) && agent::shown(&a));
+
+    // The second window: an empty conversation, signed in as the first knows, free to ask.
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let second = a.session.document_id();
+    assert_ne!(second, first);
+    assert_eq!(asked(&a), [""; 0], "nothing of the first window's conversation");
+    assert!(!agent::busy(&a) && !agent::shown(&a) && agent::ready(&a));
+    std::fs::write(&notes, "from the second").unwrap();
+    let copy = agent::attach(&mut a, &notes).unwrap().copy;
+    a.run("ui.agentSend", json!({"text": "second question"})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(asked(&a), ["second question\n[notes.txt]"]);
+    assert!(agent::busy(&a), "both are being answered");
+    // Their files of one name do not replace each other.
+    let read = |folder: &std::path::Path| std::fs::read_to_string(folder.join(&copy)).unwrap();
+    assert_eq!((read(&work).as_str(), read(&work.join("window-2")).as_str()), ("from the first", "from the second"));
+
+    // The first window's agent reads and changes its document from behind.
+    let ask = |n: usize, command: &str, params: serde_json::Value| {
+        let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        requests.borrow()[n].send(request).unwrap();
+        reply
+    };
+    let looked = ask(0, "document.text", json!({}));
+    let waits = ask(0, "text.insert", json!({"text": "X"}));
+    frames(&ctx, &mut a, 3);
+    assert!(looked.try_recv().unwrap().to_string().contains("One"), "its own document");
+    assert!(waits.try_recv().is_err() && agent::waiting(&a) == 0, "its question is not this window's");
+    std::fs::write(dir.join("go-first"), "").unwrap();
+    std::fs::write(dir.join("go-second"), "").unwrap();
+    for _ in 0..400 {
+        frame(&ctx, &mut a);
+        if !agent::busy(&a) && a.other_windows().all(|w| !w.agent.running_for_tests()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(a.session.document_id(), second, "the user's window stayed the active one");
+    assert_eq!(asked(&a), ["second question\n[notes.txt]", "Answer to second"]);
+    assert_eq!(text(&a), "");
+    focus(ViewportId::ROOT);
+    frames(&ctx, &mut a, 2);
+    assert_eq!(a.session.document_id(), first);
+    let said = asked(&a);
+    assert_eq!((said.first().unwrap().as_str(), said.last().unwrap().as_str()), ("first question\n[notes.txt]", "Answer to first"));
+
+    // Signed out in one window: signed out in all.
+    a.agent.set_signed_in(SignedIn::No);
+    a.share_sign_in();
+    assert!(a.other_windows().all(|w| w.agent.signed_in() == SignedIn::No));
+
+    // The second window closes: its files go, the first's stay.
+    let other = a.windows.of_doc(second).unwrap();
+    a.show_window(other);
+    a.close_shown_document().unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!((a.window_count(), a.session.document_id()), (1, first));
+    assert!(!work.join("window-2").exists() && work.join(&copy).exists());
+    assert_eq!(asked(&a), said);
+    let _ = std::fs::remove_dir_all(&dir);
 }

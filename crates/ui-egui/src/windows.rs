@@ -38,6 +38,9 @@ use crate::{WordApp, documents, window_ui::WindowUi};
 
 pub(crate) mod arrange;
 
+/// The key of the window the app starts with.
+pub(crate) const FIRST_KEY: u64 = 1;
+
 /// The window title for a document called `name`.
 pub(crate) fn title(name: &str, dirty: bool) -> String {
     format!("{name}{} - WordKu", if dirty { " •" } else { "" })
@@ -107,18 +110,18 @@ impl Windows {
     /// One window, showing document `doc`.
     pub(crate) fn new(doc: u64) -> Windows {
         let mut list = WindowList::new();
-        let id = list.open(1);
+        let id = list.open(FIRST_KEY);
         let mut viewports = Viewports::new(Frame::Desktop);
         viewports.set_root(Some(id));
         Windows {
             native: cfg!(not(target_arch = "wasm32")),
             list,
             viewports: Some(viewports),
-            open: vec![Window { key: 1, id: Some(id), doc, ui: None, requests: Vec::new(), title: String::new(), view: None }],
-            shown: 1,
+            open: vec![Window { key: FIRST_KEY, id: Some(id), doc, ui: None, requests: Vec::new(), title: String::new(), view: None }],
+            shown: FIRST_KEY,
             next_key: 2,
             showing: false,
-            recent: vec![1],
+            recent: vec![FIRST_KEY],
             focus: None,
             menu: WindowMenu::default(),
             builder: egui::ViewportBuilder::default().with_inner_size([1440.0, 920.0]).with_min_inner_size([760.0, 480.0]),
@@ -126,7 +129,7 @@ impl Windows {
             driven: false,
             arranged: arrange::State::default(),
             monitors: Vec::new(),
-            placed: HashSet::from([1]),
+            placed: HashSet::from([FIRST_KEY]),
             pending: HashMap::new(),
         }
     }
@@ -422,6 +425,7 @@ impl WordApp {
         let mut state = Box::new(WindowUi::new(doc));
         // Faces borrowed for the interface (non-Latin file names) stay installed.
         state.canvas.ime_faces = self.canvas.ime_faces.clone();
+        state.agent = self.agent.beside();
         self.ui.backstage = false;
         self.windows.open.push(Window { key, id: None, doc, ui: Some(state), requests: Vec::new(), title: String::new(), view });
         self.enter_window(key);
@@ -515,6 +519,7 @@ impl WordApp {
             self.windows.next_key = self.windows.next_key.saturating_add(1);
             let mut state = Box::new(WindowUi::new(d.id));
             state.canvas.ime_faces = self.canvas.ime_faces.clone();
+            state.agent = self.agent.beside();
             self.windows.open.push(Window { key, id: None, doc: d.id, ui: Some(state), requests: Vec::new(), title: String::new(), view: None });
             changed = true;
         }
@@ -879,6 +884,40 @@ impl WordApp {
     /// search box's text, a gallery's first tile.
     pub(crate) fn window_id(&self, name: &'static str) -> egui::Id {
         egui::Id::unique(name).with(self.windows.shown)
+    }
+
+    /// The AI Agents: the active window's, and those of the other windows that have something to
+    /// do. Each works with its own window's state and document in place, as when that window
+    /// draws, so an agent goes on in its document while the user is in another window.
+    pub(crate) fn drain_agents(&mut self, ctx: &egui::Context) {
+        crate::agent::drain(self, ctx);
+        let shown = self.windows.shown;
+        let busy: Vec<u64> = self.windows.open.iter_mut().filter_map(|w| w.ui.as_mut()?.agent.has_work().then_some(w.key)).collect();
+        for key in busy {
+            let before = self.windows.shown;
+            // Its document was closed: the window closes too, and the agent with it.
+            if key == before || !self.enter_window(key) {
+                continue;
+            }
+            crate::agent::drain(self, ctx);
+            // The agent may have opened a document, whose window then comes to the front as it
+            // does for the active window's agent; otherwise the user's window stays.
+            if self.windows.shown == key {
+                self.enter_window(before);
+            }
+        }
+        if self.windows.shown != shown {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Tell every window's agent whether Claude Code is signed in: it is one program with one
+    /// sign-in, whichever window looked.
+    pub(crate) fn share_sign_in(&mut self) {
+        let found = self.agent.signed_in();
+        for ui in self.windows.open.iter_mut().filter_map(|w| w.ui.as_deref_mut()) {
+            ui.agent.set_signed_in(found);
+        }
     }
 
     /// The windows other than the drawn one, for state every window contributes to (the faces

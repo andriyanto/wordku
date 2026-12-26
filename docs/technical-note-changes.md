@@ -1712,3 +1712,22 @@ after every command were read.
   goes as its text (`pptx::read_text`), with tables and notes. Before, the file itself was
   copied, which Claude Code cannot read. The old binary `.ppt` still is copied as it is.
 - The new words of the pane are English until they are translated in wordku-support.
+
+## 83. Every window has an AI Agent of its own (26 December 2026)
+
+- Reported: with a second and a third window open, what was asked in one window's AI Agent pane
+  showed in every other window's pane as well. The conversation was kept once for the app, not
+  for the window (`agent: _` among the app-wide fields in `window_ui.rs`), so all panes drew the
+  same one and only one request could be answered at a time.
+- `Agent` is now part of `WindowUi`: each window has its conversation, attached files, model,
+  pane (open or not) and channel to its document. Two windows can have a request answered at
+  the same time. A new window starts with an empty conversation, its pane closed.
+- An agent goes on while the user is in another window (`WordApp::drain_agents`): each frame, an
+  agent that has something to do works with its own window's state and document in place, as when
+  that window draws, and the user's window comes back after it.
+- Each window but the first works in a folder of its own (`<settings>/agent/window-N`): Claude
+  Code's configuration and files attached under the same number would replace each other's. A
+  window's attached files are removed when it closes, and a request still being answered then is
+  ended.
+- There is one Claude Code and one sign-in: what one window finds out about it, every window
+  knows (`WordApp::share_sign_in`). The API key is shared as before.
