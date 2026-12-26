@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.wordcraft.png" alt="Ikon WordKu: huruf W putih di atas buku terbuka bertuliskan Word dan Ku, berlatar biru langit" width="128" height="128">
+  <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.wordcraft.png" alt="Ikon Warkah: selembar surat yang dilipat menjadi huruf W, berwarna hijau sage" width="128" height="128">
 </p>
 
 <h1 align="center">WordKu</h1>

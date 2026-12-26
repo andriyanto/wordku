@@ -1871,3 +1871,15 @@ after every command were read.
 - The other way round is lost: WordKu 2.1.0 opening a file this program wrote sees ordinary
   equations and an ordinary, unturned canvas, since it does not know the new names.
 - The speech-dispatcher client name is `user:warkah:read-aloud`.
+
+## 92. The icon is a letter folded into a W (26 December 2026)
+
+- The app icon is Warkah's: a sheet folded into a W, in three sage greens (`#7E9B76`, `#3F5A3B`,
+  `#B4C7AB`), with no tile behind it. The document icon is the same mark on a sheet with a folded
+  corner. Both are drawn in SVG, four flat shapes and no text, so no font is involved any more.
+- Every file made from them is regenerated: the `.ico` and `.icns`, the hicolor PNGs, and the
+  Microsoft Store logos (`packaging/icons.sh`, `packaging/msix/icons.sh`). `iconutil` exists only
+  on macOS, so the `.icns` was packed with Pillow from the same render.
+- The files keep their names (`wordcraft.svg`, `wordku-document.svg`, `ai.storyteller.wordcraft.png`)
+  until the application id changes. The macOS disk image's background still shows the old icon
+  and the old name; it changes with the name.
