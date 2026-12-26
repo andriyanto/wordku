@@ -56,6 +56,10 @@ pub(crate) struct Runtime {
     /// A newer release, on offer.
     #[cfg(not(target_arch = "wasm32"))]
     prompt: Option<StartupPrompt>,
+    /// The window the offer is shown in: the first one drawn with it. The other windows of this
+    /// copy don't repeat it.
+    #[cfg(not(target_arch = "wasm32"))]
+    prompt_window: Option<egui::ViewportId>,
     #[cfg(not(target_arch = "wasm32"))]
     result_dialog: CheckResultDialog,
     /// In place of the network (tests).
@@ -88,6 +92,8 @@ impl Default for Runtime {
             status: Status::Idle,
             #[cfg(not(target_arch = "wasm32"))]
             prompt: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            prompt_window: None,
             #[cfg(not(target_arch = "wasm32"))]
             result_dialog: CheckResultDialog::new(&crate::UPDATE_APP, VERSION).with_translator(translate),
             #[cfg(not(target_arch = "wasm32"))]
@@ -218,6 +224,7 @@ impl Runtime {
                 let mut prompt = StartupPrompt::new(&crate::UPDATE_APP, release, running_version()).with_translator(translate);
                 prompt.is_self_updating = false;
                 self.prompt = Some(prompt);
+                self.prompt_window = None;
                 self.status = Status::Idle;
             }
             Ok(None) if requested => self.status = Status::UpToDate,
@@ -265,6 +272,14 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let rt = &mut app.updates_rt;
+        let here = ctx.viewport_id();
+        let open = |window: egui::ViewportId| ctx.input(|i| i.raw.viewports.contains_key(&window));
+        match offer_in(&mut rt.prompt_window, here, open) {
+            Offer::Here => {}
+            Offer::Elsewhere => return show_result(rt, ctx),
+            // The window that had the offer was closed with it unanswered: that was Later.
+            Offer::Gone => rt.prompt = None,
+        }
         if let Some(prompt) = &mut rt.prompt {
             match prompt.show(ctx) {
                 StartupPromptResponse::Pending => {}
@@ -276,19 +291,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                 StartupPromptResponse::Later => rt.prompt = None,
             }
         }
-        // The result window answers Help ▸ Check for Updates; a found update leaves the status
-        // idle and the prompt above takes over.
-        rt.manual_window_open = !matches!(rt.status, Status::Idle) && rt.prompt.is_none();
-        if rt.manual_window_open {
-            match rt.result_dialog.show(ctx, &rt.status) {
-                CheckResultResponse::None => {}
-                CheckResultResponse::Close | CheckResultResponse::RestartToUpdate => {
-                    rt.manual_window_open = false;
-                    rt.status = Status::Idle;
-                }
-                CheckResultResponse::CheckAgain => rt.check_requested = true,
-            }
-        }
+        show_result(rt, ctx);
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -313,9 +316,90 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     }
 }
 
+/// Where a window stands to the offer of a newer release.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, PartialEq, Eq)]
+enum Offer {
+    /// This window shows it.
+    Here,
+    /// Another window of this copy shows it.
+    Elsewhere,
+    /// The window that showed it is closed.
+    Gone,
+}
+
+/// The offer belongs to the first window drawn with it (`home`, taken here when it is free);
+/// `open` says whether a window still exists.
+#[cfg(not(target_arch = "wasm32"))]
+fn offer_in(home: &mut Option<egui::ViewportId>, here: egui::ViewportId, open: impl Fn(egui::ViewportId) -> bool) -> Offer {
+    match *home.get_or_insert(here) {
+        window if window == here => Offer::Here,
+        window if open(window) => Offer::Elsewhere,
+        _ => {
+            *home = None;
+            Offer::Gone
+        }
+    }
+}
+
+/// The result window answers Help ▸ Check for Updates; a found update leaves the status idle and
+/// the offer takes over.
+#[cfg(not(target_arch = "wasm32"))]
+fn show_result(rt: &mut Runtime, ctx: &egui::Context) {
+    rt.manual_window_open = !matches!(rt.status, Status::Idle) && rt.prompt.is_none();
+    if rt.manual_window_open {
+        match rt.result_dialog.show(ctx, &rt.status) {
+            CheckResultResponse::None => {}
+            CheckResultResponse::Close | CheckResultResponse::RestartToUpdate => {
+                rt.manual_window_open = false;
+                rt.status = Status::Idle;
+            }
+            CheckResultResponse::CheckAgain => rt.check_requested = true,
+        }
+    }
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// A newer release is offered in the first window drawn with it. This copy's other windows
+    /// don't repeat it, and when that window is closed the offer goes with it.
+    #[test]
+    fn the_offer_stays_in_the_window_it_first_appeared_in() {
+        let (first, second) = (egui::ViewportId::ROOT, egui::ViewportId::from_hash_of("second window"));
+        let mut home = None;
+        assert_eq!(offer_in(&mut home, first, |_| true), Offer::Here);
+        assert_eq!(home, Some(first));
+        assert_eq!(offer_in(&mut home, second, |_| true), Offer::Elsewhere);
+        assert_eq!(offer_in(&mut home, first, |_| true), Offer::Here, "it is still the first window's");
+        // The first window is closed with the offer unanswered.
+        assert_eq!(offer_in(&mut home, second, |w| w != first), Offer::Gone);
+        assert_eq!(home, None);
+    }
+
+    /// The first window drawn with a found release offers it. When that window is closed with the
+    /// offer unanswered, the windows left don't take it over: that was Later.
+    #[test]
+    fn an_offer_whose_window_was_closed_is_not_repeated_elsewhere() {
+        let page = "https://github.com/andriyanto/warkah-release/releases/tag/v99.0.0";
+        let mut app = app_with(Ok(Some(release(page))));
+        app.set_startup_update_check(true);
+        let ctx = egui::Context::default();
+        settle(&mut app, &ctx);
+        let has = |texts: &[(String, egui::Pos2)]| texts.iter().any(|(t, _)| t.eq_ignore_ascii_case("Download"));
+        frame(&mut app, &ctx, vec![]);
+        let (texts, _) = frame(&mut app, &ctx, vec![]);
+        assert!(has(&texts), "the first window offers it: {texts:?}");
+        assert_eq!(app.updates_rt.prompt_window, Some(egui::ViewportId::ROOT));
+        // The offer was another window's, and that window no longer exists.
+        app.updates_rt.prompt_window = Some(egui::ViewportId::from_hash_of("a closed window"));
+        frame(&mut app, &ctx, vec![]);
+        let (texts, _) = frame(&mut app, &ctx, vec![]);
+        assert!(!has(&texts), "{texts:?}");
+        assert!(app.updates_rt.prompt.is_none());
+    }
+
     use std::sync::Arc;
 
     /// Updates come from this project's own releases, never from the Craft App Suite's

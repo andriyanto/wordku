@@ -22,6 +22,7 @@ mod control_server;
 mod covers;
 mod default_apps;
 mod file_dialogs;
+mod first_window;
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 mod graphics;
 mod logging;
@@ -675,7 +676,14 @@ fn main() -> eframe::Result {
                 // The Store updates its own copy.
                 app.set_store_page(store::PAGE);
             } else {
-                app.set_startup_update_check(true);
+                // A newer version is announced in the first window only: a copy started while
+                // another runs does not check at start (Help ▸ Check for Updates… still does).
+                static PRESENCE: std::sync::OnceLock<first_window::Presence> = std::sync::OnceLock::new();
+                let first = match warkah_control_key::settings_dir() {
+                    Some(dir) => PRESENCE.get_or_init(|| first_window::claim(&dir)).first,
+                    None => true,
+                };
+                app.set_startup_update_check(first);
             }
             load_prefs(&mut app);
             // Comments and tracked changes go under the computer's user name, unless the person

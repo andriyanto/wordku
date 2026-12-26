@@ -1900,3 +1900,17 @@ after every command were read.
   version.
 - The clipboard format `application/x-wordku-document` is not an application id and is
   unchanged here.
+
+## 94. A newer version is announced in the first window only (26 December 2026)
+
+- At the owner's request. Each document opened from the desktop starts the program again, and
+  every copy checked for a newer version at start, so the offer came up in every window.
+- Between copies (`apps/warkah/src/first_window.rs`): every running copy holds a shared lock on
+  `running.lock` in the settings folder. A copy that can take the lock for itself alone at start
+  found nobody else: it is the first, and only it checks at start. When every copy has closed,
+  the next one is first again. If the first window closes while another stays, a window opened
+  then is not the first. Where the file can't be made or locked, a copy counts as first.
+- Inside one copy with several windows (`updates_ui::offer_in`): the offer stays in the window
+  it first appeared in. Closing that window with the offer unanswered is Later; the other
+  windows don't take it over.
+- Help ▸ Check for Updates… is unchanged: it checks in any window and says what it found.
