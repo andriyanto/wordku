@@ -47,11 +47,11 @@ jobs:
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
 
       # The fonts WordKu embeds, the proofing data and the interface translations, at the
-      # commit wordku-support.rev pins (andriyanto/wordku-support).
+      # commit wordku-support.rev pins (andriyanto/warkah-support, called wordku-support until 26 December 2026).
       - name: Check out wordku-support
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: andriyanto/wordku-support
+          repository: andriyanto/warkah-support
           ref: ${{ steps.support.outputs.rev }}
           path: wordku-support
           persist-credentials: false
