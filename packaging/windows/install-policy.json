@@ -5,7 +5,7 @@
   "sources": [
     "wordcraft.wxs"
   ],
-  "icon": "assets/app-icon/wordcraft.ico",
+  "icon": "assets/app-icon/warkah.ico",
   "localization": [],
   "extensions": [
     "UI",
