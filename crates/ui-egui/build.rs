@@ -10,7 +10,7 @@
 //!
 //! - `CRAFT_I18N_DIR`, a craft-i18n layout (andriyanto/wordku-support, at the SHA
 //!   in `wordku-support.rev`): `craft_i18n.rs` holds `CRAFT_I18N`, one (locale, shared catalog, WordCraft
-//!   catalog) entry per locale that has a `wordcraft.tsv`. Unset, or not a checkout (a warning),
+//!   catalog) entry per locale that has a `warkah.tsv`. Unset, or not a checkout (a warning),
 //!   it is empty and the interface is English only; with `CRAFT_I18N_REQUIRED=1` (releases) that
 //!   is an error instead. Recipe: craft-i18n's `docs/integration.md`.
 
@@ -36,8 +36,8 @@ fn main() {
     }
 }
 
-/// The catalog this app reads in each locale: `locales/<locale>/wordcraft.tsv`.
-const APP_CATALOG: &str = "wordcraft.tsv";
+/// The catalog this app reads in each locale: `locales/<locale>/warkah.tsv`.
+const APP_CATALOG: &str = "warkah.tsv";
 
 /// `CRAFT_I18N` from `CRAFT_I18N_DIR`: the `Embedded` list the craft-i18n crate reads.
 fn craft_i18n() -> String {

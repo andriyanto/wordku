@@ -1839,6 +1839,14 @@ after every command were read.
   and `vendor/` keep the old names: they are history or someone else's code.
 - `printing.yml` names the packages it tests, so it changes with them, in this pull request.
 
+## 90. A language's catalogue is warkah.tsv (26 December 2026)
+
+- In andriyanto/warkah-support (it was wordku-support until today) each language's interface
+  catalogue is `locales/<locale>/warkah.tsv`; it was `wordcraft.tsv`. The rows are the same.
+- `crates/ui-egui/build.rs` reads that name (`APP_CATALOG`), and `wordku-support.rev` names the
+  commit that has it. The pin file keeps its name for now: the workflows read it, and they
+  change in a pull request of their own.
+
 ## 91. The names written into documents are warkah's; WordKu's are still read (26 December 2026)
 
 - What this program writes into a file under a name of its own now says warkah. Each old name
