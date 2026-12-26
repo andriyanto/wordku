@@ -4,7 +4,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 fn temp_dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("wordcraft-logging-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let d = std::env::temp_dir().join(format!("warkah-logging-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&d);
     d
 }
@@ -44,8 +44,8 @@ fn directives_follow_env_logger_and_the_most_specific_one_wins() {
     assert_eq!(Filter::parse("naga").level_for("naga::front"), LevelFilter::Trace);
     assert_eq!(Filter::parse("naga").level_for("eframe"), LevelFilter::Error);
     // Levels are case-insensitive and surrounding blanks are ignored.
-    assert_eq!(Filter::parse(" WARN , wordcraft = Debug ").level_for("wordcraft"), LevelFilter::Debug);
-    assert_eq!(Filter::parse(" WARN , wordcraft = Debug ").level_for("eframe"), LevelFilter::Warn);
+    assert_eq!(Filter::parse(" WARN , warkah = Debug ").level_for("warkah"), LevelFilter::Debug);
+    assert_eq!(Filter::parse(" WARN , warkah = Debug ").level_for("eframe"), LevelFilter::Warn);
 }
 
 #[test]
@@ -58,29 +58,29 @@ fn hostile_specs_never_panic_and_fall_back_sensibly() {
         "=",
         "==",
         "=debug",
-        "wordcraft=",
+        "warkah=",
         "nonsense=loud",
         "🦀=info",
         "*",
         "*=",
         "=*",
         "a=b=c",
-        "warn,,wordcraft=DEBUG",
+        "warn,,warkah=DEBUG",
         "\0",
         "é::ü=trace",
         &long,
         &many,
     ] {
         let f = Filter::parse(spec);
-        for target in ["", "wordcraft", "🦀", "a::b", "*"] {
+        for target in ["", "warkah", "🦀", "a::b", "*"] {
             let _ = f.level_for(target);
         }
         let _ = f.max();
     }
-    assert_eq!(Filter::parse("warn,,wordcraft=DEBUG").level_for("wordcraft"), LevelFilter::Debug);
+    assert_eq!(Filter::parse("warn,,warkah=DEBUG").level_for("warkah"), LevelFilter::Debug);
     // An unknown level is skipped: that target keeps the default.
     assert_eq!(Filter::parse("nonsense=loud").level_for("nonsense"), LevelFilter::Error);
-    assert_eq!(Filter::parse("wordcraft=").level_for("wordcraft"), LevelFilter::Error);
+    assert_eq!(Filter::parse("warkah=").level_for("warkah"), LevelFilter::Error);
     assert_eq!(Filter::parse("=debug").max(), LevelFilter::Error);
     assert_eq!(Filter::parse("🦀=info").level_for("🦀::claw"), LevelFilter::Info);
 }
@@ -224,17 +224,17 @@ fn the_logger_filters_records_and_writes_them_to_the_attached_file() {
     let record = |level, target: &'static str, msg: &'static str| {
         logger.log(&log::Record::builder().level(level).target(target).args(format_args!("{msg}")).build());
     };
-    record(log::Level::Info, "wordcraft", "before the settings directory");
+    record(log::Level::Info, "warkah", "before the settings directory");
     record(log::Level::Info, "wgpu_core::device", "too chatty");
     let path = logger.attach_dir(&dir).expect("attach");
     assert_eq!(path, dir.join(LOG_FILE));
     record(log::Level::Warn, "wgpu_hal::vulkan", "a real warning");
     record(log::Level::Error, "warkah_render", "PNG encode: bad size 0×0");
-    record(log::Level::Debug, "wordcraft", "below info");
+    record(log::Level::Debug, "warkah", "below info");
     let text = read(&path);
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 3, "{text}");
-    assert!(lines[0].contains(" INFO  [") && lines[0].ends_with("wordcraft: before the settings directory"), "{text}");
+    assert!(lines[0].contains(" INFO  [") && lines[0].ends_with("warkah: before the settings directory"), "{text}");
     assert!(lines[1].ends_with("wgpu_hal::vulkan: a real warning"), "{text}");
     assert!(lines[2].contains(" ERROR [") && lines[2].ends_with("warkah_render: PNG encode: bad size 0×0"), "{text}");
     assert!(logger.enabled(&log::Metadata::builder().level(log::Level::Info).target("warkah_ui_egui").build()));
@@ -256,7 +256,7 @@ fn records_from_many_threads_are_whole_lines() {
             let l = std::sync::Arc::clone(&logger);
             std::thread::spawn(move || {
                 for i in 0..100 {
-                    l.log(&log::Record::builder().level(log::Level::Info).target("wordcraft").args(format_args!("thread {t} record {i}")).build());
+                    l.log(&log::Record::builder().level(log::Level::Info).target("warkah").args(format_args!("thread {t} record {i}")).build());
                 }
             })
         })
@@ -266,7 +266,7 @@ fn records_from_many_threads_are_whole_lines() {
     }
     let text = read(&path);
     assert_eq!(text.lines().count(), 800);
-    assert!(text.lines().all(|l| l.contains(" wordcraft: thread ")), "{text}");
+    assert!(text.lines().all(|l| l.contains(" warkah: thread ")), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -300,8 +300,8 @@ fn a_poisoned_sink_still_logs() {
     .join();
     assert!(logger.sink.is_poisoned());
     let path = logger.attach_dir(&dir).expect("attach");
-    logger.log(&log::Record::builder().level(log::Level::Warn).target("wordcraft").args(format_args!("after the poison")).build());
-    assert!(read(&path).contains("wordcraft: after the poison"));
+    logger.log(&log::Record::builder().level(log::Level::Warn).target("warkah").args(format_args!("after the poison")).build());
+    assert!(read(&path).contains("warkah: after the poison"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
