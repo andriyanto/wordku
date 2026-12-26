@@ -360,51 +360,87 @@ fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32, k: f32) ->
         return Vec::new();
     }
     let family = font.as_deref().filter(|f| !f.is_empty()).unwrap_or(&doc.settings.minor_font);
-    let size = size.clamp(1.0, 400.0);
-    let resolved = wordcraft_fonts::word::resolve(family, *bold, false);
-    let primary = resolved.face;
-    let scale = |f: FaceRef| size / f.upem.max(1.0) as f32;
-    let runs: Vec<_> = face_runs(text, primary, *bold)
-        .into_iter()
-        .map(|(face, s)| (face, s, wordcraft_fonts::shape(face.get(), s, &[], |c| c)))
-        .filter(|(_, _, shaped)| !shaped.is_empty())
-        .collect();
-    let width: f32 = runs.iter().map(|(f, _, shaped)| shaped.iter().map(|g| g.x_advance as f32).sum::<f32>() * scale(*f)).sum();
-    // The font's own line metrics centre the line, whichever faces draw it.
-    let (ascent, descent) = wordcraft_fonts::word::line_metrics(primary.get());
-    let baseline = r.y + r.h / 2.0 + (ascent - descent) as f32 * scale(primary) / 2.0;
-    let mut pen = match align {
+    let line = PlainLine::new(text, family, *bold, size);
+    let baseline = r.y + r.h / 2.0 + (line.ascent - line.descent) / 2.0;
+    let x = match align {
         TextAlign::Left => r.x,
-        TextAlign::Center => r.x + (r.w - width) / 2.0,
-        TextAlign::Right => r.x + r.w - width,
+        TextAlign::Center => r.x + (r.w - line.width) / 2.0,
+        TextAlign::Right => r.x + r.w - line.width,
     };
-    let mut out = Vec::with_capacity(runs.len());
-    for (face, s, shaped) in runs {
-        let k = scale(face);
-        let ranges = crate::missing::cluster_ranges(s, &shaped);
-        let mut glyphs = Vec::with_capacity(shaped.len());
-        for g in &shaped {
-            glyphs.push((g.gid, pen + g.x_offset as f32 * k, baseline - g.y_offset as f32 * k));
-            pen += g.x_advance as f32 * k;
-        }
-        // A fallback face is emboldened when it has no bold of its own, as in body text.
-        let synth_bold = if face.id() == primary.id() { resolved.synth_bold } else { *bold && face.weight < 600.0 };
-        out.push(Draw::Glyphs {
-            face,
-            size,
-            glyphs,
-            color: *color,
-            alpha,
-            synth_bold,
-            synth_italic: false,
-            text: s.to_string(),
-            link: None,
-            ranges,
-            text_bg: None,
-            x_scale: 1.0,
-        });
+    line.draws(x, baseline, *color, alpha)
+}
+
+/// One line of text in one font, outside any paragraph: measured, and drawn where it is asked
+/// for. Characters the font lacks are drawn in a fallback face, as in body text.
+pub struct PlainLine {
+    /// The shaped runs, one for each face.
+    runs: Vec<(FaceRef, String, Vec<wordcraft_fonts::ShapedGlyph>)>,
+    primary: FaceRef,
+    bold: bool,
+    synth_bold: bool,
+    size: f32,
+    /// How wide it is, and how far the font's own line goes over and under the baseline,
+    /// whichever faces draw it. Points.
+    pub width: f32,
+    pub ascent: f32,
+    pub descent: f32,
+}
+
+impl PlainLine {
+    /// `text` in font `family` at `size` points (from 1 to 400).
+    pub fn new(text: &str, family: &str, bold: bool, size: f32) -> PlainLine {
+        let size = if size.is_finite() { size.clamp(1.0, 400.0) } else { 1.0 };
+        let resolved = wordcraft_fonts::word::resolve(family, bold, false);
+        let primary = resolved.face;
+        let runs: Vec<_> = face_runs(text, primary, bold)
+            .into_iter()
+            .map(|(face, s)| (face, s.to_string(), wordcraft_fonts::shape(face.get(), s, &[], |c| c)))
+            .filter(|(_, _, shaped)| !shaped.is_empty())
+            .collect();
+        let width = runs.iter().map(|(f, _, shaped)| shaped.iter().map(|g| g.x_advance as f32).sum::<f32>() * per_unit(size, *f)).sum();
+        let (ascent, descent) = wordcraft_fonts::word::line_metrics(primary.get());
+        let k = per_unit(size, primary);
+        PlainLine { runs, primary, bold, synth_bold: resolved.synth_bold, size, width, ascent: ascent as f32 * k, descent: descent as f32 * k }
     }
-    out
+
+    /// The line drawn from `x` on `baseline`: one draw per run of a face, in reading order. Empty
+    /// when there is nothing to draw.
+    pub fn draws(self, x: f32, baseline: f32, color: Rgb, alpha: f32) -> Vec<Draw> {
+        let PlainLine { runs, primary, bold, synth_bold: primary_bold, size, .. } = self;
+        let mut pen = x;
+        let mut out = Vec::with_capacity(runs.len());
+        for (face, s, shaped) in runs {
+            let k = per_unit(size, face);
+            let ranges = crate::missing::cluster_ranges(&s, &shaped);
+            let mut glyphs = Vec::with_capacity(shaped.len());
+            for g in &shaped {
+                glyphs.push((g.gid, pen + g.x_offset as f32 * k, baseline - g.y_offset as f32 * k));
+                pen += g.x_advance as f32 * k;
+            }
+            // A fallback face is emboldened when it has no bold of its own, as in body text.
+            let synth_bold = if face.id() == primary.id() { primary_bold } else { bold && face.weight < 600.0 };
+            out.push(Draw::Glyphs {
+                face,
+                size,
+                glyphs,
+                color,
+                alpha,
+                synth_bold,
+                synth_italic: false,
+                text: s,
+                link: None,
+                ranges,
+                text_bg: None,
+                x_scale: 1.0,
+            });
+        }
+        out
+    }
+}
+
+/// Points per font unit at `size`.
+fn per_unit(size: f32, face: FaceRef) -> f32 {
+    size / face.upem.max(1.0) as f32
 }
 
 /// `text` split into runs of the face that draws them: `primary` where it has the character, else a
