@@ -103,10 +103,13 @@ impl Session {
             }
             p
         };
-        if record && let Some((_, steps)) = self.recording.as_mut() {
+        if record
+            && !self.agent_origin
+            && let Some((_, steps)) = self.recording.as_mut()
+        {
             steps.push((id.to_string(), kept()));
         }
-        if spec.mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
+        if spec.mutates && !self.agent_origin && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
             self.last_command = Some((id.to_string(), kept()));
         }
         // The formula line being edited: leaving it calculates the formulas (Enter, a click

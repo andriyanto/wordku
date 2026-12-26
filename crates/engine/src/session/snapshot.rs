@@ -140,6 +140,7 @@ impl Session {
                 ime_state_exhausted: _,
             pending_ime_application_change: _,
             ime_origin: _,
+            agent_origin: _,
             read_aloud: _,
             // The other windows, like `view`: not part of the document or its history.
             windows: _,

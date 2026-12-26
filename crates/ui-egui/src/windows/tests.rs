@@ -1212,3 +1212,33 @@ fn a_canvas_symbol_is_picked_while_an_agent_works_in_another_window() {
     a.session.switch_document(first).unwrap();
     assert_eq!(text(&a), format!("First. {}", report.trim()));
 }
+
+/// While the AI Agent types in the first window, Repeat in the second repeats what the user did
+/// there, and a macro the user records has the user's steps alone. The last command and the
+/// recording are the session's, and the agent's typing went into both.
+#[test]
+fn repeat_and_a_recorded_macro_are_the_users_while_an_agent_works_in_another_window() {
+    let ctx = backend();
+    let mut a = app("First. ");
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.agent_channel_for_tests(rx);
+    frames(&ctx, &mut a, 2);
+    let report = "The works on site went on as planned. ".repeat(40);
+    let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": report}}));
+    tx.send(request).unwrap();
+    frames(&ctx, &mut a, 3);
+
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    a.run("tools.recordMacro", json!({"name": "mine"})).unwrap();
+    a.run("text.insert", json!({"text": "ab"})).unwrap();
+    frames(&ctx, &mut a, 5);
+    assert!(reply.try_recv().is_err(), "the agent is still typing");
+    a.run("edit.repeat", json!({})).unwrap();
+    assert_eq!(text(&a), "abab", "Repeat repeated the user's typing, not the agent's");
+    frames(&ctx, &mut a, 5);
+    a.run("tools.recordMacro", json!({})).unwrap();
+    let steps = &a.session.macros["mine"];
+    assert!(steps.iter().all(|(_, p)| p["text"].as_str().is_none_or(|t| t.starts_with("ab"))), "{steps:?}");
+    assert!(steps.len() <= 3, "only the user's steps: {steps:?}");
+}

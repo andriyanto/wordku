@@ -161,6 +161,9 @@ pub struct Session {
     /// Whether the current command was entered through [`Session::run_ime`]. Nested commands
     /// inherit the origin.
     ime_origin: bool,
+    /// The commands being run are an agent's, not the user's ([`Session::run_as_agent`]): they
+    /// are not Repeat's last command, and not steps of a macro the user is recording.
+    agent_origin: bool,
     cache: LayoutCache,
     /// Each block's word and character counts, for [`Session::status_counts`]. Keyed by the
     /// blocks themselves, so one cache serves every open document.
