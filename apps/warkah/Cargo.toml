@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft"
+name = "warkah"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ publish = false
 default-run = "wordku"
 description = "WordKu desktop app"
 
-# The program is `wordku` (`wordku.exe`); the package keeps its name, so `cargo run -p wordcraft`
+# The program is `wordku` (`wordku.exe`); the package keeps its name, so `cargo run -p warkah`
 # still builds and starts it.
 [[bin]]
 name = "wordku"
@@ -17,16 +17,16 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-engine = { workspace = true }
-wordcraft-proof = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-engine = { workspace = true }
+warkah-proof = { workspace = true }
 # Fonts the user added (#582) load from the settings folder at start-up.
-wordcraft-fonts = { workspace = true }
-wordcraft-ui-egui = { workspace = true }
+warkah-fonts = { workspace = true }
+warkah-ui-egui = { workspace = true }
 # Opens a file the AI Agent made in the system's program for it.
-wordcraft-update = { workspace = true }
+warkah-update = { workspace = true }
 # The control key file's location (shared with the MCP bridge).
-wordcraft-control-key = { workspace = true }
+warkah-control-key = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
 egui = { workspace = true }
 serde_json = { workspace = true }

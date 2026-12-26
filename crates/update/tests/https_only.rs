@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use wordcraft_update::http::{Fetched, Http};
+use warkah_update::http::{Fetched, Http};
 
 /// A plain-HTTP server on loopback that answers every request with `{}`; counts the requests.
 fn serve() -> (String, Arc<AtomicUsize>) {

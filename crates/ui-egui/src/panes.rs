@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 use craft_ui::panes::{Edge, PaneContent, PaneHost, PaneLabels, PaneRequest, PaneState, Place, SidePolicy};
 use egui::{Stroke, Ui, vec2};
 use serde_json::{Value, json};
-use wordcraft_doc::numbering::{Counters, LevelSuffix};
-use wordcraft_doc::section::NumFormat;
-use wordcraft_doc::{Document, Path, Pos, StoryRef};
-use wordcraft_engine::StylesPaneDock;
+use warkah_doc::numbering::{Counters, LevelSuffix};
+use warkah_doc::section::NumFormat;
+use warkah_doc::{Document, Path, Pos, StoryRef};
+use warkah_engine::StylesPaneDock;
 
 use crate::WordApp;
 use crate::theme::{Tokens, regular, semibold};
@@ -216,8 +216,8 @@ mod navigation_tests {
     /// the same list still count (#3418).
     #[test]
     fn headings_show_their_list_numbers() {
-        use wordcraft_doc::props::NumRef;
-        use wordcraft_doc::{CharProps, ListKind, Paragraph, para_block};
+        use warkah_doc::props::NumRef;
+        use warkah_doc::{CharProps, ListKind, Paragraph, para_block};
         let mut doc = Document::new();
         let num = Arc::make_mut(&mut doc.numbering).add_list(ListKind::Legal);
         let para = |text: &str, style: &str, level: Option<u8>| {

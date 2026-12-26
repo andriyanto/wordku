@@ -2,7 +2,7 @@
 //! together, lining them up with each other, spacing them evenly and deleting them. The selected
 //! ones are the one the selection holds and those added to it (Shift+click, or the box).
 
-use wordcraft_geom::Rect;
+use warkah_geom::Rect;
 
 use super::arrange::{MAX_OFFSET, unalign_at};
 use super::select::{edit_float, edit_obj, min_size, object_selection, picked_objects};
@@ -23,7 +23,7 @@ pub(super) fn select_in(s: &mut Session, v: &Value) -> CmdResult {
     let pg = layout.pages.get(page).ok_or_else(|| CmdError::Params("no such page".into()))?;
     let mut found: Vec<Pos> = Vec::new();
     for it in &pg.items {
-        let wordcraft_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
+        let warkah_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
         let pos = Pos { story: StoryRef::Body, path: path.clone(), off: *off };
         let floating = s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off)).is_some_and(|o| o.is_drawing() && o.is_floating());
         let b = spin.bounds(*rect);
@@ -33,7 +33,7 @@ pub(super) fn select_in(s: &mut Session, v: &Value) -> CmdResult {
     }
     found.sort();
     if let Some(first) = found.first().cloned() {
-        s.sel = Selection { anchor: first.clone(), focus: Pos { off: first.off + wordcraft_doc::para::OBJ.len_utf8(), ..first } };
+        s.sel = Selection { anchor: first.clone(), focus: Pos { off: first.off + warkah_doc::para::OBJ.len_utf8(), ..first } };
         s.also_selected = found.iter().skip(1).cloned().collect();
     }
     Ok(json!({"selected": found.iter().map(crate::cmd::pos_json).collect::<Vec<_>>()}))
@@ -91,7 +91,7 @@ const SCALE_RANGE: (f32, f32) = (0.01, 100.0);
 
 /// The middle of the box around the selected floating drawings on their page: the page, and
 /// the point. What [`Together::Turn`] and [`Together::Flip`] turn and mirror about.
-pub fn together_pivot(s: &Session, layout: &wordcraft_layout::DocLayout) -> Option<(usize, (f32, f32))> {
+pub fn together_pivot(s: &Session, layout: &warkah_layout::DocLayout) -> Option<(usize, (f32, f32))> {
     let found = picked_frames(s, layout);
     let page = found.first().map(|f| f.1)?;
     let lo = |f: fn(&Rect) -> f32| found.iter().map(|(_, _, r, sp)| f(&sp.bounds(*r))).fold(f32::MAX, f32::min);
@@ -101,7 +101,7 @@ pub fn together_pivot(s: &Session, layout: &wordcraft_layout::DocLayout) -> Opti
 
 /// The selected floating drawings laid out on the selection's page: where each is in the
 /// document, its page, its frame (before its turn) and its turn.
-fn picked_frames(s: &Session, layout: &wordcraft_layout::DocLayout) -> Vec<(Pos, usize, Rect, wordcraft_geom::Spin)> {
+fn picked_frames(s: &Session, layout: &warkah_layout::DocLayout) -> Vec<(Pos, usize, Rect, warkah_geom::Spin)> {
     let picks = picked_objects(s);
     let page = picks.first().and_then(|first| layout.object(first, s.page_hint)).map(|h| h.page);
     picks
@@ -118,8 +118,8 @@ fn picked_frames(s: &Session, layout: &wordcraft_layout::DocLayout) -> Vec<(Pos,
 /// Where each selected floating drawing would be after `how`: its frame on its page (before its
 /// turn) and its turn. The document is not touched: what a drag of one of them shows, and what
 /// [`apply_together`] then does.
-pub fn together_frames(s: &Session, layout: &wordcraft_layout::DocLayout, how: Together) -> Vec<(Pos, Rect, wordcraft_geom::Spin)> {
-    use wordcraft_geom::Spin;
+pub fn together_frames(s: &Session, layout: &warkah_layout::DocLayout, how: Together) -> Vec<(Pos, Rect, warkah_geom::Spin)> {
+    use warkah_geom::Spin;
     let found = picked_frames(s, layout);
     let Some((_, pivot)) = together_pivot(s, layout) else { return Vec::new() };
     let fin = |v: f32, or: f32| if v.is_finite() { v } else { or };
@@ -208,7 +208,7 @@ pub(super) fn several(s: &Session) -> bool {
 
 /// A change to how each of the selected drawings is placed (its turn, its flips): every one
 /// selected, in one step.
-pub(super) fn each_float(s: &mut Session, f: impl Fn(&mut wordcraft_doc::para::Float)) -> CmdResult {
+pub(super) fn each_float(s: &mut Session, f: impl Fn(&mut warkah_doc::para::Float)) -> CmdResult {
     let picks: Vec<Pos> = picked_objects(s).into_iter().take(MAX_PICKED).collect();
     for pos in &picks {
         edit_float(s, pos, &f)?;
@@ -342,7 +342,7 @@ pub(crate) fn delete_picked(s: &mut Session) -> Result<bool, CmdError> {
         if !s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off)).is_some_and(InlineObject::is_drawing) {
             continue;
         }
-        s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + wordcraft_doc::para::OBJ.len_utf8(), ..pos } };
+        s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + warkah_doc::para::OBJ.len_utf8(), ..pos } };
         crate::cmd::delete_selection_effect(s)?;
     }
     Ok(true)

@@ -2,7 +2,7 @@
 //! stripe order, when Windows draws its own text that way (Settings › Personalization › Fonts,
 //! or "Adjust ClearType text"), and with grey edges when it is off.
 
-use wordcraft_ui_egui::canvas::SubpixelOrder;
+use warkah_ui_egui::canvas::SubpixelOrder;
 
 /// The subpixel order Windows draws text in, `None` for grey edges (and on other systems).
 pub fn system_order() -> Option<SubpixelOrder> {

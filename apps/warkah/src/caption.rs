@@ -5,8 +5,8 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use eframe::egui;
+use warkah_ui_egui::theme::Tokens;
 use winit::platform::windows::{Color, WindowExtWindows as _};
-use wordcraft_ui_egui::theme::Tokens;
 
 const UNKNOWN: u8 = 0;
 const LIGHT: u8 = 1;

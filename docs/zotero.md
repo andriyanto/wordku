@@ -28,7 +28,7 @@ new document is left as it is.
 From a terminal, against a file:
 
 ```
-wordcraft-cli zotero refresh paper.docx --save paper.docx [--trace]
+warkah-cli zotero refresh paper.docx --save paper.docx [--trace]
 ```
 
 Two engine commands work with Zotero's fields without Zotero running:
@@ -85,7 +85,7 @@ isn't another user's. On Windows and macOS (and the BSDs) the loopback rule is t
   Zotero is closed would be taken for Zotero. An owner check for these systems is tracked in
   #3831. A program running as you is trusted on every system; it could change your documents
   anyway.
-- `wordcraft-cli zotero` prints Zotero's messages (and `--trace` lines) with control
+- `warkah-cli zotero` prints Zotero's messages (and `--trace` lines) with control
   characters, line breaks and backslashes shown as escapes (`\n`, `\u{1b}`, `\\`), so a peer
   can't forge other output or drive the terminal.
 

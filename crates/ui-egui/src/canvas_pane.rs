@@ -6,10 +6,10 @@
 
 use egui::{RichText, Ui};
 use serde_json::json;
-use wordcraft_doc::Pos;
-use wordcraft_doc::connector::{LabelPos, ShapeExtra};
-use wordcraft_doc::para::{GroupChild, InlineObject, ShapeKind};
-use wordcraft_engine::cmd::canvas::{canvases, is_label, picked_members, selected_paper};
+use warkah_doc::Pos;
+use warkah_doc::connector::{LabelPos, ShapeExtra};
+use warkah_doc::para::{GroupChild, InlineObject, ShapeKind};
+use warkah_engine::cmd::canvas::{canvases, is_label, picked_members, selected_paper};
 
 use crate::WordApp;
 use crate::i18n::fmt;
@@ -157,7 +157,7 @@ fn shapes(app: &mut WordApp, ui: &mut Ui) {
         .filter_map(|c| {
             let (id, pos) = is_label(c)?;
             let InlineObject::Shape { story: Some(story), .. } = &c.obj else { return None };
-            let text = app.session.doc.plain_text(wordcraft_doc::StoryRef::Part(*story)).trim().to_string();
+            let text = app.session.doc.plain_text(warkah_doc::StoryRef::Part(*story)).trim().to_string();
             Some((id, text, pos))
         })
         .collect();

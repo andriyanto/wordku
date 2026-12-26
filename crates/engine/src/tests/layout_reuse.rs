@@ -1,12 +1,12 @@
 //! A layout that reuses earlier work must be the layout from scratch.
 //!
 //! Scripts of random edits, with every layout checked against the document laid out with
-//! nothing to reuse ([`wordcraft_layout::verify_against_full`]). Whatever a layout comes to
+//! nothing to reuse ([`warkah_layout::verify_against_full`]). Whatever a layout comes to
 //! reuse (paragraph layouts today, pages once pagination resumes from where an edit is) is
 //! covered by the same scripts: a difference names the edit after which reuse went wrong.
 
 use serde_json::{Value, json};
-use wordcraft_doc::{Document, Pos, StoryRef};
+use warkah_doc::{Document, Pos, StoryRef};
 
 use crate::Session;
 
@@ -91,11 +91,11 @@ fn step(r: &mut Rng) -> (&'static str, Value) {
 fn script(seed: u64, steps: usize, replay: bool) -> (usize, usize) {
     let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut s = Session::new(Document::new());
-    wordcraft_layout::verify_against_full(true);
+    warkah_layout::verify_against_full(true);
     // A mark on every page, so that a pass starts wherever one can.
-    wordcraft_layout::mark_every(1);
-    wordcraft_layout::replay_blocks(replay);
-    let _ = wordcraft_layout::take_mismatch();
+    warkah_layout::mark_every(1);
+    warkah_layout::replay_blocks(replay);
+    let _ = warkah_layout::take_mismatch();
     let mut done: Vec<&'static str> = Vec::new();
     let mut pages = 0;
     for n in 0..steps {
@@ -104,17 +104,17 @@ fn script(seed: u64, steps: usize, replay: bool) -> (usize, usize) {
             done.push(id);
         }
         pages = s.layout().pages.len();
-        if let Some(why) = wordcraft_layout::take_mismatch() {
-            wordcraft_layout::verify_against_full(false);
-            wordcraft_layout::replay_blocks(false);
+        if let Some(why) = warkah_layout::take_mismatch() {
+            warkah_layout::verify_against_full(false);
+            warkah_layout::replay_blocks(false);
             let last: Vec<_> = done.iter().rev().take(8).rev().collect();
             panic!(
                 "seed {seed}, step {n} ({id} {params}): the layout differs from the document laid out from scratch\n{why}\nlast edits taken: {last:?}"
             );
         }
     }
-    wordcraft_layout::verify_against_full(false);
-    wordcraft_layout::replay_blocks(false);
+    warkah_layout::verify_against_full(false);
+    warkah_layout::replay_blocks(false);
     (done.len(), pages)
 }
 
@@ -132,7 +132,7 @@ fn layouts_after_random_edits_are_the_layouts_from_scratch() {
 }
 
 /// The same scripts with every block placed, taken back to the checkpoint before it, and placed
-/// again ([`wordcraft_layout::replay_blocks`]): the pages must still be the pages of the plain
+/// again ([`warkah_layout::replay_blocks`]): the pages must still be the pages of the plain
 /// walk. A checkpoint that misses any of pagination's state fails here, which is what resuming
 /// pagination from a saved checkpoint depends on.
 #[test]
@@ -146,11 +146,11 @@ fn pagination_resumed_from_a_checkpoint_before_every_block_gives_the_same_pages(
 
 /// A document of several pages, edited mostly the way people write: typing where the caret is,
 /// which is often near the end. Pagination then starts from a mark near the edit rather than
-/// from the first block ([`wordcraft_layout::resumed_passes`]), and the pages must still be the
+/// from the first block ([`warkah_layout::resumed_passes`]), and the pages must still be the
 /// pages of the document laid out from scratch.
 #[test]
 fn pagination_started_near_an_edit_gives_the_pages_from_scratch() {
-    wordcraft_layout::mark_every(1);
+    warkah_layout::mark_every(1);
     for seed in 1..=2u64 {
         let mut r = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
         let mut s = Session::new(Document::new());
@@ -160,9 +160,9 @@ fn pagination_started_near_an_edit_gives_the_pages_from_scratch() {
             s.run("text.newParagraph", &json!({})).unwrap();
         }
         assert!(s.layout().pages.len() >= 6, "seed {seed}: {} page(s)", s.layout().pages.len());
-        wordcraft_layout::verify_against_full(true);
-        let _ = wordcraft_layout::take_mismatch();
-        let before = (wordcraft_layout::resumed_passes(), wordcraft_layout::stopped_passes());
+        warkah_layout::verify_against_full(true);
+        let _ = warkah_layout::take_mismatch();
+        let before = (warkah_layout::resumed_passes(), warkah_layout::stopped_passes());
         for n in 0..300 {
             let (id, params) = match r.below(100) {
                 0..=54 => ("text.insert", json!({"text": r.pick(WORDS).to_string() + " "})),
@@ -180,14 +180,14 @@ fn pagination_started_near_an_edit_gives_the_pages_from_scratch() {
             }
             let _ = s.run(id, &params);
             s.layout();
-            if let Some(why) = wordcraft_layout::take_mismatch() {
-                wordcraft_layout::verify_against_full(false);
+            if let Some(why) = warkah_layout::take_mismatch() {
+                warkah_layout::verify_against_full(false);
                 panic!("seed {seed}, step {n} ({id} {params}): the layout differs from the document laid out from scratch\n{why}");
             }
         }
-        wordcraft_layout::verify_against_full(false);
-        let resumed = wordcraft_layout::resumed_passes() - before.0;
-        let stopped = wordcraft_layout::stopped_passes() - before.1;
+        warkah_layout::verify_against_full(false);
+        let resumed = warkah_layout::resumed_passes() - before.0;
+        let stopped = warkah_layout::stopped_passes() - before.1;
         assert!(resumed >= 100, "seed {seed}: only {resumed} of the passes started from a mark");
         // An edit that leaves the page breaks where they were is laid out to the next mark only.
         assert!(stopped >= 30, "seed {seed}: only {stopped} of the passes stopped at a mark");

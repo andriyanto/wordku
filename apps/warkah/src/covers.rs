@@ -12,7 +12,7 @@ const FOLDER: &str = "Cover Pages";
 pub fn dirs() -> Vec<PathBuf> {
     let mut out = Vec::new();
     out.extend(installed());
-    if let Some(own) = wordcraft_control_key::settings_dir().map(|d| d.join(FOLDER)) {
+    if let Some(own) = warkah_control_key::settings_dir().map(|d| d.join(FOLDER)) {
         // Without it the dialog still lists the installed ones.
         let _ = std::fs::create_dir_all(&own);
         out.push(own);

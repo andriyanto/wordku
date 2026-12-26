@@ -23,8 +23,8 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
-use wordcraft_doc::para::{COLUMN_BREAK, LINE_BREAK, OBJ, PAGE_BREAK};
-use wordcraft_doc::{Document, InlineObject, Pos};
+use warkah_doc::para::{COLUMN_BREAK, LINE_BREAK, OBJ, PAGE_BREAK};
+use warkah_doc::{Document, InlineObject, Pos};
 
 /// Longest sentence handed to the speech program (longer ones are split at a space).
 const MAX_SENTENCE: usize = 600;

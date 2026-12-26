@@ -191,7 +191,7 @@ fn page_text(xml: &[u8], notes: bool) -> (String, String) {
 
 /// The text of the presentation in `bytes` (`.pptx` and its kin), slide by slide.
 pub fn read_text(bytes: &[u8]) -> Result<String, String> {
-    wordcraft_doc::zip_guard::check(bytes, crate::MAX_ZIP_ENTRIES)?;
+    warkah_doc::zip_guard::check(bytes, crate::MAX_ZIP_ENTRIES)?;
     let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("not a valid presentation ({e})"))?;
     let mut package = Package { zip, left: MAX_ALL };
     let main = "ppt/presentation.xml";

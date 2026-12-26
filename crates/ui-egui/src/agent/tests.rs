@@ -93,7 +93,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
         agent_claude: Some(script.clone()),
         ..Default::default()
     };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("Title\nBody text")), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::from_text("Title\nBody text")), services);
     let ctx = egui::Context::default();
     let step = |app: &mut WordApp| {
         drain(app, &ctx);
@@ -178,7 +178,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     assert_eq!(waiting(&app), 2);
     assert!(shown(&app), "the pane opens where it is answered");
     assert!(matches!(entries(&app).last(), Some(Entry::Command { allowed: None, .. })));
-    let text_before = app.session.doc.plain_text(wordcraft_doc::StoryRef::Body);
+    let text_before = app.session.doc.plain_text(warkah_doc::StoryRef::Body);
     // Allowed: it runs and is answered.
     app.run("ui.agentAllow", json!({})).unwrap();
     step(&mut app);
@@ -190,7 +190,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
     let declined = typed.try_recv().unwrap();
     assert_eq!(declined["ok"], false);
     assert!(declined["error"].as_str().unwrap().contains("declined"));
-    assert_eq!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body), text_before);
+    assert_eq!(app.session.doc.plain_text(warkah_doc::StoryRef::Body), text_before);
     // A file written, a file opened, the app's own commands: they wait too, changing nothing
     // in the document or not.
     let export = ask("engine.execute", json!({"command": "file.exportPdf", "params": {"path": dir.join("out.pdf")}}));
@@ -294,14 +294,14 @@ fn attached_files_go_with_the_request() {
         })),
         ..Default::default()
     };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     let ctx = egui::Context::default();
     app.agent.signed_in = SignedIn::Yes;
     // The files: a picture, a Word document, a text file, a film.
     let picture = dir.join("Site photo (1).png");
     std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
     let document = dir.join("Brief.docx");
-    wordcraft_engine::io::save_path(&document, &wordcraft_doc::Document::from_text("The brief's first line")).unwrap();
+    warkah_engine::io::save_path(&document, &warkah_doc::Document::from_text("The brief's first line")).unwrap();
     std::fs::write(dir.join("notes.txt"), "plain notes").unwrap();
     let film = dir.join("walkthrough.MP4");
     std::fs::write(&film, "x").unwrap();
@@ -315,7 +315,7 @@ fn attached_files_go_with_the_request() {
     // A presentation goes as its text too: Claude Code cannot read the file itself.
     let slides = dir.join("Old deck.pptx");
     let deck = json!({"title": "Old deck", "slides": [{"title": "Findings", "points": ["Stunting is down"]}]});
-    std::fs::write(&slides, wordcraft_engine::cmd::presentation::create(&deck).unwrap().0).unwrap();
+    std::fs::write(&slides, warkah_engine::cmd::presentation::create(&deck).unwrap().0).unwrap();
     let c = attach(&mut app, &slides).unwrap();
     assert_eq!(c.copy, "attachments/3-Old_deck.pptx.md");
     assert!(std::fs::read_to_string(work.join(&c.copy)).unwrap().contains("## Slide 2: Findings\n\n- Stunting is down"));
@@ -373,7 +373,7 @@ fn a_long_text_of_the_agents_is_typed_into_the_document() {
     let keep = requests.clone();
     let (tx, rx) = channel();
     *keep.borrow_mut() = Some(tx);
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
     let ctx = egui::Context::default();
     let tx = requests.borrow().clone().unwrap();
@@ -383,7 +383,7 @@ fn a_long_text_of_the_agents_is_typed_into_the_document() {
         reply
     };
     let report = "Monthly Report\nThe works on site went on as planned: the foundation was poured in the first week, and the columns of the ground floor followed.\n\nNext month: the slab. Costs so far are 42 % of the budget — within what was planned.";
-    let body = |app: &WordApp| app.session.doc.plain_text(wordcraft_doc::StoryRef::Body);
+    let body = |app: &WordApp| app.session.doc.plain_text(warkah_doc::StoryRef::Body);
 
     // A short text is not typed: it is there as soon as it is allowed.
     let short = ask("text.insert", json!({"text": "Draft. "}));
@@ -403,7 +403,7 @@ fn a_long_text_of_the_agents_is_typed_into_the_document() {
     assert!(typed.try_recv().is_err() && after.try_recv().is_err());
     // The user clicks elsewhere while it types: the text goes on where it was.
     let mid = app.session.sel.clone();
-    app.session.sel = wordcraft_engine::Selection::caret(app.session.doc.start_of(wordcraft_doc::StoryRef::Body));
+    app.session.sel = warkah_engine::Selection::caret(app.session.doc.start_of(warkah_doc::StoryRef::Body));
     drain(&mut app, &ctx);
     assert_ne!(app.session.sel, mid);
     assert!(body(&app).starts_with("Draft. Monthly Report"), "{:?}", body(&app));
@@ -413,10 +413,10 @@ fn a_long_text_of_the_agents_is_typed_into_the_document() {
     assert_eq!(typed.try_recv().unwrap()["ok"], true);
     assert!(after.try_recv().is_ok(), "the next request ran once the text was in");
     // The same document as one command makes.
-    let mut whole = wordcraft_engine::Session::new(wordcraft_doc::Document::new());
+    let mut whole = warkah_engine::Session::new(warkah_doc::Document::new());
     whole.run("text.insert", &json!({"text": "Draft. "})).unwrap();
     whole.run("text.insert", &json!({"text": report})).unwrap();
-    assert_eq!(body(&app), whole.doc.plain_text(wordcraft_doc::StoryRef::Body));
+    assert_eq!(body(&app), whole.doc.plain_text(warkah_doc::StoryRef::Body));
     assert_eq!(app.session.doc.body.len(), whole.doc.body.len(), "the same paragraphs");
 
     // Stop while a text is typed: it stays as far as it got, and the request is answered.
@@ -441,7 +441,7 @@ fn enter_sends_and_shift_enter_starts_a_line() {
     image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 30, 30, 255])).save(&picture).unwrap();
     std::fs::write(dir.join("notes.txt"), "notes").unwrap();
     let services = crate::Services { agent_dir: Some(dir.join("work")), agent_claude: Some(picture.clone()), ..Default::default() };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     app.ui.language = "en".into();
     app.agent.signed_in = SignedIn::Yes;
     let shown = attach(&mut app, &picture).unwrap();
@@ -498,7 +498,7 @@ fn the_pane_sees_a_sign_in_without_being_asked() {
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let services = crate::Services { agent_claude: Some(script.clone()), agent_dir: Some(dir.join("work")), ..Default::default() };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     let ctx = egui::Context::default();
     let settle = |app: &mut WordApp, what: SignedIn| {
         for _ in 0..400 {
@@ -557,7 +557,7 @@ fn sign_in_and_sign_out_are_a_switch_on_the_ribbon() {
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let services = crate::Services { agent_claude: Some(script.clone()), agent_dir: Some(dir.join("work")), ..Default::default() };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     let ctx = egui::Context::default();
     let settle = |app: &mut WordApp, what: SignedIn| {
         for _ in 0..400 {
@@ -622,7 +622,7 @@ fn the_pane_asks_for_an_account_before_it_offers_the_box() {
         agent_claude: Some(script.clone()),
         ..Default::default()
     };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     app.ui.language = "en".into();
     app.agent.signed_in = SignedIn::No;
     // This test's own account only: not one the machine's environment may carry.
@@ -695,7 +695,7 @@ fn the_pane_asks_for_an_account_before_it_offers_the_box() {
 #[test]
 fn the_page_follows_the_agent_as_it_types() {
     let (tx, rx) = channel();
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.ui.language = "en".into();
     app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
     app.agent.allow_all = true;
@@ -753,7 +753,7 @@ fn the_page_follows_the_agent_as_it_types() {
 #[test]
 fn a_web_search_waits_in_the_pane_for_the_user() {
     let (tx, rx) = channel();
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
     let ctx = egui::Context::default();
     let ask = |tool: &str, input: Value| {
@@ -809,7 +809,7 @@ fn a_web_search_waits_in_the_pane_for_the_user() {
     app.run("ui.agentAllow", json!({})).unwrap();
     drain(&mut app, &ctx);
     assert!(changed.try_recv().unwrap()["ok"].as_bool().unwrap());
-    assert_eq!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "x");
+    assert_eq!(app.session.doc.plain_text(warkah_doc::StoryRef::Body).trim(), "x");
     assert_eq!(allowed(second.try_recv().unwrap()), Some(true), "the page that waited behind the change");
     assert_eq!(waiting(&app), 0);
     let third = ask("WebSearch", json!({"query": "tiga"}));
@@ -840,7 +840,7 @@ fn a_web_search_waits_in_the_pane_for_the_user() {
 #[test]
 fn the_page_stays_where_the_user_scrolled_it_while_the_agent_types() {
     let (tx, rx) = channel();
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.ui.language = "en".into();
     app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
     app.agent.allow_all = true;
@@ -912,7 +912,7 @@ fn the_page_stays_where_the_user_scrolled_it_while_the_agent_types() {
 fn the_pane_shows_the_tokens_a_request_used() {
     use egui_kittest::kittest::Queryable;
     let services = crate::Services { agent_claude: std::env::current_exe().ok(), ..Default::default() };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     app.ui.language = "en".into();
     app.agent.signed_in = SignedIn::Yes;
     app.agent.say(Entry::User("Write the report".into()));
@@ -956,7 +956,7 @@ fn a_presentation_is_given_to_the_user_to_save_and_open() {
         })),
         ..Default::default()
     };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("Body")), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::from_text("Body")), services);
     let ctx = egui::Context::default();
     let (tx, rx) = channel();
     app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
@@ -999,7 +999,7 @@ fn a_presentation_is_given_to_the_user_to_save_and_open() {
     let saved = dir.join("slides.pptx");
     assert_eq!(file(&app).saved.as_ref(), Some(&saved));
     assert_eq!(opened.borrow().as_slice(), std::slice::from_ref(&saved), "saved, then opened");
-    let text = wordcraft_engine::cmd::presentation::text(&std::fs::read(&saved).unwrap()).unwrap();
+    let text = warkah_engine::cmd::presentation::text(&std::fs::read(&saved).unwrap()).unwrap();
     assert!(text.contains("## Slide 2: Satu\n\n- a"), "{text}");
 
     // Saved already: Open opens that file, with what was changed in it, and does not ask again.
@@ -1046,7 +1046,7 @@ fn a_presentation_is_given_to_the_user_to_save_and_open() {
 fn the_pane_shows_a_file_the_agent_made() {
     use egui_kittest::kittest::Queryable;
     let services = crate::Services { agent_claude: std::env::current_exe().ok(), pick_save: Some(Box::new(|_| None)), ..Default::default() };
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), services);
     app.ui.language = "en".into();
     app.agent.signed_in = SignedIn::Yes;
     app.agent.say(Entry::User("Buat slide dari laporan ini".into()));
@@ -1089,7 +1089,7 @@ fn the_pane_shows_a_file_the_agent_made() {
 #[test]
 fn a_presentation_is_shown_over_the_whole_screen() {
     use egui_kittest::kittest::Queryable;
-    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("Body")), crate::Services::default());
+    let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::from_text("Body")), crate::Services::default());
     app.ui.language = "en".into();
     assert!(app.run("ui.agentSlideShow", json!({})).is_err(), "nothing to show yet");
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(

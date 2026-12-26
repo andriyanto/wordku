@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use wordcraft_doc::Document;
-use wordcraft_doc::numbering::{AbstractNum, Num};
-use wordcraft_doc::styles::{Style, StyleKind};
+use warkah_doc::Document;
+use warkah_doc::numbering::{AbstractNum, Num};
+use warkah_doc::styles::{Style, StyleKind};
 
 use super::para::touch_all;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -399,8 +399,8 @@ fn import_num(doc: &mut Document, src: &Document, num: u32, map: &HashMap<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wordcraft_doc::numbering::ListKind;
-    use wordcraft_doc::props::{CharProps, NumRef};
+    use warkah_doc::numbering::ListKind;
+    use warkah_doc::props::{CharProps, NumRef};
 
     /// A template built in code: a changed Heading 1, a custom "Callout" based on a custom
     /// "Box" (missing in the document) and a numbered "Steps" style.
@@ -429,7 +429,7 @@ mod tests {
             id: "Steps".into(),
             name: "Steps".into(),
             kind: StyleKind::Paragraph,
-            para: wordcraft_doc::props::ParaProps { numbering: Some(NumRef { num, level: 0 }), ..Default::default() },
+            para: warkah_doc::props::ParaProps { numbering: Some(NumRef { num, level: 0 }), ..Default::default() },
             ..Default::default()
         });
         t
@@ -516,7 +516,7 @@ mod tests {
     /// styles from a template named relative to it. Without the bytes, the share is never read.
     #[test]
     fn template_bytes_need_no_local_path() {
-        let data = crate::cmd::insert::base64_encode(&wordcraft_docx::write(&template()).unwrap());
+        let data = crate::cmd::insert::base64_encode(&warkah_docx::write(&template()).unwrap());
         for doc_path in ["//fileserver/share/Letter.docx", "//?/C:/docs/Letter.docx"] {
             let mut s = Session::new(Document::new());
             s.path = Some(PathBuf::from(doc_path));

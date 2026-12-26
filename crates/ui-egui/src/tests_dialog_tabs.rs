@@ -2,13 +2,13 @@
 
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-use wordcraft_engine::Session;
+use warkah_engine::Session;
 
 use crate::WordApp;
 use crate::dialogs::Dialog;
 
 fn harness(name: &str) -> egui_kittest::Harness<'static, WordApp> {
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     let _ = app.run("ui.language", json!({"value": "en"}));
     let _ = app.run("document.setText", json!({"text": "Some text"}));
     let _ = app.run("select.all", json!({}));

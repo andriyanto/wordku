@@ -11,9 +11,9 @@
 //! that has one can't take another (the command is off), and its page takes no header or footer
 //! ([`cover_end`]).
 
-use wordcraft_doc::control::{ContentControl, ControlKind};
-use wordcraft_doc::section::{Columns, HeaderSet, PageVAlign, SectionProps, SectionStart};
-use wordcraft_doc::{Document, Path};
+use warkah_doc::control::{ContentControl, ControlKind};
+use warkah_doc::section::{Columns, HeaderSet, PageVAlign, SectionProps, SectionStart};
+use warkah_doc::{Document, Path};
 
 use super::{Block, CharProps, CmdError, CmdResult, InlineObject, Paragraph, Selection, Session, StoryRef, Value, json, p, sel_result};
 
@@ -80,7 +80,7 @@ pub fn front_end(doc: &Document) -> Option<usize> {
 /// selection: it is on the cover or a blank page, which only hold their own text.
 pub fn front_page_off(s: &Session) -> Option<&'static str> {
     let (a, _) = s.sel.ordered();
-    let block = |p: &wordcraft_doc::Pos| (p.story == StoryRef::Body).then(|| p.path.0.first().copied().unwrap_or(0) as usize);
+    let block = |p: &warkah_doc::Pos| (p.story == StoryRef::Body).then(|| p.path.0.first().copied().unwrap_or(0) as usize);
     let end = front_end(&s.doc)?;
     [block(&a), block(&s.sel.focus)].into_iter().flatten().any(|b| b <= end).then_some("not on the cover or a blank page")
 }
@@ -117,7 +117,7 @@ pub(super) fn blank_page(s: &mut Session, _v: &Value) -> CmdResult {
     s.doc.insert_block(StoryRef::Body, &Path::top(at), Block::Para(para))?;
     number_text_from_one(s);
     s.touch();
-    s.sel = Selection::caret(wordcraft_doc::Pos::new(StoryRef::Body, Path::top(at), wordcraft_doc::para::OBJ.len_utf8()));
+    s.sel = Selection::caret(warkah_doc::Pos::new(StoryRef::Body, Path::top(at), warkah_doc::para::OBJ.len_utf8()));
     sel_result(s)
 }
 
@@ -205,7 +205,7 @@ pub fn cover_document(doc: &Document) -> Result<Document, String> {
         .map(|r| (r.end.path.last(), r.end.off));
     let mut out = doc.clone();
     out.body.truncate(end.saturating_add(1));
-    let obj = wordcraft_doc::para::OBJ.len_utf8();
+    let obj = warkah_doc::para::OBJ.len_utf8();
     // A template is plain content: the mark is put around it again when it is inserted.
     if let Some((block, off)) = close
         && let Some(Block::Para(p)) = out.body.get_mut(block).map(std::sync::Arc::make_mut)
@@ -429,7 +429,7 @@ pub fn keep_front_page_end(s: &mut Session, id: &str) -> Option<CmdResult> {
         at.off == 0 && block > 0 && ends.iter().any(|(end, _)| end + 1 == block)
     } else {
         ends.iter().any(|(end, _)| *end == block)
-            && s.doc.para(StoryRef::Body, &at.path).is_some_and(|p| at.off >= p.len().saturating_sub(wordcraft_doc::para::OBJ.len_utf8()))
+            && s.doc.para(StoryRef::Body, &at.path).is_some_and(|p| at.off >= p.len().saturating_sub(warkah_doc::para::OBJ.len_utf8()))
     };
     held.then(|| sel_result(s))
 }
@@ -456,7 +456,7 @@ pub(crate) fn keep_front_pages_whole(s: &mut Session) {
 fn fix_one_front_page(s: &mut Session) -> bool {
     let fronts = front_pages(&s.doc);
     let layout = s.layout();
-    let at = |b: usize, off: usize| wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b), off);
+    let at = |b: usize, off: usize| warkah_doc::Pos::new(StoryRef::Body, Path::top(b), off);
     let mut start = 0;
     for (end, _) in fronts {
         let Some(page) = layout.page_of(&at(start, 0)) else {
@@ -477,7 +477,7 @@ fn fix_one_front_page(s: &mut Session) -> bool {
             let first_after = offsets.partition_point(|off| layout.page_of(&at(b, *off)).is_none_or(|p| p <= page));
             let Some(&split) = offsets.get(first_after) else { return false };
             // Nothing of it on the page (the mark's start alone): the page break goes before it.
-            if split <= wordcraft_doc::para::OBJ.len_utf8() && b == start {
+            if split <= warkah_doc::para::OBJ.len_utf8() && b == start {
                 return false;
             }
             return split_and_move(s, b, split, end).is_ok();
@@ -490,16 +490,16 @@ fn fix_one_front_page(s: &mut Session) -> bool {
 /// Splits paragraph `b` at `off` (the selection follows its text) and ends the page after the
 /// first half.
 fn split_and_move(s: &mut Session, b: usize, off: usize, end: usize) -> Result<(), CmdError> {
-    let at = wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b), off);
+    let at = warkah_doc::Pos::new(StoryRef::Body, Path::top(b), off);
     s.doc.split_paragraph(&at)?;
-    let shift = |p: &mut wordcraft_doc::Pos| {
+    let shift = |p: &mut warkah_doc::Pos| {
         if p.story != StoryRef::Body {
             return;
         }
         let Some(first) = p.path.0.first().copied() else { return };
         let first = first as usize;
         if first == b && p.path.depth() == 0 && p.off >= off {
-            *p = wordcraft_doc::Pos::new(StoryRef::Body, Path::top(b + 1), p.off - off);
+            *p = warkah_doc::Pos::new(StoryRef::Body, Path::top(b + 1), p.off - off);
         } else if first > b
             && let Some(f) = p.path.0.first_mut()
         {
@@ -525,7 +525,7 @@ fn opens_front_mark(o: Option<&InlineObject>) -> bool {
 /// paragraph `last`, before it: the paragraphs after `last` go on to the next page. When that is
 /// a blank page, its mark moves up to start with them, so it stays a blank page.
 fn move_page_end(s: &mut Session, last: usize, end: usize) -> Result<(), CmdError> {
-    let mark_len = wordcraft_doc::para::OBJ.len_utf8();
+    let mark_len = warkah_doc::para::OBJ.len_utf8();
     let next = Path::top(end + 1);
     if let Some(at) = s.doc.para(StoryRef::Body, &next).and_then(front_mark_at) {
         let para = s.doc.para_mut(StoryRef::Body, &next)?;

@@ -36,7 +36,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use wordcraft_doc::{NoteSeparators, Numbering, Part, Revision, Settings, StyleSheet};
+use warkah_doc::{NoteSeparators, Numbering, Part, Revision, Settings, StyleSheet};
 
 use super::cache::Totals;
 use super::ctx::Ctx;
@@ -116,7 +116,7 @@ pub(crate) struct Mark {
     /// Where the section's pages start below their header.
     pub(crate) body_top: f32,
     pub(crate) at: Checkpoint,
-    pub(crate) boxes: wordcraft_doc::BoxBudget,
+    pub(crate) boxes: warkah_doc::BoxBudget,
     pub(crate) boxes_discarded: usize,
     /// Whether text laid out so far shows a page total: the mark then holds for those totals only.
     pub(crate) uses_totals: bool,
@@ -221,12 +221,12 @@ pub(crate) struct Kept {
 /// The walk's state after the last block (and the endnotes after it).
 pub(crate) struct End {
     at: Checkpoint,
-    boxes: wordcraft_doc::BoxBudget,
+    boxes: warkah_doc::BoxBudget,
     boxes_discarded: usize,
     uses_totals: bool,
     /// The field values the last section left.
     section: u32,
-    page_format: wordcraft_doc::section::NumFormat,
+    page_format: warkah_doc::section::NumFormat,
 }
 
 /// The rest of the last walk, for a walk that comes to be in the state the last one was in at

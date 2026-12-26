@@ -2,7 +2,7 @@
 //! whole-document counts they replace.
 
 use serde_json::json;
-use wordcraft_doc::{Document, count_chars, count_chars_no_spaces};
+use warkah_doc::{Document, count_chars, count_chars_no_spaces};
 
 use crate::Session;
 

@@ -389,7 +389,7 @@ pub struct Made {
     /// saved, and two WordKu windows cannot take each other's.
     bytes: std::sync::Arc<Vec<u8>>,
     /// The same slides drawn, for the pane, the slide show and a PDF.
-    drawn: std::sync::Arc<wordcraft_engine::slides::Slides>,
+    drawn: std::sync::Arc<warkah_engine::slides::Slides>,
     /// The slide the pane shows, from 0.
     pub at: usize,
     /// Where the user saved it last, and its PDF.
@@ -522,7 +522,7 @@ const UNREADABLE: [&str; 18] =
 /// Documents WordKu reads itself: attached as their text (Markdown), which Claude Code reads.
 const DOCUMENTS: [&str; 6] = ["docx", "dotx", "docm", "odt", "rtf", "doc"];
 /// Presentations: attached as their text too.
-const PRESENTATIONS: [&str; 6] = wordcraft_engine::cmd::presentation::EXTENSIONS;
+const PRESENTATIONS: [&str; 6] = warkah_engine::cmd::presentation::EXTENSIONS;
 
 /// Attach the file at `path` to the request being written. It is copied into the agent's own
 /// folder (Claude Code may read there without asking, and nowhere else): a picture, a PDF or
@@ -555,14 +555,14 @@ pub fn attach(app: &mut WordApp, path: &Path) -> Result<Attached, String> {
     let plain = clip(plain.trim_start_matches('.'), 80);
     let number = app.agent.files.saturating_add(1);
     let copy = if DOCUMENTS.contains(&ext.as_str()) {
-        let doc = wordcraft_engine::io::open_path(path).map_err(|e| format!("{name}: {e}"))?;
-        let text = wordcraft_engine::io::save_bytes("attached.md", &doc).map_err(|e| format!("{name}: {e}"))?;
+        let doc = warkah_engine::io::open_path(path).map_err(|e| format!("{name}: {e}"))?;
+        let text = warkah_engine::io::save_bytes("attached.md", &doc).map_err(|e| format!("{name}: {e}"))?;
         let copy = format!("{number}-{plain}.md");
         std::fs::write(folder.join(&copy), text).map_err(|e| format!("{name}: {e}"))?;
         copy
     } else if PRESENTATIONS.contains(&ext.as_str()) {
         let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
-        let text = wordcraft_engine::cmd::presentation::text(&bytes).map_err(|e| format!("{name}: {e}"))?;
+        let text = warkah_engine::cmd::presentation::text(&bytes).map_err(|e| format!("{name}: {e}"))?;
         let copy = format!("{number}-{plain}.md");
         std::fs::write(folder.join(&copy), text).map_err(|e| format!("{name}: {e}"))?;
         copy
@@ -697,7 +697,7 @@ struct Typing {
     rest: String,
     /// Where the caret was left by the last piece: the next one goes on from there, wherever
     /// the user clicked meanwhile.
-    caret: Option<wordcraft_engine::Selection>,
+    caret: Option<warkah_engine::Selection>,
     /// The last piece's result: the whole command's.
     last: Value,
     /// The document it is typed into: the one that was open when it began. A text half typed
@@ -1284,11 +1284,11 @@ fn made(app: &WordApp, id: u64) -> Option<&Made> {
 /// Makes the presentation the agent asked for without saying where to: the user is given it in
 /// the pane. Nothing is written until they save it, so there is nothing to ask them first.
 fn make_presentation(app: &mut WordApp, params: &Value) -> Value {
-    let (bytes, slides) = match wordcraft_engine::cmd::presentation::create(params) {
+    let (bytes, slides) = match warkah_engine::cmd::presentation::create(params) {
         Ok(made) => made,
         Err(e) => return json!({"ok": false, "error": e.to_string()}),
     };
-    let drawn = match wordcraft_engine::cmd::presentation::slides(params) {
+    let drawn = match warkah_engine::cmd::presentation::slides(params) {
         Ok(drawn) => std::sync::Arc::new(drawn),
         Err(e) => return json!({"ok": false, "error": e.to_string()}),
     };
@@ -1336,7 +1336,7 @@ fn keep(app: &mut WordApp, id: u64, path: &Path, open: bool, pdf: bool) -> Resul
             return Err(crate::i18n::fmt(tl!("{path} already exists. Save under another name."), &[("path", &path.to_string_lossy())]));
         }
     }
-    wordcraft_engine::io::write_file(&path.to_string_lossy(), &bytes)?;
+    warkah_engine::io::write_file(&path.to_string_lossy(), &bytes)?;
     for entry in &mut app.agent.entries {
         if let Entry::File(m) = entry
             && m.id == id
@@ -1569,7 +1569,7 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
             continue;
         }
         // A presentation for the user: made, and given to them in the pane.
-        if id == wordcraft_engine::cmd::presentation::CREATE && params.get("path").is_none_or(Value::is_null) {
+        if id == warkah_engine::cmd::presentation::CREATE && params.get("path").is_none_or(Value::is_null) {
             let answer = make_presentation(app, &params);
             let _ = request.reply.send(answer);
             ctx.request_repaint();

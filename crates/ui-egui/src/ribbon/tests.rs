@@ -1,6 +1,6 @@
 use super::arrange::group_menu_command;
 use super::*;
-use wordcraft_engine::Session;
+use warkah_engine::Session;
 
 /// #2601: Dropped / In margin send just the position and `keep`, so every selected paragraph keeps
 /// its own lines, distance and font; None sends only the position.
@@ -10,10 +10,10 @@ fn drop_cap_menu_keeps_the_options() {
     assert_eq!(drop_cap_payload("dropped"), json!({"position": "dropped", "keep": true}));
     assert_eq!(drop_cap_payload("margin"), json!({"position": "margin", "keep": true}));
     assert_eq!(drop_cap_payload("none"), json!({"position": "none"}), "None takes it all away");
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Once")), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Once")), crate::Services::default());
     app.run("insert.dropCap", json!({"position": "dropped", "lines": 5, "distance": 7.0, "font": "Liberation Mono"})).unwrap();
     app.run("insert.dropCap", drop_cap_payload("margin")).unwrap();
-    let state = wordcraft_engine::cmd::insert::drop_cap_state(&app.session);
+    let state = warkah_engine::cmd::insert::drop_cap_state(&app.session);
     assert_eq!((state.position, state.lines, state.distance, state.font.as_deref()), ("margin", 5, 7.0, Some("Liberation Mono")));
 }
 
@@ -24,8 +24,8 @@ fn drop_cap_menu_keeps_the_options() {
 #[test]
 fn the_shapes_menu_offers_its_shapes_as_a_grid_of_tiles() {
     use egui_kittest::kittest::Queryable;
-    use wordcraft_doc::preset::{LIBRARY, ShapeGroup};
-    let app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Lanterns")), crate::Services::default());
+    use warkah_doc::preset::{LIBRARY, ShapeGroup};
+    let app = WordApp::new(Session::new(warkah_doc::Document::from_text("Lanterns")), crate::Services::default());
     let mut h = egui_kittest::Harness::builder()
         .with_size(vec2(400.0, 1200.0))
         .build_ui_state(|ui, app: &mut WordApp| super::insert::shape_gallery(ui, app), app);
@@ -44,7 +44,7 @@ fn the_shapes_menu_offers_its_shapes_as_a_grid_of_tiles() {
     assert!(LIBRARY.len() > 60, "{} shapes", LIBRARY.len());
     let before = h.state().session.undo_depth();
     for shape in LIBRARY {
-        assert!(wordcraft_engine::cmd::objects::named_shape(shape.name).is_ok(), "{} is a shape insert.shape takes", shape.name);
+        assert!(warkah_engine::cmd::objects::named_shape(shape.name).is_ok(), "{} is a shape insert.shape takes", shape.name);
         h.get_by_label(shape.label).click();
         h.run_steps(2);
         assert_eq!(h.state().canvas.shape_tool.as_ref().map(|t| t.kind.as_str()), Some(shape.name), "{} picks a {} up", shape.label, shape.name);
@@ -58,12 +58,12 @@ fn the_shapes_menu_offers_its_shapes_as_a_grid_of_tiles() {
 #[test]
 fn change_shape_makes_the_selected_shape_another_one() {
     use egui_kittest::kittest::Queryable;
-    use wordcraft_doc::para::{InlineObject, ShapeKind};
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    use warkah_doc::para::{InlineObject, ShapeKind};
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.run("insert.shape", json!({"kind": "rectangle", "width": 120, "height": 80})).unwrap();
     app.run("text.insert", json!({"text": "Step"})).unwrap();
     // Out of its text: the shape itself selected.
-    app.run("select.range", json!({"anchor": wordcraft_doc::Pos::body(0, 0), "focus": wordcraft_doc::Pos::body(0, '\u{FFFC}'.len_utf8())})).unwrap();
+    app.run("select.range", json!({"anchor": warkah_doc::Pos::body(0, 0), "focus": warkah_doc::Pos::body(0, '\u{FFFC}'.len_utf8())})).unwrap();
     let mut h = egui_kittest::Harness::builder()
         .with_size(vec2(400.0, 1200.0))
         .build_ui_state(|ui, app: &mut WordApp| super::insert::shape_gallery_for(ui, app, super::insert::GalleryUse::Change), app);
@@ -89,7 +89,7 @@ fn change_shape_makes_the_selected_shape_another_one() {
 /// the Font Color and Text Highlight Color buttons' bars are, not always the icon's yellow.
 #[test]
 fn the_shading_button_shows_the_last_picked_colour() {
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     a.run("view.commentsPane", json!({"value": false})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
@@ -100,7 +100,7 @@ fn the_shading_button_shows_the_last_picked_colour() {
         a,
     );
     let ribbon_bars = |h: &egui_kittest::Harness<'_, WordApp>, hex: &str| {
-        let want = crate::theme::c32(wordcraft_doc::Rgb::parse(hex).unwrap());
+        let want = crate::theme::c32(warkah_doc::Rgb::parse(hex).unwrap());
         h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == want && r.rect.height() < 4.0 && r.rect.width() > 10.0))
     };
     h.run_steps(6);
@@ -114,7 +114,7 @@ fn the_shading_button_shows_the_last_picked_colour() {
 /// Two clicks arm and disarm the painter; the double-click handling then leaves it sticky (#2785).
 #[test]
 fn double_click_on_format_painter_makes_it_sticky() {
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     app.run("edit.formatPainter", json!({})).unwrap();
     assert!(matches!(app.session.painter, Some((_, _, false))), "one click arms it for one use");
     app.run("edit.formatPainter", json!({})).unwrap();
@@ -129,14 +129,14 @@ fn png_data() -> String {
     });
     let mut b = Vec::new();
     image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
-    wordcraft_engine::cmd::insert::base64_encode(&b)
+    warkah_engine::cmd::insert::base64_encode(&b)
 }
 
 /// The style set gallery fills exactly its own box and the next control starts after a gap,
 /// so Colors and Fonts can't overlap the thumbnails (#638).
 #[test]
 fn design_style_set_gallery_stays_in_its_box() {
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     let mut seen = None;
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 200.0)).build_ui(|ui| {
         ui.horizontal_top(|ui| {
@@ -157,7 +157,7 @@ fn design_style_set_gallery_stays_in_its_box() {
 #[test]
 fn paragraph_tools_menu_entries_run_their_commands() {
     use egui_kittest::kittest::Queryable;
-    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("a  b\n\nc   d")), crate::Services::default());
+    let a = WordApp::new(Session::new(warkah_doc::Document::from_text("a  b\n\nc   d")), crate::Services::default());
     let mut h = egui_kittest::Harness::builder()
         .with_size(vec2(900.0, 300.0))
         .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
@@ -186,7 +186,7 @@ fn paragraph_tools_menu_entries_run_their_commands() {
     // A caret, not a selection: the whole-document entries cover both paragraphs.
     h.get_by_label_contains("Remove Extra Spaces in the Whole Document").click();
     h.run_steps(2);
-    assert_eq!(h.state().session.doc.plain_text(wordcraft_doc::StoryRef::Body), "a b\n\nc d");
+    assert_eq!(h.state().session.doc.plain_text(warkah_doc::StoryRef::Body), "a b\n\nc d");
     // The menu closed with the click; open it again for the next entry.
     h.get_by_label("Paragraph Tools").click();
     h.run_steps(2);
@@ -202,7 +202,7 @@ fn paragraph_tools_menu_entries_run_their_commands() {
 #[test]
 fn design_style_set_gallery_reads_from_the_right_in_rtl() {
     crate::i18n::set_current(crate::i18n::fixture_lang("ar", "\tHome\tالرئيسية\n"));
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     let mut seen = None;
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 200.0)).build_ui(|ui| {
         crate::rtl::root(ui, |ui| {
@@ -245,8 +245,8 @@ fn design_style_set_gallery_reads_from_the_right_in_rtl() {
 #[test]
 fn underline_menu_entries_apply_their_style() {
     use egui_kittest::kittest::Queryable;
-    use wordcraft_doc::props::Underline;
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Lanterns")), crate::Services::default());
+    use warkah_doc::props::Underline;
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::from_text("Lanterns")), crate::Services::default());
     a.run("select.all", json!({})).unwrap();
     // The app's real interface fonts carry the macOS shortcut symbols (⌘⇧⌥⌃); egui's
     // bare test defaults do not.
@@ -255,7 +255,7 @@ fn underline_menu_entries_apply_their_style() {
         .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
         .build_ui_state(|ui, app: &mut WordApp| underline_menu(ui, app), a);
     h.run_steps(2);
-    let run = |h: &egui_kittest::Harness<'_, WordApp>| h.state().session.doc.para_at(&wordcraft_doc::Pos::body(0, 0)).unwrap().runs[0].props.clone();
+    let run = |h: &egui_kittest::Harness<'_, WordApp>| h.state().session.doc.para_at(&warkah_doc::Pos::body(0, 0)).unwrap().runs[0].props.clone();
     for (_, name) in UNDERLINE_STYLES {
         assert!(h.query_by_label(name).is_some(), "{name} is a named entry");
     }
@@ -288,7 +288,7 @@ fn underline_menu_entries_apply_their_style() {
     h.step();
     h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
     h.run_steps(3);
-    assert_eq!(run(&h).underline_color, wordcraft_doc::Rgb::parse("C00000"));
+    assert_eq!(run(&h).underline_color, warkah_doc::Rgb::parse("C00000"));
     assert_eq!(run(&h).underline, Some(Underline::Double), "a colour keeps the style");
     open_colors(&mut h);
     h.get_by_label_contains("Automatic").click();
@@ -302,7 +302,7 @@ fn underline_menu_entries_apply_their_style() {
 #[test]
 fn menu_buttons_follow_their_command() {
     use crate::widgets::menu_enabled;
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     for id in ["table.selectTable", "table.deleteTable", "table.autofit"] {
         assert!(!menu_enabled(&a, id), "{id} is off outside a table");
     }
@@ -320,7 +320,7 @@ fn menu_buttons_follow_their_command() {
 fn the_group_menu_stays_on_for_a_selected_group() {
     use crate::widgets::{enabled, menu_enabled};
     let mut a = crate::WordApp::new(
-        Session::new(wordcraft_doc::Document::from_text(
+        Session::new(warkah_doc::Document::from_text(
             "one
 two
 three",
@@ -347,7 +347,7 @@ three",
 #[test]
 fn page_setup_menus_mark_the_current_setting() {
     use egui_kittest::kittest::{By, NodeT, Queryable};
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     app.run("layout.margins", json!({"preset": "narrow"})).unwrap();
     app.run("layout.orientation", json!({"value": "landscape"})).unwrap();
     app.run("layout.size", json!({"name": "A4"})).unwrap();
@@ -573,7 +573,7 @@ fn turkish_has_a_name_in_the_language_menu() {
 
 #[test]
 fn picture_format_tab_appears_when_picture_selected() {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     assert!(!has_picture_selected(&s));
     assert!(!contextual_tabs(&s).contains(&"Picture Format"));
     s.run("insert.picture", &json!({"data": png_data()})).unwrap();
@@ -588,7 +588,7 @@ fn picture_format_tab_appears_when_picture_selected() {
 /// an ordinary Drawing Canvas doesn't.
 #[test]
 fn canvas_tab_appears_while_a_canvas_is_selected() {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("insert.canvas", &json!({})).unwrap();
     assert!(!contextual_tabs(&s).contains(&"Canvas"));
     s.run("select.collapse", &json!({"end": true})).unwrap();
@@ -603,7 +603,7 @@ fn canvas_tab_appears_while_a_canvas_is_selected() {
 
 #[test]
 fn shape_format_tab_appears_when_shape_selected() {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
     assert!(contextual_tabs(&s).contains(&"Shape Format"));
     assert!(!contextual_tabs(&s).contains(&"Picture Format"));
@@ -615,7 +615,7 @@ fn shape_format_tab_appears_when_shape_selected() {
 #[test]
 fn page_setup_launcher_opens_the_dialog() {
     // A group launcher runs its command with no parameters (#471).
-    let mut app = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut app = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     app.run("layout.pageSetup", json!({})).unwrap();
     assert!(matches!(app.dialog, Some(crate::dialogs::Dialog::PageSetup { .. })));
     // `ui.dialog` needs a dialog name, so it can't be a launcher.
@@ -633,7 +633,7 @@ fn page_setup_launcher_opens_the_dialog() {
 
 #[test]
 fn smart_art_picker_inserts_and_design_tab_follows_the_selection() {
-    let mut app = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), Default::default());
+    let mut app = crate::WordApp::new(Session::new(warkah_doc::Document::new()), Default::default());
     // Insert › SmartArt without a layout opens the picker.
     let _ = app.run("insert.smartArt", json!({}));
     assert_eq!(app.dialog.as_ref().map(crate::dialogs::Dialog::name), Some("insertSmartArt"));
@@ -649,7 +649,7 @@ fn smart_art_picker_inserts_and_design_tab_follows_the_selection() {
 
 #[test]
 fn chart_design_tab_appears_when_chart_selected_and_buttons_open_dialogs() {
-    let mut app = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), Default::default());
+    let mut app = crate::WordApp::new(Session::new(warkah_doc::Document::new()), Default::default());
     // Insert › Chart without a type opens the gallery; choosing inserts.
     let _ = app.run("insert.chart", json!({}));
     assert_eq!(app.dialog.as_ref().map(crate::dialogs::Dialog::name), Some("insertChart"));
@@ -669,7 +669,7 @@ fn chart_design_tab_appears_when_chart_selected_and_buttons_open_dialogs() {
 /// made for three, so "Hide White Space" was drawn under "Show". Every tab, every language.
 #[test]
 fn ribbon_groups_fit_above_their_labels() {
-    let app = WordApp::new(Session::new(wordcraft_engine::sample::sample_document()), crate::Services::default());
+    let app = WordApp::new(Session::new(warkah_engine::sample::sample_document()), crate::Services::default());
     // Wide enough that no tab hides groups behind its scroll arrows.
     let mut h = egui_kittest::Harness::builder().with_size(vec2(2560.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
@@ -704,7 +704,7 @@ fn table_tabs_stay_clickable_when_the_tab_strip_overflows() {
         return;
     }
     use egui_kittest::kittest::Queryable;
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     app.run("insert.table", json!({"rows": 3, "cols": 3})).unwrap();
     app.run("ui.language", json!({"value": "pl"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 900.0)).build_ui_state(
@@ -736,7 +736,7 @@ fn tab_strip_never_overlaps_the_right_buttons() {
     use egui_kittest::kittest::Queryable;
     for lang in ["en", "pl", "de"] {
         for width in [300.0, 420.0, 520.0, 640.0, 765.0, 1280.0] {
-            let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+            let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
             app.run("insert.table", json!({"rows": 3, "cols": 3})).unwrap();
             app.run("ui.language", json!({"value": lang})).unwrap();
             app.run("ui.tab", json!({"tab": "Table Layout"})).unwrap();
@@ -805,7 +805,7 @@ fn plan_strip_gives_way_in_order() {
 #[test]
 fn the_tab_strip_buttons_have_names() {
     use egui_kittest::kittest::Queryable;
-    let app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), crate::Services::default());
+    let app = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), crate::Services::default());
     let mut h = egui_kittest::Harness::builder().with_size(vec2(760.0, 700.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -845,7 +845,7 @@ fn fit_tabs_keeps_the_kept_tabs_and_drops_from_the_end() {
 fn language_menu_reaches_every_language() {
     use egui_kittest::kittest::{By, NodeT, Queryable};
     let item = |label: &'static str| By::new().label_contains(label);
-    let app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Bonjour")), crate::Services::default());
+    let app = WordApp::new(Session::new(warkah_doc::Document::from_text("Bonjour")), crate::Services::default());
     let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 600.0)).build_ui_state(|ui, app: &mut WordApp| language_menu(ui, app), app);
     h.run();
     assert!(h.query(item("French (France)")).is_none(), "the short list only, on an English document");
@@ -872,7 +872,7 @@ fn language_menu_reaches_every_language() {
 #[test]
 fn every_proofing_language_is_picked_from_the_language_menu() {
     use egui_kittest::kittest::{By, NodeT, Queryable};
-    let mut app = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Colour")), crate::Services::default());
+    let mut app = WordApp::new(Session::new(warkah_doc::Document::from_text("Colour")), crate::Services::default());
     app.run("select.all", json!({})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 600.0)).build_ui_state(|ui, app: &mut WordApp| language_menu(ui, app), app);
     h.run();
@@ -904,11 +904,11 @@ fn resolve_tab_falls_back_when_contextual_tab_expires() {
 fn picture_width_typed_in_pixels_keeps_the_proportions() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.run("file.options", json!({"units": "centimeters"})).unwrap();
     a.run("insert.picture", json!({"data": png_data()})).unwrap();
     a.run("ui.tab", json!({"tab": "Picture Format"})).unwrap();
-    let size = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
+    let size = |a: &crate::WordApp| warkah_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
     assert_eq!(size(&a), Some((15.0, 7.5)), "20×10 px at 96 ppi");
     // Wide enough for the whole tab: the Size group is its last.
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2560.0, 900.0)).build_ui_state(
@@ -953,9 +953,9 @@ fn picture_width_typed_in_pixels_keeps_the_proportions() {
 fn shape_size_fields_use_the_interface_unit() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
-    let size = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
+    let size = |a: &crate::WordApp| warkah_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
     let harness = |units: &str, picture: Option<&str>, wh: Option<(f32, f32)>| {
-        let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
         a.run("file.options", json!({"units": units})).unwrap();
         if let Some(data) = picture {
             a.run("insert.picture", json!({"data": data})).unwrap();
@@ -1032,7 +1032,7 @@ fn shape_size_fields_use_the_interface_unit() {
     let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-    let mut h = harness("points", Some(&wordcraft_engine::cmd::insert::base64_encode(&png)), None);
+    let mut h = harness("points", Some(&warkah_engine::cmd::insert::base64_encode(&png)), None);
     assert_eq!(size(h.state()), Some((0.75, 0.75)));
     h.get_by_role_and_label(Role::SpinButton, "W:").click();
     h.run_steps(2);
@@ -1055,13 +1055,13 @@ fn shape_size_fields_use_the_interface_unit() {
 /// it as a change.
 #[test]
 fn picture_format_leaves_a_tiny_picture_alone() {
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-    a.run("insert.picture", json!({"data": wordcraft_engine::cmd::insert::base64_encode(&png)})).unwrap();
+    a.run("insert.picture", json!({"data": warkah_engine::cmd::insert::base64_encode(&png)})).unwrap();
     a.run("ui.tab", json!({"tab": "Picture Format"})).unwrap();
-    let size = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
+    let size = |a: &crate::WordApp| warkah_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
     assert_eq!(size(&a), Some((0.75, 0.75)));
     let undo = a.session.undo_depth();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2560.0, 900.0)).build_ui_state(
@@ -1084,10 +1084,10 @@ fn picture_format_leaves_a_tiny_picture_alone() {
 fn align_menu_reaches_left_and_right_not_just_center() {
     use egui_kittest::kittest::{By, Queryable};
     let item = |label: &'static str| By::new().label_contains(label);
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.run("insert.picture", json!({"data": png_data()})).unwrap();
-    let frame = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, f.x)));
-    assert!(matches!(frame(&a), Some((wordcraft_doc::para::Wrap::Inline, _))), "a freshly inserted picture is inline");
+    let frame = |a: &crate::WordApp| warkah_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, f.x)));
+    assert!(matches!(frame(&a), Some((warkah_doc::para::Wrap::Inline, _))), "a freshly inserted picture is inline");
     let mut h = egui_kittest::Harness::builder()
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(|ui, app: &mut crate::WordApp| align_menu(ui, app, None), a);
@@ -1098,7 +1098,7 @@ fn align_menu_reaches_left_and_right_not_just_center() {
     h.get(item("Align Right")).click();
     h.run();
     let (wrap, right_x) = frame(h.state()).unwrap();
-    assert_eq!(wrap, wordcraft_doc::para::Wrap::Square, "aligning floats an inline picture, as arrange.align already does");
+    assert_eq!(wrap, warkah_doc::para::Wrap::Square, "aligning floats an inline picture, as arrange.align already does");
     // A positive x alone doesn't pin Right down: Center's x is positive too whenever the
     // picture is narrower than the text column, so Right could silently dispatch Center.
     h.get(item("Align")).click();
@@ -1118,7 +1118,7 @@ fn align_menu_reaches_left_and_right_not_just_center() {
 /// too (a 0.5 pt high line; a chart narrower than 36 pt), as Picture Format does.
 #[test]
 fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
-    let size = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
+    let size = |a: &crate::WordApp| warkah_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));
     let shown = |a: crate::WordApp| {
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2560.0, 900.0)).build_ui_state(
             |ui, app: &mut crate::WordApp| {
@@ -1132,7 +1132,7 @@ fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
         let a = h.state();
         (size(a), a.session.undo_depth())
     };
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
     a.run("picture.size", json!({"width": 3000.0, "height": 1.0, "lockAspect": false})).unwrap();
     a.run("ui.tab", json!({"tab": "Shape Format"})).unwrap();
@@ -1140,7 +1140,7 @@ fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
     assert_eq!(before.0, Some((3000.0, 1.0)));
     assert_eq!(shown(a), before, "Shape Format shown, the shape untouched");
 
-    let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = crate::WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.run("insert.chart", json!({"type": "doughnut"})).unwrap();
     a.run("picture.size", json!({"width": 20.0, "height": 2500.0, "lockAspect": false})).unwrap();
     a.run("ui.tab", json!({"tab": "Chart Design"})).unwrap();
@@ -1152,7 +1152,7 @@ fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
 /// A window on a sentence with two words selected, drawn for a few frames.
 fn window_with_a_selection() -> egui_kittest::Harness<'static, crate::WordApp> {
     use serde_json::json;
-    let mut a = crate::WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    let mut a = crate::WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
     a.ui.language = "en".into();
     a.run("text.insert", json!({"text": "The quick brown fox jumps over the lazy dog"})).unwrap();
     a.run("select.text", json!({"text": "brown fox"})).unwrap();
@@ -1259,12 +1259,12 @@ fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() 
     let dir = std::env::temp_dir().join(format!("wordku-cover-ui-{}", std::process::id()));
     let own = dir.join("own");
     std::fs::create_dir_all(&own).unwrap();
-    wordcraft_engine::io::save_path(&dir.join("Formal.docx"), &wordcraft_doc::Document::from_text("Formal cover\nAuthor")).unwrap();
-    wordcraft_engine::io::save_path(&own.join("Mine.docx"), &wordcraft_doc::Document::from_text("My cover")).unwrap();
+    warkah_engine::io::save_path(&dir.join("Formal.docx"), &warkah_doc::Document::from_text("Formal cover\nAuthor")).unwrap();
+    warkah_engine::io::save_path(&own.join("Mine.docx"), &warkah_doc::Document::from_text("My cover")).unwrap();
     let long = (0..150).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
-    wordcraft_engine::io::save_path(&own.join("Report.docx"), &wordcraft_doc::Document::from_text(&long)).unwrap();
+    warkah_engine::io::save_path(&own.join("Report.docx"), &warkah_doc::Document::from_text(&long)).unwrap();
     let services = crate::Services { cover_dirs: vec![dir.clone(), own.clone()], ..Default::default() };
-    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), services);
+    let a = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), services);
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -1314,8 +1314,8 @@ fn the_cover_page_button_opens_the_templates_and_is_off_once_there_is_a_cover() 
     insert.click();
     h.run_steps(3);
     assert!(h.state().dialog.is_none());
-    assert!(wordcraft_engine::cmd::insert::cover_end(&h.state().session.doc).is_some());
-    assert!(h.state().session.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("My cover"));
+    assert!(warkah_engine::cmd::insert::cover_end(&h.state().session.doc).is_some());
+    assert!(h.state().session.doc.plain_text(warkah_doc::StoryRef::Body).contains("My cover"));
     assert!(!crate::widgets::enabled(h.state(), "ui.coverPage") && !crate::widgets::enabled(h.state(), "insert.coverPage"));
     assert!(h.state_mut().run("ui.coverPage", json!({})).is_err(), "no dialog for a second cover");
     h.state_mut().run("edit.undo", json!({})).unwrap();
@@ -1335,10 +1335,10 @@ fn cover_page_import_copies_a_template_into_the_users_folder() {
     std::fs::create_dir_all(&own).unwrap();
     std::fs::create_dir_all(&elsewhere).unwrap();
     let good = elsewhere.join("Proposal.docx");
-    wordcraft_engine::io::save_path(&good, &wordcraft_doc::Document::from_text("Proposal cover")).unwrap();
+    warkah_engine::io::save_path(&good, &warkah_doc::Document::from_text("Proposal cover")).unwrap();
     let long = (0..150).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
     let two = elsewhere.join("Long.docx");
-    wordcraft_engine::io::save_path(&two, &wordcraft_doc::Document::from_text(&long)).unwrap();
+    warkah_engine::io::save_path(&two, &warkah_doc::Document::from_text(&long)).unwrap();
     let pick = std::rc::Rc::new(std::cell::RefCell::new(good.to_string_lossy().into_owned()));
     let (picked, asked) = (pick.clone(), std::rc::Rc::new(std::cell::RefCell::new(String::new())));
     let purpose = asked.clone();
@@ -1350,7 +1350,7 @@ fn cover_page_import_copies_a_template_into_the_users_folder() {
         })),
         ..Default::default()
     };
-    let a = WordApp::new(Session::new(wordcraft_doc::Document::from_text("Text")), services);
+    let a = WordApp::new(Session::new(warkah_doc::Document::from_text("Text")), services);
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -1427,17 +1427,17 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
     let img = image::RgbaImage::from_pixel(60, 40, image::Rgba([10, 20, 30, 255]));
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-    let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    let mut a = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
     a.ui.language = "en".into();
     a.run("text.insert", json!({"text": "Text before the picture "})).unwrap();
-    a.run("insert.picture", json!({"data": wordcraft_engine::cmd::insert::base64_encode(&png)})).unwrap();
-    let picture = wordcraft_engine::cmd::objects::selected(&a.session).unwrap().0;
+    a.run("insert.picture", json!({"data": warkah_engine::cmd::insert::base64_encode(&png)})).unwrap();
+    let picture = warkah_engine::cmd::objects::selected(&a.session).unwrap().0;
     a.run("select.collapse", json!({"end": true})).unwrap();
     a.run("text.insert", json!({"text": " and after it."})).unwrap();
     a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
-    let shape = wordcraft_engine::cmd::objects::selected(&a.session).unwrap().0;
-    let start = a.session.doc.start_of(wordcraft_doc::StoryRef::Body);
-    a.session.sel = wordcraft_engine::Selection::caret(start.clone());
+    let shape = warkah_engine::cmd::objects::selected(&a.session).unwrap().0;
+    let start = a.session.doc.start_of(warkah_doc::StoryRef::Body);
+    a.session.sel = warkah_engine::Selection::caret(start.clone());
     a.ui.tab = "Home".into();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
@@ -1449,7 +1449,7 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
     );
     h.run_steps(6);
     assert_eq!(h.state().ui.tab, "Home");
-    let click = |h: &mut egui_kittest::Harness<'static, WordApp>, pos: &wordcraft_doc::Pos| {
+    let click = |h: &mut egui_kittest::Harness<'static, WordApp>, pos: &warkah_doc::Pos| {
         let rect = h.state_mut().session.layout().object(pos, 0).expect("laid out").rect;
         let at = crate::frame::to_screen(h.state().canvas.page_rects[0], h.state().canvas.scale, rect).center();
         h.event(egui::Event::PointerMoved(at));
@@ -1460,7 +1460,7 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
         h.run_steps(3);
     };
     let leave = |h: &mut egui_kittest::Harness<'static, WordApp>| {
-        h.state_mut().session.sel = wordcraft_engine::Selection::caret(start.clone());
+        h.state_mut().session.sel = warkah_engine::Selection::caret(start.clone());
         h.run_steps(3);
     };
 
@@ -1488,8 +1488,8 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
 
     // The caret right after the picture (an arrow key past it) is not a pick.
     let mut after = picture.clone();
-    after.off += wordcraft_doc::para::OBJ.len_utf8();
-    h.state_mut().session.sel = wordcraft_engine::Selection::caret(after);
+    after.off += warkah_doc::para::OBJ.len_utf8();
+    h.state_mut().session.sel = warkah_engine::Selection::caret(after);
     h.run_steps(3);
     assert!(has_picture_selected(&h.state().session), "Picture Format is offered there");
     assert_eq!(h.state().ui.tab, "Insert", "but it is not brought up");
@@ -1502,7 +1502,7 @@ fn clicking_a_shape_or_a_picture_brings_up_its_format_tab() {
 fn help_video_tutorial_opens_the_playlist_in_the_browser() {
     assert_eq!(crate::VIDEO_TUTORIAL_URL, "https://www.youtube.com/playlist?list=PLd7CRfwocYkk");
     for id in ["ui.videoTutorial", "help.videoTutorial"] {
-        let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        let mut a = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
         assert!(a.canvas.open_url.is_none());
         a.run(id, json!({})).unwrap();
         assert_eq!(a.canvas.open_url.as_deref(), Some(crate::VIDEO_TUTORIAL_URL), "{id}");
@@ -1514,7 +1514,7 @@ fn help_video_tutorial_opens_the_playlist_in_the_browser() {
 #[test]
 fn shape_format_shapes_menu_offers_the_connectors() {
     use egui_kittest::kittest::Queryable;
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.ui.language = "en".into();
     a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
     let mut h = egui_kittest::Harness::builder()
@@ -1537,8 +1537,8 @@ fn shape_format_shapes_menu_offers_the_connectors() {
 #[test]
 fn format_shape_pane_sets_the_line() {
     use egui_kittest::kittest::Queryable;
-    let stroke_of = |a: &WordApp| match wordcraft_engine::cmd::objects::selected(&a.session).unwrap().1 {
-        wordcraft_doc::para::InlineObject::Shape { stroke, extra, .. } => (stroke, extra),
+    let stroke_of = |a: &WordApp| match warkah_engine::cmd::objects::selected(&a.session).unwrap().1 {
+        warkah_doc::para::InlineObject::Shape { stroke, extra, .. } => (stroke, extra),
         o => panic!("{o:?}"),
     };
     let build = |a: WordApp| {
@@ -1547,7 +1547,7 @@ fn format_shape_pane_sets_the_line() {
             .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
             .build_ui_state(|ui, app: &mut WordApp| crate::format_shape::pane(app, ui), a)
     };
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.ui.language = "en".into();
     a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
     assert!(stroke_of(&a).0.is_some());
@@ -1569,10 +1569,10 @@ fn format_shape_pane_sets_the_line() {
     h.run_steps(3);
     h.get_by_label("Long Dash").click();
     h.run_steps(3);
-    assert_eq!(stroke_of(h.state()).1.dash, wordcraft_doc::line_dash::LineDash::LongDash);
+    assert_eq!(stroke_of(h.state()).1.dash, warkah_doc::line_dash::LineDash::LongDash);
 
     // A connector: its arrowheads.
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.ui.language = "en".into();
     a.run("insert.shape", json!({"kind": "straightConnector", "x": 100, "y": 100, "x1": 200, "y1": 100, "page": 0})).unwrap();
     assert!(!stroke_of(&a).1.arrow_end);
@@ -1588,7 +1588,7 @@ fn format_shape_pane_sets_the_line() {
     h.run_steps(3);
     let extra = stroke_of(h.state()).1;
     assert!(extra.arrow_end && !extra.arrow_start);
-    assert_eq!(extra.end_style.kind, wordcraft_doc::connector::ArrowKind::Diamond);
+    assert_eq!(extra.end_style.kind, warkah_doc::connector::ArrowKind::Diamond);
     assert!(h.query_all_by_label("End arrow size").next().is_some());
 }
 
@@ -1597,7 +1597,7 @@ fn format_shape_pane_sets_the_line() {
 #[test]
 fn electrical_symbols_gallery_offers_every_symbol() {
     use egui_kittest::kittest::Queryable;
-    use wordcraft_doc::connector::SymbolKind;
+    use warkah_doc::connector::SymbolKind;
     let listed: Vec<&str> = super::canvas::ELECTRICAL_GROUPS.iter().flat_map(|(_, list)| list.iter()).map(|(code, _)| *code).collect();
     let known: Vec<&str> = SymbolKind::ALL.iter().filter(|k| k.is_electrical()).map(|k| k.code()).collect();
     assert_eq!(listed, known, "the gallery and the engine's electrical symbols");
@@ -1609,7 +1609,7 @@ fn electrical_symbols_gallery_offers_every_symbol() {
     // None of them is in the civil gallery.
     assert!(super::canvas::SYMBOL_GROUPS.iter().flat_map(|(_, list)| list.iter()).all(|(code, _)| !code.starts_with("elec.")));
 
-    let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), crate::Services::default());
     a.ui.language = "en".into();
     a.run("insert.canvasBlock", json!({})).unwrap();
     let mut h = egui_kittest::Harness::builder()

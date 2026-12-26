@@ -16,14 +16,14 @@ impl WordApp {
         self.status(msg.clone());
         // A file whose reading ran out of time: said in a dialog too, not only on the status bar.
         #[cfg(not(target_arch = "wasm32"))]
-        if wordcraft_engine::open_watch::is_time_limit(error) && self.dialog.is_none() {
+        if warkah_engine::open_watch::is_time_limit(error) && self.dialog.is_none() {
             self.dialog = Some(dialogs::Dialog::OpenProblem { text: msg.clone() });
         }
         msg
     }
 
     /// Files a crash interrupted while they were being read on an earlier run
-    /// ([`wordcraft_engine::open_watch::interrupted`]): said in a dialog, so they aren't opened
+    /// ([`warkah_engine::open_watch::interrupted`]): said in a dialog, so they aren't opened
     /// again unawares. Nothing for none.
     pub fn report_interrupted_opens(&mut self, files: &[String]) {
         let Some(first) = files.first() else { return };

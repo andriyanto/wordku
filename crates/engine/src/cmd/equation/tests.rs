@@ -1,6 +1,6 @@
 use super::*;
 use crate::Session;
-use wordcraft_doc::Document;
+use warkah_doc::Document;
 
 fn session() -> Session {
     let mut s = Session::new(Document::new());
@@ -123,14 +123,14 @@ fn imported(math: &str) -> Session {
         zw.write_all(xml.as_bytes()).unwrap();
     }
     let bytes = zw.finish().unwrap().into_inner();
-    let mut s = Session::new(wordcraft_docx::read(&bytes).unwrap());
+    let mut s = Session::new(warkah_docx::read(&bytes).unwrap());
     s.run("equation.edit", &json!({})).unwrap();
     s
 }
 
 fn document_xml(s: &Session) -> String {
     use std::io::Read;
-    let bytes = wordcraft_docx::write(&s.doc).unwrap();
+    let bytes = warkah_docx::write(&s.doc).unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let mut xml = String::new();
     z.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
@@ -145,7 +145,7 @@ fn removing_numbers_keeps_every_row() {
         s.run("insert.equation", &json!({"linear": numbered})).unwrap();
         s.run("equation.number", &json!({"value": false})).unwrap();
         assert_eq!(linear(&s), "█(a@b)", "{numbered}");
-        let mut back = Session::new(wordcraft_docx::read(&wordcraft_docx::write(&s.doc).unwrap()).unwrap());
+        let mut back = Session::new(warkah_docx::read(&warkah_docx::write(&s.doc).unwrap()).unwrap());
         assert_eq!(back.run("equation.get", &json!({})).unwrap()["linear"], "█(a@b)", "{numbered} after save and reopen");
         s.run("edit.undo", &json!({})).unwrap();
         assert_eq!(linear(&s), numbered, "Undo restores the numbers");
@@ -166,16 +166,16 @@ fn colour_survives_save_and_reopen() {
     s.run("select.all", &json!({})).unwrap();
     s.run("format.color", &json!({"color": "C00000"})).unwrap();
     assert!(document_xml(&s).contains(r#"<w:color w:val="C00000"/></w:rPr><m:t"#), "the math runs carry the colour");
-    let mut back = Session::new(wordcraft_docx::read(&wordcraft_docx::write(&s.doc).unwrap()).unwrap());
+    let mut back = Session::new(warkah_docx::read(&warkah_docx::write(&s.doc).unwrap()).unwrap());
     back.run("equation.edit", &json!({})).unwrap();
     let at = back.math.as_ref().unwrap().at.clone();
     let p = back.doc.para_at(&at).unwrap();
     let (_, props) = p.run_ranges().find(|(r, _)| r.contains(&at.off)).unwrap();
-    assert_eq!(props.color, Some(wordcraft_doc::props::TextColor::Rgb(wordcraft_doc::props::Rgb(0xC0, 0, 0))), "the equation's colour is back");
+    assert_eq!(props.color, Some(warkah_doc::props::TextColor::Rgb(warkah_doc::props::Rgb(0xC0, 0, 0))), "the equation's colour is back");
     let Some(InlineObject::Equation { math, .. }) = p.object_at(at.off) else { panic!() };
     let mut nodes = math.nodes.clone();
     let mut runs = 0;
-    wordcraft_doc::math_edit::each_run_mut(&mut nodes, &mut |r| {
+    warkah_doc::math_edit::each_run_mut(&mut nodes, &mut |r| {
         runs += 1;
         assert_eq!(r.color, None, "the colour is the equation's, not stuck on each run");
     });
@@ -644,11 +644,11 @@ fn a_math_name_is_corrected_by_any_character_that_cannot_continue_it() {
 /// plus their text.
 fn formula_lines(s: &Session) -> Vec<String> {
     s.doc
-        .para_paths(wordcraft_doc::StoryRef::Body)
+        .para_paths(warkah_doc::StoryRef::Body)
         .iter()
         .map(|path| match formula::formula_in(s, path) {
             Some(at) => s.doc.para_at(&at).and_then(|p| p.object_at(0)).map(|o| o.plain_text().to_string()).unwrap_or_default(),
-            None => format!("¶{}", s.doc.para(wordcraft_doc::StoryRef::Body, path).map(|p| p.text.clone()).unwrap_or_default()),
+            None => format!("¶{}", s.doc.para(warkah_doc::StoryRef::Body, path).map(|p| p.text.clone()).unwrap_or_default()),
         })
         .collect()
 }
@@ -717,12 +717,12 @@ fn up_and_down_move_between_lines_and_down_leaves_the_block() {
     s.run("equation.enter", &json!({})).unwrap();
     s.run("equation.type", &json!({"text": "y:=2"})).unwrap();
     s.run("equation.move", &json!({"dir": "up"})).unwrap();
-    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(0));
+    assert_eq!(s.math.as_ref().unwrap().at.path, warkah_doc::Path::top(0));
     // Up from the first line stays.
     s.run("equation.move", &json!({"dir": "up"})).unwrap();
-    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(0));
+    assert_eq!(s.math.as_ref().unwrap().at.path, warkah_doc::Path::top(0));
     s.run("equation.move", &json!({"dir": "down"})).unwrap();
-    assert_eq!(s.math.as_ref().unwrap().at.path, wordcraft_doc::Path::top(1));
+    assert_eq!(s.math.as_ref().unwrap().at.path, warkah_doc::Path::top(1));
     // Down from the last line: a new paragraph below the block, undoable on its own.
     s.run("equation.move", &json!({"dir": "down"})).unwrap();
     assert!(s.math.is_none());
@@ -743,7 +743,7 @@ fn up_and_down_move_between_lines_and_down_leaves_the_block() {
 #[test]
 fn formulas_stay_out_of_headers_and_text_boxes() {
     let mut s = session();
-    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Part(1), wordcraft_doc::Path::top(0), 0));
+    s.sel = Selection::caret(Pos::new(warkah_doc::StoryRef::Part(1), warkah_doc::Path::top(0), 0));
     assert!(matches!(s.run("insert.formula", &json!({})), Err(CmdError::Disabled(_))));
 }
 
@@ -799,7 +799,7 @@ fn a_formula_aligns_with_its_paragraph_and_starts_at_the_left() {
     assert!(centre > left + 50.0, "centred: {left} → {centre}");
     s.run("equation.justify", &json!({"jc": "right"})).unwrap();
     assert!(formula_x(&mut s, 1) > centre + 50.0, "right");
-    assert_eq!(s.doc.para_at(&at).unwrap().props.align, Some(wordcraft_doc::props::Align::Right));
+    assert_eq!(s.doc.para_at(&at).unwrap().props.align, Some(warkah_doc::props::Align::Right));
     // An equation keeps its own justification: centred by default whatever the paragraph says.
     let mut e = session();
     e.run("insert.equation", &json!({"linear": "L=6", "edit": false})).unwrap();
@@ -816,8 +816,8 @@ fn a_formula_block_survives_save_and_open() {
     s.run("equation.enter", &json!({})).unwrap();
     s.run("equation.type", &json!({"text": "q:=2"})).unwrap();
     s.run("equation.exit", &json!({})).unwrap();
-    let bytes = wordcraft_docx::write(&s.doc).unwrap();
-    let mut back = Session::new(wordcraft_docx::read(&bytes).unwrap());
+    let bytes = warkah_docx::write(&s.doc).unwrap();
+    let mut back = Session::new(warkah_docx::read(&bytes).unwrap());
     assert_eq!(formula_lines(&back), ["L≔6", "q≔2"]);
     back.sel = Selection::caret(Pos::body(1, 0));
     back.run("equation.edit", &json!({})).unwrap();
@@ -839,7 +839,7 @@ fn a_formula_copied_into_another_wordku_is_still_one() {
     let wordku = copy["wordku"].as_str().expect("a formula is copied whole").to_string();
     let mut b = session();
     b.run("edit.paste", &json!({"text": "L≔6", "wordku": wordku})).unwrap();
-    let at = b.doc.para_paths(wordcraft_doc::StoryRef::Body).iter().find_map(|p| formula::formula_in(&b, p));
+    let at = b.doc.para_paths(warkah_doc::StoryRef::Body).iter().find_map(|p| formula::formula_in(&b, p));
     assert!(at.is_some(), "{:?}", formula_lines(&b));
 }
 
@@ -932,10 +932,10 @@ fn formulas_in_tables_are_calculated_in_document_order() {
     block(&mut s, &["a:=2"]);
     s.run("insert.table", &json!({"rows": 1, "cols": 2})).unwrap();
     // In the second cell, a formula using `a`, and one defining `b` in the first cell.
-    let cells: Vec<_> = s.doc.para_paths(wordcraft_doc::StoryRef::Body).into_iter().filter(|p| p.0.len() > 1).collect();
-    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Body, cells[1].clone(), 0));
+    let cells: Vec<_> = s.doc.para_paths(warkah_doc::StoryRef::Body).into_iter().filter(|p| p.0.len() > 1).collect();
+    s.sel = Selection::caret(Pos::new(warkah_doc::StoryRef::Body, cells[1].clone(), 0));
     block(&mut s, &["a+b="]);
-    s.sel = Selection::caret(Pos::new(wordcraft_doc::StoryRef::Body, cells[0].clone(), 0));
+    s.sel = Selection::caret(Pos::new(warkah_doc::StoryRef::Body, cells[0].clone(), 0));
     block(&mut s, &["b:=3"]);
     let texts = formula::formula_texts(&s.doc);
     assert_eq!(texts, ["a≔2", "b≔3", "a+b=5"]);
@@ -958,8 +958,8 @@ fn opening_a_document_calculates_its_formulas() {
     block(&mut s, &["a:=2", "a·3="]);
     // A file whose definition was changed elsewhere (in Word): its result is stale.
     let mut doc = s.doc.clone();
-    let path = doc.para_paths(wordcraft_doc::StoryRef::Body)[0].clone();
-    if let Some(InlineObject::Equation { math, linear, .. }) = doc.para_mut(wordcraft_doc::StoryRef::Body, &path).unwrap().object_at_mut(0) {
+    let path = doc.para_paths(warkah_doc::StoryRef::Body)[0].clone();
+    if let Some(InlineObject::Equation { math, linear, .. }) = doc.para_mut(warkah_doc::StoryRef::Body, &path).unwrap().object_at_mut(0) {
         math.nodes = parse_linear("a≔5");
         *linear = "a≔5".into();
     }
@@ -1079,8 +1079,8 @@ fn every_picker_template_calculates() {
             lines.push(line);
         }
         let formulas: Vec<Arg> = lines.iter().map(|l| parse_linear(l)).collect();
-        let options = wordcraft_doc::math_calc::CalcOptions { decimal: formula::decimal(&s), ..Default::default() };
-        for (line, o) in lines.iter().zip(wordcraft_doc::math_calc::calculate(&formulas, &options)) {
+        let options = warkah_doc::math_calc::CalcOptions { decimal: formula::decimal(&s), ..Default::default() };
+        for (line, o) in lines.iter().zip(warkah_doc::math_calc::calculate(&formulas, &options)) {
             assert!(o.value.is_ok(), "{line}: {:?}", o.value);
         }
     }
@@ -1357,8 +1357,8 @@ fn an_equation_builds_up_and_is_kept_in_docx() {
     assert_eq!((texts[3].as_str(), texts[5].as_str()), ("M=9", "x=3"), "{texts:?}");
     // The other solution is said, as a warning.
     assert!(matches!(marks(&s).as_slice(), [(5, true, m)] if m == "x has more than one solution: 3 is used, −3 fits too"), "{:?}", marks(&s));
-    let bytes = wordcraft_docx::write(&s.doc).unwrap();
-    let mut t = Session::new(wordcraft_docx::read(&bytes).unwrap());
+    let bytes = warkah_docx::write(&s.doc).unwrap();
+    let mut t = Session::new(warkah_docx::read(&bytes).unwrap());
     assert_eq!(formula::formula_texts(&t.doc), texts);
     t.run("formula.goto", &json!({"line": 0})).unwrap();
     t.run("equation.type", &json!({"text": "4"})).unwrap();

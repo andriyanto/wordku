@@ -8,12 +8,12 @@
 use std::sync::Arc;
 
 use egui::{Color32, Id, Mesh, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
-use wordcraft_doc::Rgb;
-use wordcraft_doc::fill::{Fill, Gradient, GradientKind, PathShape};
-use wordcraft_doc::para::InlineObject;
-use wordcraft_doc::wordart::GradStop;
-use wordcraft_engine::cmd::shape_fill::{self, LINEAR_DIRECTIONS, PATH_DIRECTIONS, stops};
-use wordcraft_layout::display::paint_for;
+use warkah_doc::Rgb;
+use warkah_doc::fill::{Fill, Gradient, GradientKind, PathShape};
+use warkah_doc::para::InlineObject;
+use warkah_doc::wordart::GradStop;
+use warkah_engine::cmd::shape_fill::{self, LINEAR_DIRECTIONS, PATH_DIRECTIONS, stops};
+use warkah_layout::display::paint_for;
 
 use crate::WordApp;
 use crate::theme::Tokens;
@@ -40,7 +40,7 @@ pub fn forget_drag(app: &WordApp, ctx: &egui::Context) {
 /// The gradient a variation applied to the object at a position, and the colour it was built
 /// from.
 #[derive(Clone)]
-struct Variation(wordcraft_doc::Pos, Fill, Rgb);
+struct Variation(warkah_doc::Pos, Fill, Rgb);
 
 /// Stable storage id for the gradient variation remembered for the last object.
 fn variation_id() -> Id {
@@ -52,7 +52,7 @@ fn variation_id() -> Id {
 /// Gradient, doesn't drift), else the fill's main colour.
 // ponytail: remembered for the last variation only, in this session; a gradient from a file
 // uses its middle stop (Word keeps the scheme colour it was built from).
-pub fn variation_base(ctx: &egui::Context, pos: &wordcraft_doc::Pos, fill: &Fill) -> Rgb {
+pub fn variation_base(ctx: &egui::Context, pos: &warkah_doc::Pos, fill: &Fill) -> Rgb {
     match ctx.data(|d| d.get_temp::<Variation>(variation_id())) {
         Some(Variation(p, f, base)) if p == *pos && f == *fill => base,
         _ => fill.main_color(),
@@ -60,13 +60,13 @@ pub fn variation_base(ctx: &egui::Context, pos: &wordcraft_doc::Pos, fill: &Fill
 }
 
 /// Notes that `fill`, made from `base`, was applied to the object at `pos`.
-pub fn remember_variation(ctx: &egui::Context, pos: wordcraft_doc::Pos, fill: Fill, base: Rgb) {
+pub fn remember_variation(ctx: &egui::Context, pos: warkah_doc::Pos, fill: Fill, base: Rgb) {
     ctx.data_mut(|d| d.insert_temp(variation_id(), Variation(pos, fill, base)));
 }
 
 /// The first selected shape's or canvas's fill: `None` with no shape selected.
 pub(crate) fn current(app: &WordApp) -> Option<Option<Fill>> {
-    let (_, o) = wordcraft_engine::cmd::objects::selected(&app.session)?;
+    let (_, o) = warkah_engine::cmd::objects::selected(&app.session)?;
     match o {
         InlineObject::Shape { fill, .. } => Some(fill),
         o => o.canvas_style().map(|c| c.fill.clone()),
@@ -171,8 +171,8 @@ const ARROWS: [(&str, &str); 6] = [
     ("oval", "Oval Arrow"),
 ];
 
-fn arrow_kind(k: wordcraft_doc::connector::ArrowKind) -> &'static str {
-    use wordcraft_doc::connector::ArrowKind;
+fn arrow_kind(k: warkah_doc::connector::ArrowKind) -> &'static str {
+    use warkah_doc::connector::ArrowKind;
     match k {
         ArrowKind::Triangle => "triangle",
         ArrowKind::Stealth => "stealth",
@@ -183,11 +183,11 @@ fn arrow_kind(k: wordcraft_doc::connector::ArrowKind) -> &'static str {
 }
 const ARROW_SIZES: [(&str, &str); 3] = [("small", "Small"), ("medium", "Medium"), ("large", "Large")];
 
-fn arrow_size(z: wordcraft_doc::connector::ArrowSize) -> &'static str {
+fn arrow_size(z: warkah_doc::connector::ArrowSize) -> &'static str {
     match z {
-        wordcraft_doc::connector::ArrowSize::Small => "small",
-        wordcraft_doc::connector::ArrowSize::Medium => "medium",
-        wordcraft_doc::connector::ArrowSize::Large => "large",
+        warkah_doc::connector::ArrowSize::Small => "small",
+        warkah_doc::connector::ArrowSize::Medium => "medium",
+        warkah_doc::connector::ArrowSize::Large => "large",
     }
 }
 
@@ -195,7 +195,7 @@ fn arrow_size(z: wordcraft_doc::connector::ArrowSize) -> &'static str {
 /// its colour, width, dash and cap, and a line's or connector's arrowheads. Each change runs
 /// `shape.outline`.
 fn line_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb]) {
-    let Some((_, o)) = wordcraft_engine::cmd::objects::selected(&app.session) else { return };
+    let Some((_, o)) = warkah_engine::cmd::objects::selected(&app.session) else { return };
     let (stroke, width, extra, open) = match &o {
         InlineObject::Shape { stroke, stroke_width, extra, kind, .. } => (*stroke, *stroke_width, Some(extra.clone()), kind.is_open()),
         o => match o.canvas_style() {
@@ -239,9 +239,9 @@ fn line_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb]) {
             set(app, ui, "shape.outline", serde_json::json!({"dash": d}), None);
         }
         let cap = match extra.cap {
-            wordcraft_doc::connector::LineCap::Flat => "flat",
-            wordcraft_doc::connector::LineCap::Square => "square",
-            wordcraft_doc::connector::LineCap::Round => "round",
+            warkah_doc::connector::LineCap::Flat => "flat",
+            warkah_doc::connector::LineCap::Square => "square",
+            warkah_doc::connector::LineCap::Round => "round",
         };
         if let Some(c) = choice(ui, "Cap type", cap, &CAPS) {
             set(app, ui, "shape.outline", serde_json::json!({"cap": c}), None);
@@ -267,7 +267,7 @@ fn line_section(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb]) {
 
 /// The Effects section: the selected shape's shadow, glow and soft edges (`shape.effects`).
 fn effects_section(app: &mut WordApp, ui: &mut Ui) {
-    let Some((_, InlineObject::Shape { effects, .. })) = wordcraft_engine::cmd::objects::selected(&app.session) else { return };
+    let Some((_, InlineObject::Shape { effects, .. })) = warkah_engine::cmd::objects::selected(&app.session) else { return };
     ui.label(egui::RichText::new(tl!("Effects")).strong());
     ui.add_space(2.0);
     ui.horizontal(|ui| {
@@ -280,7 +280,7 @@ fn effects_section(app: &mut WordApp, ui: &mut Ui) {
                 if ui.selectable_label(effects.shadow.is_none(), tl!("None")).clicked() && effects.shadow.is_some() {
                     set(app, ui, "shape.effects", serde_json::json!({"shadow": null}), None);
                 }
-                for (id, label) in wordcraft_doc::effects::SHADOW_PRESETS {
+                for (id, label) in warkah_doc::effects::SHADOW_PRESETS {
                     if ui.selectable_label(false, tl!(label)).clicked() {
                         set(app, ui, "shape.effects", serde_json::json!({"shadow": id}), None);
                     }
@@ -659,7 +659,7 @@ pub fn swatch(ui: &mut Ui, fill: &Fill, tip: &str) -> bool {
 /// Paints `fill` over `r`: a grid of vertex colours, fine enough for previews.
 pub fn paint_fill(p: &egui::Painter, r: Rect, fill: &Fill) {
     const N: u32 = 16;
-    let frame = wordcraft_geom::Rect { x: r.min.x, y: r.min.y, w: r.width(), h: r.height() };
+    let frame = warkah_geom::Rect { x: r.min.x, y: r.min.y, w: r.width(), h: r.height() };
     let Some(paint) = paint_for(fill, frame) else { return };
     let at = |q: Pos2| {
         let (c, a) = paint.at(q.x, q.y);
@@ -691,11 +691,11 @@ mod tests {
     use crate::WordApp;
     use egui_kittest::kittest::Queryable;
     use serde_json::json;
-    use wordcraft_doc::fill::Fill;
-    use wordcraft_doc::para::InlineObject;
+    use warkah_doc::fill::Fill;
+    use warkah_doc::para::InlineObject;
 
     fn fill(app: &WordApp) -> Option<Fill> {
-        match wordcraft_engine::cmd::objects::selected(&app.session) {
+        match warkah_engine::cmd::objects::selected(&app.session) {
             Some((_, InlineObject::Shape { fill, .. })) => fill,
             o => panic!("{o:?}"),
         }
@@ -705,7 +705,7 @@ mod tests {
     /// solid and back to no fill, each one undo step.
     #[test]
     fn gradient_menu_and_format_shape_pane_set_the_fill() {
-        let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        let mut a = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
         a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
         // Shape Fill › Gradient's body (ribbon buttons are drawn without accessible names).
         let mut m = egui_kittest::Harness::builder().build_ui_state(
@@ -718,7 +718,7 @@ mod tests {
         m.run_steps(2);
         m.get_all_by_label("Linear Down").next().expect("a light variation").click();
         m.run_steps(2);
-        let a = std::mem::replace(m.state_mut(), WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default()));
+        let a = std::mem::replace(m.state_mut(), WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default()));
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
             |ui, app: &mut WordApp| {
                 let ctx = ui.ctx().clone();
@@ -745,7 +745,7 @@ mod tests {
     /// edit, no undo step.
     #[test]
     fn format_shape_pane_leaves_an_angle_outside_the_field_alone() {
-        let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        let mut a = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
         a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
         let stops = json!([{"pos": 0, "color": "FFFFFF"}, {"pos": 100, "color": "156082"}]);
         a.run("shape.fill", json!({"gradient": {"stops": stops, "angle": 359.95}})).unwrap();
@@ -762,7 +762,7 @@ mod tests {
         h.run_steps(6);
         assert!(h.query_by_label("Angle").is_some(), "the pane shows the gradient's fields");
         let Some(Fill::Gradient(g)) = fill(h.state()) else { panic!("{:?}", fill(h.state())) };
-        assert_eq!(g.kind, wordcraft_doc::fill::GradientKind::Linear { angle: 359.95, scaled: false });
+        assert_eq!(g.kind, warkah_doc::fill::GradientKind::Linear { angle: 359.95, scaled: false });
         assert!(h.state().session.doc == doc);
         assert_eq!(h.state().session.undo_depth(), depth);
     }
@@ -773,13 +773,13 @@ mod drift_tests {
     use crate::WordApp;
     use egui_kittest::kittest::Queryable;
     use serde_json::json;
-    use wordcraft_doc::fill::Fill;
+    use warkah_doc::fill::Fill;
 
     /// Picking variations in turn builds each from the shape's colour, not from the last
     /// variation's, and No Gradient brings that colour back.
     #[test]
     fn variations_dont_drift_and_no_gradient_restores_the_colour() {
-        let mut a = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        let mut a = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
         a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
         a.run("shape.fill", json!({"color": "156082"})).unwrap();
         let mut m = egui_kittest::Harness::builder().build_ui_state(
@@ -802,7 +802,7 @@ mod drift_tests {
         assert!(matches!(first, Some(Fill::Gradient(_))));
         assert_eq!(first, again, "the same variation twice gives the same gradient");
         let back = pick(&mut m, "No Gradient");
-        assert_eq!(back, Some(Fill::solid(wordcraft_doc::Rgb(0x15, 0x60, 0x82))));
+        assert_eq!(back, Some(Fill::solid(warkah_doc::Rgb(0x15, 0x60, 0x82))));
     }
 }
 

@@ -23,7 +23,7 @@ impl Dialog {
     /// nothing is read yet).
     pub(super) fn cover_page(app: &WordApp) -> Dialog {
         let dirs: Vec<String> = app.services.cover_dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
-        let found = wordcraft_engine::cmd::insert::list_cover_files(&dirs).unwrap_or_default();
+        let found = warkah_engine::cmd::insert::list_cover_files(&dirs).unwrap_or_default();
         // The last folder is the user's own (the only one, when nothing is installed).
         let own = dirs.len().saturating_sub(1);
         Dialog::CoverPage {
@@ -73,11 +73,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The page of the template at `path`, or `Bad` if it is no cover.
 fn draw(job: &Job) -> Preview {
-    let Ok(doc) = wordcraft_engine::cmd::insert::cover_template(std::path::Path::new(&job.path)) else { return Preview::Bad };
-    let s = wordcraft_engine::Session::new(doc);
+    let Ok(doc) = warkah_engine::cmd::insert::cover_template(std::path::Path::new(&job.path)) else { return Preview::Bad };
+    let s = warkah_engine::Session::new(doc);
     let l = s.export_layout();
     let Some(page) = l.pages.first() else { return Preview::Bad };
-    let img = wordcraft_render::render_page(&s.doc, page, job.width_px / page.w.max(1.0), &crate::canvas::screen_render_options());
+    let img = warkah_render::render_page(&s.doc, page, job.width_px / page.w.max(1.0), &crate::canvas::screen_render_options());
     let px = img.to_straight();
     let image = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &px);
     Preview::Ready(job.ctx.load_texture(&job.key, image, egui::TextureOptions::LINEAR))
@@ -157,7 +157,7 @@ fn caption(ui: &Ui, label: &str, color: egui::Color32) -> std::sync::Arc<egui::G
 /// is no cover (it doesn't read, or isn't one page) or there is no folder to keep it in.
 fn import(app: &WordApp, path: &str) -> Result<(String, String, u64, bool), String> {
     let from = std::path::Path::new(path);
-    wordcraft_engine::cmd::insert::cover_template(from)?;
+    warkah_engine::cmd::insert::cover_template(from)?;
     let own = app.services.cover_dirs.last().ok_or_else(|| tl!("There is no cover folder to import into.").to_string())?;
     // Already in a cover folder: nothing to copy.
     if let Some(dir) = from.parent()

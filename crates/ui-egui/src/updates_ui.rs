@@ -18,11 +18,11 @@ use crate::WordApp;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 #[cfg(not(target_arch = "wasm32"))]
-use wordcraft_update::dialog::{CheckResultDialog, CheckResultResponse};
+use warkah_update::dialog::{CheckResultDialog, CheckResultResponse};
 #[cfg(not(target_arch = "wasm32"))]
-use wordcraft_update::updater::Status;
+use warkah_update::updater::Status;
 #[cfg(not(target_arch = "wasm32"))]
-use wordcraft_update::{Release, StartupPrompt, StartupPromptResponse};
+use warkah_update::{Release, StartupPrompt, StartupPromptResponse};
 
 #[cfg(not(target_arch = "wasm32"))]
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -113,7 +113,7 @@ fn translate(text: &str, args: &[(&str, &str)]) -> String {
 /// names for this run (to see the prompt without waiting for a release).
 #[cfg(not(target_arch = "wasm32"))]
 fn running_version() -> String {
-    wordcraft_update::self_update::current_version(&crate::UPDATE_APP, VERSION).map_or_else(|| VERSION.to_string(), |v| v.to_string())
+    warkah_update::self_update::current_version(&crate::UPDATE_APP, VERSION).map_or_else(|| VERSION.to_string(), |v| v.to_string())
 }
 
 /// The page Help ▸ Download Latest… opens: the front page of the repository the next releases
@@ -128,7 +128,7 @@ pub(crate) fn download_page() -> String {
 /// checked here as the update module checks it.)
 #[cfg(not(target_arch = "wasm32"))]
 fn page_of(release: &Release) -> String {
-    if wordcraft_update::release::safe_web_link(&release.html_url) { release.html_url.clone() } else { crate::UPDATE_APP.releases_url() }
+    if warkah_update::release::safe_web_link(&release.html_url) { release.html_url.clone() } else { crate::UPDATE_APP.releases_url() }
 }
 
 impl WordApp {
@@ -195,8 +195,8 @@ impl Runtime {
         let spawned = std::thread::Builder::new().name("update-check".into()).spawn(move || {
             let ask = || match source {
                 Some(ask) => ask(),
-                None => wordcraft_update::Http::new(&format!("{}/Update", crate::UPDATE_APP.name))
-                    .and_then(|http| wordcraft_update::check_for_update(&crate::UPDATE_APP, &http, &version)),
+                None => warkah_update::Http::new(&format!("{}/Update", crate::UPDATE_APP.name))
+                    .and_then(|http| warkah_update::check_for_update(&crate::UPDATE_APP, &http, &version)),
             };
             let answer =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).unwrap_or_else(|_| Err("the update check failed unexpectedly".into()));
@@ -322,7 +322,7 @@ mod tests {
     /// repository, and are WordKu's own (its own asset names).
     #[test]
     fn updates_come_from_this_projects_own_repository() {
-        let (app, suite) = (crate::UPDATE_APP, wordcraft_update::suite::WORDCRAFT);
+        let (app, suite) = (crate::UPDATE_APP, warkah_update::suite::WORDCRAFT);
         assert_eq!(app.repo, "andriyanto/warkah-release");
         assert_eq!(app.releases_url(), "https://github.com/andriyanto/warkah-release/releases");
         assert_ne!(app.repo, suite.repo);
@@ -340,7 +340,7 @@ mod tests {
     /// nothing newer.
     #[test]
     fn the_first_release_called_warkah_is_offered_to_this_copy() {
-        use wordcraft_update::{release::parse_github_release_list, version};
+        use warkah_update::{release::parse_github_release_list, version};
         let page = "https://github.com/andriyanto/warkah-release/releases/tag/v3.0.0";
         let list = r#"[{"tag_name":"v3.0.0","name":"Warkah v3.0.0","prerelease":false,"draft":false,
             "html_url":"https://github.com/andriyanto/warkah-release/releases/tag/v3.0.0","assets":[{
@@ -358,7 +358,7 @@ mod tests {
 
     /// An app whose check answers `answer`.
     fn app_with(answer: Checked) -> WordApp {
-        let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
         app.updates_rt.source = Some(Arc::new(move || answer.clone()));
         app
     }
@@ -448,7 +448,7 @@ mod tests {
         for odd in ["file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "", "http://example.com/x"] {
             let page = page_of(&release(odd));
             assert!(page == odd || page == "https://github.com/andriyanto/warkah-release/releases", "{odd} → {page}");
-            assert!(wordcraft_update::release::safe_web_link(&page), "{odd} → {page}");
+            assert!(warkah_update::release::safe_web_link(&page), "{odd} → {page}");
         }
     }
 
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn the_store_copy_never_checks_for_a_release_and_opens_the_store() {
         let store = "https://apps.microsoft.com/detail/9N821WJWN3VZ";
-        let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
         let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let seen = asked.clone();
         app.updates_rt.source = Some(Arc::new(move || {

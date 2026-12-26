@@ -1,8 +1,8 @@
 //! Undo, clipboard, find & replace, Go To, Format Painter.
 
 use serde_json::{Value, json};
-use wordcraft_doc::edit::Fragment;
-use wordcraft_doc::{Path, Pos, StoryRef};
+use warkah_doc::edit::Fragment;
+use warkah_doc::{Path, Pos, StoryRef};
 
 use super::{delete_selection, find_pattern, pos_json, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
@@ -205,7 +205,7 @@ pub(crate) fn copy_result(s: &mut Session) -> Value {
     (s.clipboard_html, s.clipboard_rtf) = match &s.clipboard {
         Some(f) => {
             let d = f.to_document();
-            (wordcraft_formats::html::export_fragment(&d), wordcraft_formats::rtf::export(&d))
+            (warkah_formats::html::export_fragment(&d), warkah_formats::rtf::export(&d))
         }
         None => (String::new(), String::new()),
     };
@@ -220,7 +220,7 @@ pub(crate) fn copy_result(s: &mut Session) -> Value {
     // before anything else when it pastes; a copy with text around the equation doesn't offer
     // them, so pasting it keeps the text.
     if let Some((linear, display)) = s.clipboard.as_ref().and_then(|f| f.sole_equation()) {
-        r["mathml"] = json!(wordcraft_formats::mathml::linear_to_mathml(linear, display));
+        r["mathml"] = json!(warkah_formats::mathml::linear_to_mathml(linear, display));
     }
     // A copy with pictures, shapes or formulas, whole, for another WordKu: HTML carries pictures
     // but not shapes, text boxes or what makes an equation a formula. A Word XML document (Flat OPC), which Paste reads back through the
@@ -238,7 +238,7 @@ fn copied_document(f: &Fragment) -> Option<String> {
     if !f.has_drawing() && !f.has_formula() {
         return None;
     }
-    let bytes = wordcraft_docx::write_flat(&f.to_document_with_boxes()).map_err(|e| log::warn!("copy as a document: {e}")).ok()?;
+    let bytes = warkah_docx::write_flat(&f.to_document_with_boxes()).map_err(|e| log::warn!("copy as a document: {e}")).ok()?;
     let xml = String::from_utf8(bytes).ok()?;
     (xml.len() <= super::paste::MAX_PASTE_BYTES).then_some(xml)
 }
@@ -340,7 +340,7 @@ pub struct ClipItem {
 impl ClipItem {
     /// One line of the item's text for a list: whitespace runs become one space, objects drop out.
     pub fn preview(&self) -> String {
-        let words = self.text.split(|c: char| c.is_whitespace() || c == wordcraft_doc::para::OBJ).filter(|w| !w.is_empty());
+        let words = self.text.split(|c: char| c.is_whitespace() || c == warkah_doc::para::OBJ).filter(|w| !w.is_empty());
         let mut out = String::new();
         let mut n = 0;
         for w in words {
@@ -408,7 +408,7 @@ impl ClipHistory {
                         "index": i,
                         "preview": it.preview(),
                         "chars": it.text.chars().count(),
-                        "objects": it.text.matches(wordcraft_doc::para::OBJ).count(),
+                        "objects": it.text.matches(warkah_doc::para::OBJ).count(),
                     })
                 })
                 .collect(),
@@ -802,7 +802,7 @@ fn goto(s: &mut Session, v: &Value) -> CmdResult {
         let idx = crate::p::page_index(pg).min(l.pages.len().saturating_sub(1));
         let target = l.pages.get(idx).and_then(|page| {
             page.items.iter().find_map(|it| match it {
-                wordcraft_layout::Placed::Lines { story, path, para, l0, .. } if *story == StoryRef::Body => {
+                warkah_layout::Placed::Lines { story, path, para, l0, .. } if *story == StoryRef::Body => {
                     para.lines.get(*l0).map(|ln| Pos { story: *story, path: path.clone(), off: ln.start })
                 }
                 _ => None,

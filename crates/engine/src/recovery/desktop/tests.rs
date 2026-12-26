@@ -1,7 +1,7 @@
 use super::*;
 use crate::Session;
 use serde_json::json;
-use wordcraft_doc::StoryRef;
+use warkah_doc::StoryRef;
 
 struct Temp(PathBuf);
 impl Temp {

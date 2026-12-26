@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-docbin"
+name = "warkah-docbin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,8 +9,8 @@ description = "WordCraft reader for the Word 97-2003 binary file format (.doc, [
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-geom = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-geom = { workspace = true }
 cfb = { workspace = true }
 image = { workspace = true }
 miniz_oxide = { workspace = true }
@@ -20,6 +20,6 @@ log = { workspace = true }
 jiff = { workspace = true }
 
 [dev-dependencies]
-wordcraft-doc = { workspace = true, features = ["test-support"] }
+warkah-doc = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
 serde_json = { workspace = true }

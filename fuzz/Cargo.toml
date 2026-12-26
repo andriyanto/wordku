@@ -20,10 +20,10 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-wordcraft-docx = { path = "../crates/docx" }
-wordcraft-docbin = { path = "../crates/docbin" }
-wordcraft-formats = { path = "../crates/formats" }
-wordcraft-metafile = { path = "../crates/metafile" }
+warkah-docx = { path = "../crates/docx" }
+warkah-docbin = { path = "../crates/docbin" }
+warkah-formats = { path = "../crates/formats" }
+warkah-metafile = { path = "../crates/metafile" }
 
 [profile.release]
 debug = 1

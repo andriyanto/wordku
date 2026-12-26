@@ -4,8 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use wordcraft_doc::Document;
-use wordcraft_fonts::FontDb;
+use warkah_doc::Document;
+use warkah_fonts::FontDb;
 
 const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture""#;
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -56,7 +56,7 @@ fn without_fonts() -> bool {
 /// A code point in unassigned plane 4 that no face of the host covers.
 fn uncovered() -> char {
     let db = FontDb::global();
-    let primary = wordcraft_fonts::word::resolve(&Document::default().settings.minor_font, false, false).face;
+    let primary = warkah_fonts::word::resolve(&Document::default().settings.minor_font, false, false).face;
     (0x40000u32..0x4FFF0)
         .filter_map(char::from_u32)
         .find(|c| !primary.covers(*c) && db.fallback_styled(*c, primary.id(), false, false).is_none() && db.fallback_for(*c, primary.id()).is_none())
@@ -279,7 +279,7 @@ fn render(input: &Path, output: &Path, args: &[&str]) -> Output {
 /// Page 1 has `a{c}b`, page 2 plain text.
 fn two_page_input(d: &Path, text: &str) -> PathBuf {
     let mut doc = Document::from_text(&format!("{text}\nSecond page"));
-    doc.para_mut(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(1)).unwrap().props.page_break_before = Some(true);
+    doc.para_mut(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(1)).unwrap().props.page_break_before = Some(true);
     let path = d.join("two.json");
     std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
     path
@@ -476,7 +476,7 @@ fn a_metafile_page_background_fails_strict_for_png_but_not_for_pdf() {
     let d = dir("emf-background");
     let mut doc = Document::from_text("text");
     doc.media.insert("bg.emf".into(), std::sync::Arc::new(emf_with_text("abc")));
-    doc.settings.page_picture = Some(wordcraft_doc::PagePicture { media: "bg.emf".into(), fill_type: "frame".into(), title: String::new() });
+    doc.settings.page_picture = Some(warkah_doc::PagePicture { media: "bg.emf".into(), fill_type: "frame".into(), title: String::new() });
     let input = d.join("in.json");
     std::fs::write(&input, serde_json::to_vec(&doc).unwrap()).unwrap();
     let png = d.join("out.png");

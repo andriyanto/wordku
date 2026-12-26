@@ -1,9 +1,9 @@
 use super::select::{all_objects, edit_obj, picked_objects, selected, selected_all};
 use super::{CmdError, CmdResult, InlineObject, Pos, Rgb, Session, StoryRef, TextBody, Value, json, p};
-use wordcraft_doc::para::ShapeKind;
+use warkah_doc::para::ShapeKind;
 
 /// A shape by name: its kind, and the preset geometry it keeps when the kind doesn't say it all.
-pub type NamedShape = (ShapeKind, Option<std::sync::Arc<wordcraft_doc::connector::PresetGeom>>);
+pub type NamedShape = (ShapeKind, Option<std::sync::Arc<warkah_doc::connector::PresetGeom>>);
 
 pub(super) const NO_TEXT_BOX: &str = "select a text box first";
 
@@ -12,7 +12,7 @@ pub(super) fn has_text_box(s: &Session) -> Option<&'static str> {
 }
 
 fn is_text_box(s: &Session, id: u32) -> bool {
-    s.doc.parts.get(&id).is_some_and(|p| p.kind == wordcraft_doc::PartKind::TextBox)
+    s.doc.parts.get(&id).is_some_and(|p| p.kind == warkah_doc::PartKind::TextBox)
 }
 
 /// The text box the Shape Format › Text commands work on: the selected one, or the one whose
@@ -28,7 +28,7 @@ pub fn text_box_target(s: &Session) -> Option<(Pos, u32)> {
         return None;
     }
     let after = s.doc.text_box_anchor(id)?;
-    let off = after.off.checked_sub(wordcraft_doc::para::OBJ.len_utf8())?;
+    let off = after.off.checked_sub(warkah_doc::para::OBJ.len_utf8())?;
     Some((Pos { off, ..after }, id))
 }
 
@@ -43,7 +43,7 @@ fn text_shape(s: &Session) -> Option<(Pos, Option<u32>, Option<Rgb>)> {
         None => super::select::object_selection(s).map(|(pos, o)| (pos, o.clone()))?,
     };
     let InlineObject::Shape { kind, story, fill, .. } = obj else { return None };
-    if kind.is_open() || kind == wordcraft_doc::para::ShapeKind::Freeform {
+    if kind.is_open() || kind == warkah_doc::para::ShapeKind::Freeform {
         return None;
     }
     Some((pos, story.filter(|id| is_text_box(s, *id)), fill.map(|f| f.main_color())))
@@ -58,13 +58,13 @@ pub(super) fn has_text_shape(s: &Session) -> Option<&'static str> {
 /// (`rectangle`, `ellipse`…), or a DrawingML preset of the shape gallery or one WordCraft draws
 /// (`hexagon`, `flowChartDocument`…), which is its nearest kind keeping that preset.
 pub fn named_shape(name: &str) -> Result<NamedShape, CmdError> {
-    if let Some(kind) = wordcraft_doc::preset::kind_of_name(name) {
+    if let Some(kind) = warkah_doc::preset::kind_of_name(name) {
         return Ok((kind, None));
     }
-    let known = wordcraft_doc::preset::gallery_shape(name).is_some()
-        || wordcraft_doc::connector::PresetGeom::new(name, []).is_some_and(|p| wordcraft_doc::preset::has_outline(&p));
+    let known = warkah_doc::preset::gallery_shape(name).is_some()
+        || warkah_doc::connector::PresetGeom::new(name, []).is_some_and(|p| warkah_doc::preset::has_outline(&p));
     known
-        .then(|| wordcraft_docx::preset_shape(name))
+        .then(|| warkah_docx::preset_shape(name))
         .flatten()
         .ok_or_else(|| CmdError::Params(format!("`kind`: no shape named `{}`", name.chars().take(40).collect::<String>())))
 }
@@ -94,11 +94,11 @@ pub fn enter_text(s: &mut Session) -> Result<Option<u32>, CmdError> {
     let id = match story {
         Some(id) => id,
         None => {
-            let mut para = wordcraft_doc::Paragraph::new();
-            para.props.align = Some(wordcraft_doc::props::Align::Center);
-            let id = s.doc.try_add_part(wordcraft_doc::PartKind::TextBox, vec![wordcraft_doc::para_block(para)])?;
+            let mut para = warkah_doc::Paragraph::new();
+            para.props.align = Some(warkah_doc::props::Align::Center);
+            let id = s.doc.try_add_part(warkah_doc::PartKind::TextBox, vec![warkah_doc::para_block(para)])?;
             if let Some(part) = s.doc.parts.get_mut(&id) {
-                part.body.anchor = wordcraft_doc::props::VAlign::Center;
+                part.body.anchor = warkah_doc::props::VAlign::Center;
                 // Automatic text is black: on a dark fill it could not be read.
                 part.body.auto_color = fill.filter(|c| c.luma() < 128.0).map(|_| Rgb::WHITE);
             }
@@ -178,7 +178,7 @@ const MAX_EFFECT_SHAPES: usize = 10_000;
 
 /// `shape.effects`: set or clear the shadow, glow and soft edges of the selected shapes.
 pub(super) fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
-    use wordcraft_doc::effects::{Glow, Shadow, ShapeEffects};
+    use warkah_doc::effects::{Glow, Shadow, ShapeEffects};
     let color = |o: &Value| p::str(o, "color").and_then(Rgb::parse);
     // Each change is `None` (leave as it is) or `Some(new value)`.
     let shadow: Option<Option<Shadow>> = match v.get("shadow") {
@@ -265,10 +265,10 @@ pub(super) fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
 pub(super) const NO_HANDLE: &str = "select a shape with a handle to adjust first";
 
 /// The selected shape's handles, where it has any: the points of its own frame that change its
-/// proportions ([`wordcraft_doc::preset::shape_handles`]).
+/// proportions ([`warkah_doc::preset::shape_handles`]).
 fn handles(obj: &InlineObject) -> Vec<(f32, f32)> {
     let InlineObject::Shape { kind, extra, w, h, .. } = obj else { return Vec::new() };
-    wordcraft_doc::preset::shape_handles(*kind, extra.preset.as_deref(), extra.corner, *w, *h)
+    warkah_doc::preset::shape_handles(*kind, extra.preset.as_deref(), extra.corner, *w, *h)
 }
 
 pub(super) fn has_handle(s: &Session) -> Option<&'static str> {
@@ -282,7 +282,7 @@ pub(super) fn has_handle(s: &Session) -> Option<&'static str> {
 /// proportions (a parallelogram's lean, an arrow's head and shaft, a callout's tip, a rounded
 /// corner). The shape keeps the result as its preset's adjust values, so a file saves it.
 pub(super) fn adjust(s: &mut Session, v: &Value) -> CmdResult {
-    use wordcraft_doc::preset::{Adjusted, move_handle};
+    use warkah_doc::preset::{Adjusted, move_handle};
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled(NO_HANDLE.into()))?;
     let at = handles(&obj);
     let InlineObject::Shape { kind, extra, w, h, .. } = &obj else { return Err(CmdError::Disabled(NO_HANDLE.into())) };
@@ -301,7 +301,7 @@ pub(super) fn adjust(s: &mut Session, v: &Value) -> CmdResult {
     // Where the handle goes, in the shape's own frame.
     let (size, to) = match (v.get("own"), p::f32(v, "x"), p::f32(v, "y")) {
         (Some(own), ..) => {
-            let coord = |i: usize| own.get(i).and_then(Value::as_f64).map(|n| wordcraft_geom::finite(n as f32));
+            let coord = |i: usize| own.get(i).and_then(Value::as_f64).map(|n| warkah_geom::finite(n as f32));
             let (Some(x), Some(y)) = (coord(0), coord(1)) else { return Err(CmdError::Params("`own`: [x, y] in points".into())) };
             ((*w, *h), (x, y))
         }
@@ -316,7 +316,7 @@ pub(super) fn adjust(s: &mut Session, v: &Value) -> CmdResult {
             let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
             // A missing coordinate leaves the handle where it is that way.
             let here = hit.spin.apply(cx, cy, r.x + now.0, r.y + now.1);
-            let own = hit.spin.unapply(cx, cy, wordcraft_geom::finite(x.unwrap_or(here.0)), wordcraft_geom::finite(y.unwrap_or(here.1)));
+            let own = hit.spin.unapply(cx, cy, warkah_geom::finite(x.unwrap_or(here.0)), warkah_geom::finite(y.unwrap_or(here.1)));
             ((r.w, r.h), (own.0 - r.x, own.1 - r.y))
         }
         _ => return Err(CmdError::Params("a point of the page (`x`, `y`) or of the shape's own frame (`own`)".into())),

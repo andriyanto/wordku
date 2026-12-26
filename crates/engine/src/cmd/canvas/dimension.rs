@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use wordcraft_doc::connector::{DimEnd, ShapeExtra};
-use wordcraft_doc::freeform::{FreePath, Freeform};
-use wordcraft_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
-use wordcraft_doc::props::Rgb;
+use warkah_doc::connector::{DimEnd, ShapeExtra};
+use warkah_doc::freeform::{FreePath, Freeform};
+use warkah_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
+use warkah_doc::props::Rgb;
 
 use super::paper::{mm, snap};
 use super::{CanvasMember, MAX_SIDE, edit_canvas, selected_member, selected_paper};
@@ -87,10 +87,10 @@ pub fn picked_dimension(s: &Session) -> Option<DimEnd> {
 }
 
 /// Where a dimension line's measure sits: above it, or on the left of an upright one.
-pub(super) fn label_side(obj: &InlineObject) -> wordcraft_doc::connector::LabelPos {
+pub(super) fn label_side(obj: &InlineObject) -> warkah_doc::connector::LabelPos {
     match obj.frame() {
-        Some((w, h, _)) if h > w => wordcraft_doc::connector::LabelPos::Left,
-        _ => wordcraft_doc::connector::LabelPos::Top,
+        Some((w, h, _)) if h > w => warkah_doc::connector::LabelPos::Left,
+        _ => warkah_doc::connector::LabelPos::Top,
     }
 }
 
@@ -164,7 +164,7 @@ pub(super) fn dimension(s: &mut Session, v: &Value) -> CmdResult {
         kind: ShapeKind::Freeform,
         w,
         h,
-        fill: Some(wordcraft_doc::fill::Fill::solid(INK)),
+        fill: Some(warkah_doc::fill::Fill::solid(INK)),
         stroke: Some(INK),
         stroke_width: WIDTH,
         float: Float { flip_v: flip, ..Default::default() },
@@ -194,8 +194,8 @@ mod tests {
 
     const MM: f32 = 72.0 / 25.4;
 
-    fn canvas() -> (Session, wordcraft_geom::Rect) {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+    fn canvas() -> (Session, warkah_geom::Rect) {
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("insert.canvasBlock", &json!({})).unwrap();
         let (pos, _, _) = selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;
@@ -231,13 +231,13 @@ mod tests {
         assert_eq!((*kind, extra.dimension), (ShapeKind::Freeform, Some(DimEnd::Tick)));
         // The line, two bars, two ticks.
         assert_eq!(ff.paths.len(), 5);
-        assert_eq!(crate::cmd::canvas::picked_label(&s), Some(("5000".into(), wordcraft_doc::connector::LabelPos::Top)));
+        assert_eq!(crate::cmd::canvas::picked_label(&s), Some(("5000".into(), warkah_doc::connector::LabelPos::Top)));
         // Down, with dots: its measure on the left.
         s.run("canvas.dimension", &json!({"x": f.x + 80.0 * MM, "y": f.y + 10.0 * MM, "x1": f.x + 81.0 * MM, "y1": f.y + 40.0 * MM, "page": 0, "ends": "dot", "text": "3000"}))
             .unwrap();
         let m = members(&s);
         assert_eq!(ends(&m[2]), [80.0, 10.0, 80.0, 40.0]);
-        assert_eq!(crate::cmd::canvas::picked_label(&s).map(|l| l.1), Some(wordcraft_doc::connector::LabelPos::Left));
+        assert_eq!(crate::cmd::canvas::picked_label(&s).map(|l| l.1), Some(warkah_doc::connector::LabelPos::Left));
         // Slanted, up to the right: flipped.
         s.run("canvas.dimension", &json!({"x": f.x + 100.0 * MM, "y": f.y + 40.0 * MM, "x1": f.x + 130.0 * MM, "y1": f.y + 20.0 * MM, "page": 0}))
             .unwrap();
@@ -255,7 +255,7 @@ mod tests {
         let m = members(&s);
         let last = m.iter().rposition(|c| is_dimension(&c.obj)).unwrap();
         assert_eq!(ends(&m[last]), [10.0, 45.0, 60.0, 45.0]);
-        assert_eq!(crate::cmd::canvas::picked_label(&s).map(|l| l.1), Some(wordcraft_doc::connector::LabelPos::Top));
+        assert_eq!(crate::cmd::canvas::picked_label(&s).map(|l| l.1), Some(warkah_doc::connector::LabelPos::Top));
     }
 
     /// Made longer, its ends keep their size; its ends can be changed; its label follows it.
@@ -303,9 +303,9 @@ mod tests {
             &json!({"x": f.x + 10.0 * MM, "y": f.y + 20.0 * MM, "x1": f.x + 40.0 * MM, "y1": f.y + 20.0 * MM, "page": 0, "ends": "tick"}),
         )
         .unwrap();
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         let InlineObject::Shape { kind, extra, freeform: Some(ff), .. } = &children[0].obj else { panic!("{:?}", children[0]) };
         assert_eq!((*kind, extra.dimension, ff.paths.len()), (ShapeKind::Freeform, Some(DimEnd::Tick), 5));

@@ -168,7 +168,7 @@ pub(super) fn symbol(s: &mut Session, v: &Value) -> CmdResult {
     // font later keeps the symbol; other fonts are ordinary run formatting. `w:sym` holds a 16-bit
     // code, so a character beyond the Basic Multilingual Plane stays ordinary text in that font.
     // Each character decides for itself, so a mixed string keeps its symbols and its text apart.
-    let font_is_symbol = wordcraft_doc::symbol_fonts::is_symbol_font(font);
+    let font_is_symbol = warkah_doc::symbol_fonts::is_symbol_font(font);
     let mut r = Ok(());
     let mut buf = [0u8; 4];
     for ch in c.chars() {
@@ -248,7 +248,7 @@ pub(super) fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
     let margin = p::str(v, "position") == Some("margin");
     let lines_given = lines.is_some();
     let lines = lines.map_or(3.0, |l| l.round().clamp(1.0, 10.0)) as u8;
-    let distance = p::f32(v, "distance").map_or(0.0, |d| d.clamp(0.0, wordcraft_doc::resolve::MAX_DROP_CAP_DISTANCE));
+    let distance = p::f32(v, "distance").map_or(0.0, |d| d.clamp(0.0, warkah_doc::resolve::MAX_DROP_CAP_DISTANCE));
     // A family name, not a paragraph of text.
     let font = p::str(v, "font").map(str::trim).filter(|f| !f.is_empty()).map(|f| f.chars().take(64).collect::<String>());
     if !none && let Some(why) = drop_cap_selection_off(s) {

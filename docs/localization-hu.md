@@ -58,7 +58,7 @@ acute capitals.
 
 ## Verification and remaining scope
 
-`cargo test -p wordcraft-ui-egui --lib i18n::tests` covers Hungarian locale tags and preference
+`cargo test -p warkah-ui-egui --lib i18n::tests` covers Hungarian locale tags and preference
 order, saving and restoring `hu`, unchanged document content and the glyphs `ÁáÉéÍíÓóÖöŐőÚúÜüŰű` in
 the bundled Inter (Regular, Medium, SemiBold) and JetBrains Mono. The shared checks (catalog validation and the missing-translation report, `cargo xtask i18n-report`)
 include Hungarian automatically.

@@ -29,7 +29,7 @@ render() {
 }
 
 render "$SVG" 1024 "$DIR/wordcraft-1024.png"
-# Runtime window/Dock icon on macOS (embedded by apps/wordcraft); other platforms use hicolor 256.
+# Runtime window/Dock icon on macOS (embedded by apps/warkah); other platforms use hicolor 256.
 render "$MAC" 512 "$DIR/wordcraft-macos-512.png"
 
 # Linux hicolor theme.

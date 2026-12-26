@@ -1,9 +1,9 @@
 //! `presentation.create`: a PowerPoint file (.pptx), or a PDF, made from a list of slides. It has nothing
 //! to do with the open document, which it neither reads nor changes; what goes where on a slide
-//! is [`wordcraft_formats::pptx`]'s to decide.
+//! is [`warkah_formats::pptx`]'s to decide.
 
 use serde_json::{Value, json};
-use wordcraft_formats::pptx::{self, Deck, MAX_LEVEL, Point, Slide};
+use warkah_formats::pptx::{self, Deck, MAX_LEVEL, Point, Slide};
 
 use crate::{CmdError, CommandSpec, p};
 
@@ -123,7 +123,7 @@ mod tests {
     fn a_presentation_is_written_and_the_document_is_not_changed() {
         let dir = std::env::temp_dir().join(format!("wordku-presentation-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut s = Session::new(wordcraft_doc::Document::from_text("Body"));
+        let mut s = Session::new(warkah_doc::Document::from_text("Body"));
         let mark = s.undo_mark();
         let r = s
             .run(
@@ -141,7 +141,7 @@ mod tests {
         for part in ["## Slide 1: Laporan", "- a\n  - b\n", "Speaker notes:\n\nucapkan", "| x | 1.5 |\n|  | true |"] {
             assert!(said.contains(part), "{part:?} is not in {said}");
         }
-        assert_eq!((s.undo_mark(), s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim()), (mark, "Body"));
+        assert_eq!((s.undo_mark(), s.doc.plain_text(warkah_doc::StoryRef::Body).trim()), (mark, "Body"));
         // The same slides as a PDF.
         let r =
             s.run(CREATE, &json!({"title": "Laporan", "path": dir.join("laporan.PDF").to_string_lossy(), "slides": [{"title": "Satu"}]})).unwrap();
@@ -170,7 +170,7 @@ mod tests {
     /// Without a path there is nowhere to write to, and outside the automation's folder it may not.
     #[test]
     fn a_path_is_needed_and_kept_to() {
-        let mut s = Session::new(wordcraft_doc::Document::from_text(""));
+        let mut s = Session::new(warkah_doc::Document::from_text(""));
         let deck = json!({"title": "x", "slides": [{"title": "a"}]});
         assert!(s.run(CREATE, &deck).unwrap_err().to_string().contains("path"));
         let base = std::env::temp_dir().join(format!("wordku-presentation-roots-{}", std::process::id()));

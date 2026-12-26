@@ -2,7 +2,7 @@
 #[cfg(any(windows, test))]
 pub(crate) mod isolated;
 
-use wordcraft_ui_egui::printing::{Discover, Duplex, Printer, Settings, Submit};
+use warkah_ui_egui::printing::{Discover, Duplex, Printer, Settings, Submit};
 
 /// Returns a discovery callback that enumerates spooler printers on a named worker thread and
 /// sends the list through a channel, keeping spooler calls off the UI thread.

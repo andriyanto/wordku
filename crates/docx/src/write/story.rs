@@ -1,12 +1,12 @@
 //! Blocks, paragraphs, runs, objects and tables → WordprocessingML.
 
-use wordcraft_doc::effects::ShapeEffects;
-use wordcraft_doc::fill::{Fill, GradientFlip, GradientKind, PathShape};
-use wordcraft_doc::para::{AltText, Anchor, Float, NoteKind, ShapeKind, Wrap};
-use wordcraft_doc::props::{CharProps, PropChange, Rgb, TextColor};
-use wordcraft_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionStart};
-use wordcraft_doc::table::Table;
-use wordcraft_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
+use warkah_doc::effects::ShapeEffects;
+use warkah_doc::fill::{Fill, GradientFlip, GradientKind, PathShape};
+use warkah_doc::para::{AltText, Anchor, Float, NoteKind, ShapeKind, Wrap};
+use warkah_doc::props::{CharProps, PropChange, Rgb, TextColor};
+use warkah_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionStart};
+use warkah_doc::table::Table;
+use warkah_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
 
 use super::props::{ChangeAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tcpr, trpr};
 use super::{PartRels, Writer};

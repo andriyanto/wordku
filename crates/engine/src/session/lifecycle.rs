@@ -22,7 +22,7 @@ impl Session {
         let name = path.to_string_lossy();
         if let Err(e) = crate::file_access::check_read(&name)
             .and_then(|()| crate::file_access::check_write(&name))
-            .and_then(|()| wordcraft_proof::save_user_dictionary(path, removed).map_err(|e| e.to_string()))
+            .and_then(|()| warkah_proof::save_user_dictionary(path, removed).map_err(|e| e.to_string()))
         {
             log::warn!("custom dictionary: save failed: {e}");
         }
@@ -93,7 +93,7 @@ impl Session {
             sel,
             view,
             pending,
-            last_highlight: wordcraft_doc::props::Highlight::Yellow,
+            last_highlight: warkah_doc::props::Highlight::Yellow,
             path,
             file_name,
             user_dict_path: None,
@@ -129,7 +129,7 @@ impl Session {
             untitled,
             made_rev,
             protect_facts: std::sync::Mutex::new(None),
-            counts: wordcraft_doc::CountCache::new(),
+            counts: warkah_doc::CountCache::new(),
             ime_body_epoch,
             ime_state_revision,
             ime_state_seen,

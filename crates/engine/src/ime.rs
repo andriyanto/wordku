@@ -2,13 +2,13 @@ use crate::doc_state::Selection;
 #[cfg(test)]
 use crate::session::*;
 #[cfg(test)]
-use wordcraft_doc::{Document, Pos};
+use warkah_doc::{Document, Pos};
 
 /// The caret identity used for the process-monotonic IME state revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum ImeCaretState {
     Body(Selection),
-    Equation { session: u64, pos: wordcraft_doc::math_edit::MathPos },
+    Equation { session: u64, pos: warkah_doc::math_edit::MathPos },
 }
 
 /// One checked allocation from a process-monotonic IME revision counter.
@@ -127,7 +127,7 @@ mod per_document {
     /// user types in, and moved its caret's revision, in every frame.
     #[test]
     fn a_command_in_another_document_is_no_change_for_this_ones_input_method() {
-        let mut s = Session::new(wordcraft_doc::Document::from_text("First"));
+        let mut s = Session::new(warkah_doc::Document::from_text("First"));
         let first = s.document_id();
         s.run("file.new", &json!({})).unwrap();
         let second = s.document_id();
@@ -151,7 +151,7 @@ mod per_document {
     /// macro being recorded takes only the user's steps, whichever document the agent works in.
     #[test]
     fn an_agents_commands_are_not_repeated_or_recorded() {
-        let mut s = Session::new(wordcraft_doc::Document::from_text("First"));
+        let mut s = Session::new(warkah_doc::Document::from_text("First"));
         let first = s.document_id();
         s.run("file.new", &json!({})).unwrap();
         s.run("tools.recordMacro", &json!({"name": "mine"})).unwrap();
@@ -162,14 +162,14 @@ mod per_document {
         agent(&mut s);
         assert_eq!(s.last_command.as_ref().map(|(id, p)| (id.as_str(), p["text"].as_str())), Some(("text.insert", Some("ab"))));
         s.run("edit.repeat", &json!({})).unwrap();
-        assert_eq!(s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "abab", "Repeat repeated the user's typing");
+        assert_eq!(s.doc.plain_text(warkah_doc::StoryRef::Body).trim(), "abab", "Repeat repeated the user's typing");
         agent(&mut s);
         s.run("tools.recordMacro", &json!({})).unwrap();
         let steps: Vec<&str> = s.macros["mine"].iter().map(|(id, _)| id.as_str()).collect();
         assert!(!steps.is_empty() && s.macros["mine"].iter().all(|(_, p)| p["text"] != " AGENT"), "{steps:?}");
         // The agent's work is done and undoable in its own document all the same.
         s.switch_document(first).unwrap();
-        assert_eq!(s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "AGENT AGENTFirst");
+        assert_eq!(s.doc.plain_text(warkah_doc::StoryRef::Body).trim(), "AGENT AGENTFirst");
         // Outside the agent's work a command is the user's again.
         s.run("text.insert", &json!({"text": "!"})).unwrap();
         assert_eq!(s.last_command.as_ref().map(|(_, p)| p["text"].as_str()), Some(Some("!")));

@@ -43,7 +43,7 @@ cat ~/.config/wordcraft/control-key.local-7981   # Linux, outside Flatpak, port 
   one limit: blank lines and bad JSON do not extend it. After an authorised request the
   connection may stay idle.
 
-`wordcraft-cli mcp --connect` takes the key from `WORDCRAFT_CONTROL_KEY`, or else from the key
+`warkah-cli mcp --connect` takes the key from `WORDCRAFT_CONTROL_KEY`, or else from the key
 file for the port it connects to, and reads it again on every new connection (the app may have
 restarted). It sends the key only to the app's own address, `127.0.0.1` (`localhost` connects
 there too, never to `::1`): another loopback address such as `::1` or `127.0.0.2` is not where the

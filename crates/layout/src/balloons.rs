@@ -15,10 +15,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use wordcraft_doc::para::InlineObject;
-use wordcraft_doc::props::{Border, BorderStyle, CharProps, Rgb, TextColor};
-use wordcraft_doc::{Document, Paragraph, Pos, StoryRef};
-use wordcraft_geom::Rect;
+use warkah_doc::para::InlineObject;
+use warkah_doc::props::{Border, BorderStyle, CharProps, Rgb, TextColor};
+use warkah_doc::{Document, Paragraph, Pos, StoryRef};
+use warkah_geom::Rect;
 
 use crate::display::{author_order, revision_color};
 use crate::{BoxInput, BoxLayout, Ctx, DocLayout, Edges, Placed, fit_box, layout_box, push_para};

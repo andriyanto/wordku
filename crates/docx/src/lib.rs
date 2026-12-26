@@ -1,6 +1,6 @@
 //! WordCraft DOCX reader and writer (ECMA-376 / ISO/IEC 29500 WordprocessingML).
 //!
-//! [`read`] turns a `.docx` package into a [`wordcraft_doc::Document`]; [`write`] does the
+//! [`read`] turns a `.docx` package into a [`warkah_doc::Document`]; [`write`] does the
 //! reverse. Both are written from the public specification. The reader is lenient (unknown
 //! markup is skipped, bad numbers fall back to defaults) and bounded (zip entry sizes, total
 //! decompressed size, XML depth and element counts are capped), so hostile input yields an
@@ -44,7 +44,7 @@ pub const MAX_XML_FILE: usize = 1 << 30;
 /// Read a Word XML file (`.xml`): a Word XML Document (Flat OPC, the whole package in one XML
 /// file) or a Word 2003 XML Document (WordprocessingML 2003), told apart by the root element.
 /// Any other XML gives [`DocxError::NotWordXml`].
-pub fn read_xml(bytes: &[u8]) -> Result<wordcraft_doc::Document, DocxError> {
+pub fn read_xml(bytes: &[u8]) -> Result<warkah_doc::Document, DocxError> {
     if bytes.len() > MAX_XML_FILE {
         return Err(DocxError::Limit(format!("XML file of {} bytes", bytes.len())));
     }
@@ -68,7 +68,7 @@ pub fn package_title<R: std::io::Read>(package: R, max_part: u64) -> Option<Stri
     if bytes.len() as u64 > MAX_PACKAGE {
         return None;
     }
-    wordcraft_doc::zip_guard::check(&bytes, package::MAX_ENTRIES as u64).ok()?;
+    warkah_doc::zip_guard::check(&bytes, package::MAX_ENTRIES as u64).ok()?;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
     let part = zip.by_name("docProps/core.xml").ok()?;
     let mut xml = Vec::new();
@@ -97,14 +97,14 @@ pub(crate) const WORDKU_CANVAS_NS: &str = "urn:wordku:canvas";
 /// Read a package that may be password-protected ([`is_encrypted`]): it is decrypted with
 /// `password` first. An encrypted package without a password gives
 /// [`DocxError::PasswordRequired`]; a wrong one, [`DocxError::WrongPassword`].
-pub fn read_with_password(bytes: &[u8], password: Option<&str>) -> Result<wordcraft_doc::Document, DocxError> {
+pub fn read_with_password(bytes: &[u8], password: Option<&str>) -> Result<warkah_doc::Document, DocxError> {
     read_with(bytes, &ReadOptions { password, ..Default::default() })
 }
 
 /// Read a package with options: the password of an encrypted one ([`read_with_password`]) and
 /// an importer for `w:altChunk` content in formats other than WordprocessingML (see
 /// [`ChunkImporter`]).
-pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<wordcraft_doc::Document, DocxError> {
+pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<warkah_doc::Document, DocxError> {
     if is_encrypted(bytes) {
         let package = zeroize::Zeroizing::new(decrypt(bytes, opts.password)?);
         return read::read_package(&package, opts.chunks);

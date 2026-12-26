@@ -11,10 +11,10 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 
-use wordcraft_doc::props::ParaProps;
-use wordcraft_doc::resolve::ResolvedPara;
-use wordcraft_doc::styles::StyleSheet;
-use wordcraft_doc::{Document, Shared};
+use warkah_doc::props::ParaProps;
+use warkah_doc::resolve::ResolvedPara;
+use warkah_doc::styles::StyleSheet;
+use warkah_doc::{Document, Shared};
 
 /// Most formattings remembered; past it the memo starts over.
 const MAX: usize = 4096;

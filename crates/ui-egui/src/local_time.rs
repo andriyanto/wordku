@@ -22,7 +22,7 @@ fn offset_minutes(secs: i64) -> i32 {
 /// offset (`±HH:MM`) and shown as written when it doesn't. A `Z` on `date` alone doesn't count:
 /// Word writes local time there with a `Z` it doesn't mean, and files from before `dateUtc` have
 /// nothing else. Empty when neither is a date.
-pub(crate) fn comment_time(c: &wordcraft_doc::Comment) -> String {
+pub(crate) fn comment_time(c: &warkah_doc::Comment) -> String {
     stamp(&c.date, c.date_utc.as_deref(), offset_minutes)
 }
 
@@ -38,7 +38,7 @@ fn stamp(date: &str, date_utc: Option<&str>, offset: impl Fn(i64) -> i32) -> Str
         }
         None => t.secs,
     };
-    let (y, m, d) = wordcraft_engine::cmd::civil_from_days(local.div_euclid(86_400));
+    let (y, m, d) = warkah_engine::cmd::civil_from_days(local.div_euclid(86_400));
     if !t.timed {
         return format!("{y:04}-{m:02}-{d:02}");
     }
@@ -126,7 +126,7 @@ fn days_in_month(y: u32, m: u32) -> u32 {
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian date (the inverse of
-/// [`wordcraft_engine::cmd::civil_from_days`]).
+/// [`warkah_engine::cmd::civil_from_days`]).
 fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn days_round_trip() {
         for days in [-800_000, -1, 0, 1, 19_000, 20_376, 2_932_896] {
-            let (y, m, d) = wordcraft_engine::cmd::civil_from_days(days);
+            let (y, m, d) = warkah_engine::cmd::civil_from_days(days);
             assert_eq!(days_from_civil(y, m, d), days);
         }
         assert_eq!(days_from_civil(2026, 10, 12), 20_738);

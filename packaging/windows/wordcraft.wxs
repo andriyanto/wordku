@@ -68,7 +68,7 @@
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="CraftSuiteFolder" Name="Produktivitas">
         <Directory Id="INSTALLFOLDER" Name="WordKu">
-          <!-- Insert > Cover Page lists the templates here (apps/wordcraft/src/covers.rs). -->
+          <!-- Insert > Cover Page lists the templates here (apps/warkah/src/covers.rs). -->
           <Directory Id="CoverPagesFolder" Name="Cover Pages" />
         </Directory>
       </Directory>

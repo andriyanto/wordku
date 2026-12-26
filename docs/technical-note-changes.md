@@ -1818,3 +1818,23 @@ after every command were read.
   icon are not changed. The icon comes with the next change.
 - The existing contrast tests cover the new colours: text on headers, on the accent, on the File
   side bar, and field outlines.
+
+## 89. The packages and crates are called warkah (26 December 2026)
+
+- At the owner's request the code no longer carries the original project's name. This change is
+  the mechanical part: every package `wordcraft-*` is `warkah-*` (so `wordcraft_doc::` is
+  `warkah_doc::`), the app's package `wordcraft` is `warkah`, and the folders `apps/wordcraft`
+  and `apps/wordcraft-cli` are `apps/warkah` and `apps/warkah-cli`.
+- The programs are still `wordku` and `wordku-cli`, and what a person sees still says WordKu.
+  Those come next, with the icon.
+- The log filter's default was `warn,wordcraft*=info,wordku*=info`; a crate's name is its log
+  target, so it is `warn,warkah*=info,wordku*=info`.
+- Not changed here, on purpose: names written into files or spoken to other programs (the
+  canvas extension `urn:wordcraft:canvas-xfrm` in `.docx`, the ODF marker names, the MCP
+  resources `wordcraft://…`, the translation catalogue `wordcraft.tsv`, the application id
+  `ai.storyteller.wordcraft`), environment variables `WORDCRAFT_*`, file names with the old
+  name, and the word WordCraft in comments and documents. Each needs a decision of its own:
+  a file written by 2.1.0 must still open.
+- The original project's notices (`NOTICE`, `docs/licensing.md`), this note's earlier sections
+  and `vendor/` keep the old names: they are history or someone else's code.
+- `printing.yml` names the packages it tests, so it changes with them, in this pull request.

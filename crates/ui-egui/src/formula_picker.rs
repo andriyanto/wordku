@@ -10,12 +10,12 @@
 
 use egui::{Align, Area, CornerRadius, Id, Layout, Order, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use serde_json::json;
-use wordcraft_engine::cmd::equation::formula::{PICKER, PICKER_CATEGORIES, PICKER_UNITS, picker_template};
+use warkah_engine::cmd::equation::formula::{PICKER, PICKER_CATEGORIES, PICKER_UNITS, picker_template};
 
 use crate::WordApp;
 use crate::i18n::fmt;
 use crate::theme::{Tokens, regular, semibold};
-use wordcraft_doc::math::Notation;
+use warkah_doc::math::Notation;
 
 /// The picker's size, in points.
 const SIZE: Vec2 = vec2(380.0, 352.0);
@@ -96,10 +96,10 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, line: Rect, viewport: Rect) 
     let block = app.session.formula_block();
     let Some(first) = block.first().cloned() else {
         // Out of a block: the next block shows the picker again.
-        ctx.data_mut(|d| d.remove::<wordcraft_doc::Pos>(dismissed_id(app)));
+        ctx.data_mut(|d| d.remove::<warkah_doc::Pos>(dismissed_id(app)));
         return;
     };
-    if ctx.data(|d| d.get_temp::<wordcraft_doc::Pos>(dismissed_id(app))).as_ref() == Some(&first) {
+    if ctx.data(|d| d.get_temp::<warkah_doc::Pos>(dismissed_id(app))).as_ref() == Some(&first) {
         return;
     }
     if !line.is_positive() {
@@ -289,15 +289,15 @@ pub(crate) fn entries(app: &WordApp, category: &str) -> Vec<(String, String, Str
 /// For tests: put the picker away for the block the caret is in, as its close button does, and
 /// say for which block the window being shown has it put away.
 #[cfg(test)]
-pub(crate) fn put_away_for_tests(app: &mut WordApp, ctx: &egui::Context) -> Option<wordcraft_doc::Pos> {
+pub(crate) fn put_away_for_tests(app: &mut WordApp, ctx: &egui::Context) -> Option<warkah_doc::Pos> {
     let first = app.session.formula_block().first().cloned()?;
     ctx.data_mut(|d| d.insert_temp(dismissed_id(app), first.clone()));
     Some(first)
 }
 
 #[cfg(test)]
-pub(crate) fn put_away_in_tests(app: &WordApp, ctx: &egui::Context) -> Option<wordcraft_doc::Pos> {
-    ctx.data(|d| d.get_temp::<wordcraft_doc::Pos>(dismissed_id(app)))
+pub(crate) fn put_away_in_tests(app: &WordApp, ctx: &egui::Context) -> Option<warkah_doc::Pos> {
+    ctx.data(|d| d.get_temp::<warkah_doc::Pos>(dismissed_id(app)))
 }
 
 #[cfg(test)]
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn every_category_offers_entries_and_your_functions_lists_the_documents() {
-        let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        let mut app = WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default());
         for c in PICKER_CATEGORIES.iter().filter(|c| **c != "Your Functions") {
             assert!(!entries(&app, c).is_empty(), "{c}");
         }

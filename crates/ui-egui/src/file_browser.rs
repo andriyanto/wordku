@@ -510,7 +510,7 @@ mod tests {
     use crate::Services;
     use serde_json::json;
     use std::sync::mpsc::channel;
-    use wordcraft_engine::Session;
+    use warkah_engine::Session;
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("wordcraft-ui-browser-{name}-{}", std::process::id()));
@@ -578,7 +578,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), services);
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), services);
         a.run("text.insert", json!({"text": "Saved without a portal"})).unwrap();
         a.save_as_dialog();
         assert!(a.file_dialog_open());
@@ -590,8 +590,8 @@ mod tests {
         a.close_file_browser(Some(path));
         assert!(!a.file_dialog_open());
         assert!(!a.session.dirty);
-        let saved = wordcraft_engine::io::open_path(&dir.join("novel.docx")).unwrap();
-        assert!(saved.plain_text(wordcraft_doc::StoryRef::Body).contains("Saved without a portal"));
+        let saved = warkah_engine::io::open_path(&dir.join("novel.docx")).unwrap();
+        assert!(saved.plain_text(warkah_doc::StoryRef::Body).contains("Saved without a portal"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -601,7 +601,7 @@ mod tests {
     #[test]
     fn the_browser_stays_above_the_dialog_that_opened_it() {
         let dir = scratch("over_dialog");
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         a.dialog = crate::dialogs::Dialog::open("templates", &mut a);
         let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
             |ui, app: &mut WordApp| {
@@ -634,7 +634,7 @@ mod tests {
         h.event(egui::Event::Text("x".into()));
         h.run_steps(2);
         assert!(h.state().dialog.is_some(), "the dialog is back on top");
-        assert_eq!(h.state().session.doc.plain_text(wordcraft_doc::StoryRef::Body), "", "it keeps the keyboard");
+        assert_eq!(h.state().session.doc.plain_text(warkah_doc::StoryRef::Body), "", "it keeps the keyboard");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn escape_in_the_browser_leaves_the_dialog_under_it_open() {
         let dir = scratch("escape_over_dialog");
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         a.dialog = crate::dialogs::Dialog::open("templates", &mut a);
         let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
             |ui, app: &mut WordApp| {
@@ -678,7 +678,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), services);
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), services);
         a.run("text.insert", json!({"text": "Unsaved"})).unwrap();
         let _ = a.run("file.close", json!({}));
         assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })));
@@ -704,7 +704,7 @@ mod tests {
     /// #3859: beside a modeless dialog (Find) the document takes the keyboard back.
     #[test]
     fn the_document_takes_the_keyboard_back_beside_a_modeless_dialog() {
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         a.dialog = crate::dialogs::Dialog::open("find", &mut a);
         assert!(a.dialog.as_ref().is_some_and(|d| !d.is_modal()));
         a.show_file_browser(
@@ -720,7 +720,7 @@ mod tests {
     /// #3859: the browser is modal on its own too: no keytips run behind it.
     #[test]
     fn no_keytips_behind_the_browser() {
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         let ctx = egui::Context::default();
         assert!(!crate::keytips::suppressed(&a, &ctx));
         a.show_file_browser(
@@ -736,7 +736,7 @@ mod tests {
     #[test]
     fn an_empty_folder_says_there_are_no_items() {
         let dir = scratch("empty_state");
-        let mut a = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut a = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         let mut b =
             FileBrowser::new(FileDialogRequest::Open { purpose: "document".into() }, AfterPick::OpenDocument { document: 0 }, dir.clone(), false);
         b.navigate(dir.clone());

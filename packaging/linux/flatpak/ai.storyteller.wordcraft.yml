@@ -101,7 +101,7 @@ modules:
         CRAFT_I18N_DIR: /run/build/wordcraft/wordku-support
         CRAFT_I18N_REQUIRED: '1'
     build-commands:
-      - cargo --offline build --release --locked -p wordcraft -p wordcraft-cli
+      - cargo --offline build --release --locked -p warkah -p warkah-cli
       - install -Dm755 target/release/wordku /app/bin/wordku
       - install -Dm644 NOTICE /app/share/doc/wordku/NOTICE
       - install -Dm755 target/release/wordku-cli /app/bin/wordku-cli

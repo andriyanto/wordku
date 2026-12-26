@@ -7,7 +7,7 @@ fn a_huge_picture_width_keeps_the_size_finite() {
     let img = image::RgbaImage::from_pixel(2, 400, image::Rgba([10, 20, 30, 255]));
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     let r = s.run("insert.picture", &json!({"data": base64_encode(&png), "width": 3e38})).unwrap();
     let (w, h) = (r["width"].as_f64().unwrap(), r["height"].as_f64().unwrap());
     assert!(w.is_finite() && h.is_finite() && (h / w - 200.0).abs() < 0.01, "{w} x {h}");
@@ -32,8 +32,8 @@ fn jpeg_strip_tiff() -> Vec<u8> {
 #[test]
 fn tiffs_with_jpeg_strips_are_refused() {
     let tiff = jpeg_strip_tiff();
-    assert_eq!(wordcraft_render::image_size(&tiff), Some((4, 4)), "its header reads");
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    assert_eq!(warkah_render::image_size(&tiff), Some((4, 4)), "its header reads");
+    let mut s = Session::new(warkah_doc::Document::new());
     let e = s.run("insert.picture", &json!({"data": base64_encode(&tiff)})).unwrap_err().to_string();
     assert!(e.contains("TIFF"), "{e}");
     assert!(s.doc.media.is_empty());
@@ -49,7 +49,7 @@ fn tiffs_with_jpeg_strips_are_refused() {
 /// body, not on page 1 (#3331).
 #[test]
 fn close_header_returns_to_the_body_selection() {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("text.insert", &json!({"text": "One"})).unwrap();
     s.run("insert.pageBreak", &json!({})).unwrap();
     s.run("text.insert", &json!({"text": "Two words here"})).unwrap();
@@ -72,7 +72,7 @@ fn close_header_returns_to_the_body_selection() {
 /// away again so the saved file stays as it was.
 #[test]
 fn edit_header_on_a_page_creates_its_slot() {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("text.insert", &json!({"text": "One"})).unwrap();
     s.run("insert.pageBreak", &json!({})).unwrap();
     s.run("text.insert", &json!({"text": "Two"})).unwrap();
@@ -85,7 +85,7 @@ fn edit_header_on_a_page_creates_its_slot() {
     s.run("insert.closeHeader", &json!({})).unwrap();
     assert_eq!(s.doc.last_section.headers, Default::default());
     assert!(!s.doc.parts.contains_key(&id));
-    let back = wordcraft_docx::read(&wordcraft_docx::write(&s.doc).unwrap()).unwrap();
+    let back = warkah_docx::read(&warkah_docx::write(&s.doc).unwrap()).unwrap();
     assert!(back.parts.values().all(|p| !matches!(p.kind, PartKind::Header | PartKind::Footer)), "no empty header saved");
     // Written footer stays.
     let r = s.run("insert.editFooter", &json!({"page": 0})).unwrap();
@@ -135,7 +135,7 @@ fn different_first_page_header_is_reachable_from_page_one() {
 }
 
 fn two_pages() -> Session {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("text.insert", &json!({"text": "One"})).unwrap();
     s.run("insert.pageBreak", &json!({})).unwrap();
     s.run("text.insert", &json!({"text": "Two"})).unwrap();
@@ -181,7 +181,7 @@ fn an_empty_new_header_is_never_saved() {
     let mut s = two_pages();
     s.run("insert.editHeader", &json!({"page": 0})).unwrap();
     s.run("file.save", &json!({"path": path.to_string_lossy()})).unwrap();
-    let back = wordcraft_docx::read(&std::fs::read(&path).unwrap()).unwrap();
+    let back = warkah_docx::read(&std::fs::read(&path).unwrap()).unwrap();
     assert!(back.parts.values().all(|p| p.kind != PartKind::Header), "no empty header saved");
     assert_eq!(headers(&s), 1, "still open for typing");
     s.run("insert.closeHeader", &json!({})).unwrap();
@@ -242,7 +242,7 @@ fn bookmark_marks(s: &Session) -> Vec<(usize, bool, String)> {
 /// selects the bookmark's text, as in Word.
 #[test]
 fn deleting_a_bookmark_removes_its_start_and_end() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("Alpha beta\ngamma delta"));
+    let mut s = Session::new(warkah_doc::Document::from_text("Alpha beta\ngamma delta"));
     s.sel = Selection { anchor: Pos::body(0, 6), focus: Pos::body(1, 5) };
     s.run("insert.bookmark", &json!({"name": "Across"})).unwrap();
     assert_eq!(bookmark_marks(&s), vec![(0, true, "Across".into()), (1, false, "Across".into())]);
@@ -263,7 +263,7 @@ fn deleting_a_bookmark_removes_its_start_and_end() {
 /// looked for in the start's paragraph, so a bookmark across paragraphs left a stray end.
 #[test]
 fn adding_a_bookmark_again_moves_all_of_it() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("Alpha beta\ngamma delta"));
+    let mut s = Session::new(warkah_doc::Document::from_text("Alpha beta\ngamma delta"));
     s.sel = Selection { anchor: Pos::body(0, 6), focus: Pos::body(1, 5) };
     s.run("insert.bookmark", &json!({"name": "Spot"})).unwrap();
     s.run("select.text", &json!({"text": "delta"})).unwrap();
@@ -305,7 +305,7 @@ fn bookmark_name_validation_rules() {
     assert!(!bookmark_name_ok(&"я".repeat(41)));
 
     // Verification through `insert.bookmark` command
-    let mut s = Session::new(wordcraft_doc::Document::from_text("Test content"));
+    let mut s = Session::new(warkah_doc::Document::from_text("Test content"));
     assert!(s.run("insert.bookmark", &json!({"name": "быстрый_доступ_к_документам"})).is_ok());
     assert!(s.run("insert.bookmark", &json!({"name": "_Hidden"})).is_ok());
     assert!(s.run("insert.bookmark", &json!({"name": "1mark"})).is_err());
@@ -316,7 +316,7 @@ fn bookmark_name_validation_rules() {
 /// Insert › Symbol with a font: only the symbol takes it, the caret's font carries on after.
 #[test]
 fn a_mixed_symbol_string_keeps_symbols_and_text_apart() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("a"));
+    let mut s = Session::new(warkah_doc::Document::from_text("a"));
     s.run("caret.docEnd", &json!({})).unwrap();
     s.run("insert.symbol", &json!({"char": "\u{F041}A", "font": "My Custom Font"})).unwrap();
     let p = s.doc.para(StoryRef::Body, &Path::top(0)).unwrap();
@@ -327,7 +327,7 @@ fn a_mixed_symbol_string_keeps_symbols_and_text_apart() {
 
 #[test]
 fn an_astral_symbol_stays_text_in_its_font() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("a"));
+    let mut s = Session::new(warkah_doc::Document::from_text("a"));
     s.run("caret.docEnd", &json!({})).unwrap();
     s.run("insert.symbol", &json!({"char": "\u{1F600}", "font": "Wingdings"})).unwrap();
     let p = s.doc.para(StoryRef::Body, &Path::top(0)).unwrap();
@@ -337,7 +337,7 @@ fn an_astral_symbol_stays_text_in_its_font() {
 
 #[test]
 fn symbol_takes_its_own_font() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("ab"));
+    let mut s = Session::new(warkah_doc::Document::from_text("ab"));
     s.run("caret.docEnd", &json!({})).unwrap();
     s.run("insert.symbol", &json!({"char": "\u{2665}", "font": "DejaVu Sans"})).unwrap();
     s.run("text.insert", &json!({"text": "c"})).unwrap();
@@ -418,7 +418,7 @@ fn local_civil_date_follows_the_utc_offset() {
 
 /// Two sections, a page each, the first with a footer "Hal. " and a page number.
 fn two_sections_with_a_footer() -> (Session, u32) {
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("text.insert", &json!({"text": "Satu"})).unwrap();
     s.run("layout.break", &json!({"kind": "nextPage"})).unwrap();
     s.run("text.insert", &json!({"text": "Dua"})).unwrap();
@@ -491,7 +491,7 @@ fn link_to_previous_needs_a_section_before() {
     assert!(s.run("layout.linkToPrevious", &json!({})).is_err());
     // From the body, on page 2, the header (none yet anywhere) unlinks into an empty one of its own.
     s.run("insert.closeHeader", &json!({})).unwrap();
-    s.sel = Selection::caret(wordcraft_doc::Pos::body(1, 0));
+    s.sel = Selection::caret(warkah_doc::Pos::body(1, 0));
     assert_eq!(
         {
             s.layout();
@@ -518,7 +518,7 @@ fn header_options_apply_to_the_section_of_the_page_being_edited() {
 /// A document of `n` paragraphs, with a header on every page.
 fn document_with_header(n: usize) -> Session {
     let text = (1..=n).map(|i| format!("Paragraph {i} of the report.")).collect::<Vec<_>>().join("\n");
-    let mut s = Session::new(wordcraft_doc::Document::from_text(&text));
+    let mut s = Session::new(warkah_doc::Document::from_text(&text));
     s.run("insert.header", &json!({"text": "Report header"})).unwrap();
     s.run("insert.closeHeader", &json!({})).unwrap();
     s
@@ -537,7 +537,7 @@ fn cover_file(name: &str, text: &str) -> String {
     let dir = std::env::temp_dir().join(format!("wordku-cover-test-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}.docx"));
-    crate::io::save_path(&path, &wordcraft_doc::Document::from_text(text)).unwrap();
+    crate::io::save_path(&path, &warkah_doc::Document::from_text(text)).unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -560,10 +560,10 @@ fn the_cover_page_fits_one_page_without_header_or_page_number() {
         s.run("insert.coverPage", &cover()).unwrap();
         let end = cover_end(&s.doc).unwrap_or_else(|| panic!("{name}: the cover is marked"));
         let layout = s.layout();
-        let last = wordcraft_doc::Path::top(end);
+        let last = warkah_doc::Path::top(end);
         let len = s.doc.para(StoryRef::Body, &last).unwrap().len();
         assert_eq!(layout.page_of(&Pos::new(StoryRef::Body, last, len)), Some(0), "{name}: the cover fits on page 1");
-        let text = Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0);
+        let text = Pos::new(StoryRef::Body, warkah_doc::Path::top(end + 1), 0);
         assert_eq!(layout.page_of(&text), Some(1), "{name}: the text starts on the next page");
         let (cover, next) = (&layout.pages[0], &layout.pages[1]);
         assert!(cover.header_story.is_none() && cover.footer_story.is_none() && cover.header.is_empty(), "{name}: no header on the cover");
@@ -577,7 +577,7 @@ fn the_cover_page_fits_one_page_without_header_or_page_number() {
 /// page stays off the cover. A document with a cover can't take another, also after a save.
 #[test]
 fn the_cover_page_takes_no_header_and_is_replaced() {
-    let mut s = Session::new(wordcraft_doc::Document::from_text("Body text"));
+    let mut s = Session::new(warkah_doc::Document::from_text("Body text"));
     s.run("insert.coverPage", &cover()).unwrap();
     assert!(s.run("insert.editHeader", &json!({"page": 0})).is_err());
     assert!(s.run("insert.createFooter", &json!({"page": 0})).is_err());
@@ -595,7 +595,7 @@ fn the_cover_page_takes_no_header_and_is_replaced() {
     assert!(err.contains("already has a cover page"), "{err}");
     assert_eq!((s.doc.plain_text(StoryRef::Body), s.doc.sections().len()), (before, 2));
     // Undone, the button is on again.
-    let mut t = Session::new(wordcraft_doc::Document::from_text("Body text"));
+    let mut t = Session::new(warkah_doc::Document::from_text("Body text"));
     t.run("insert.coverPage", &cover()).unwrap();
     t.run("edit.undo", &json!({})).unwrap();
     assert!(cover_end(&t.doc).is_none() && t.run("insert.coverPage", &cover()).is_ok());
@@ -619,7 +619,7 @@ fn blank_pages_go_at_the_top_after_the_cover_without_header_or_number() {
     s.run("insert.blankPage", &json!({})).unwrap();
     assert_eq!(front_pages(&s.doc), [(0, false), (1, false)]);
     let layout = s.layout();
-    assert_eq!(layout.page_of(&Pos::new(StoryRef::Body, wordcraft_doc::Path::top(2), 0)), Some(2), "the text after two blank pages");
+    assert_eq!(layout.page_of(&Pos::new(StoryRef::Body, warkah_doc::Path::top(2), 0)), Some(2), "the text after two blank pages");
     for pg in &layout.pages[..2] {
         assert!(pg.header_story.is_none() && pg.footer_story.is_none(), "no header on a blank page");
     }
@@ -632,7 +632,7 @@ fn blank_pages_go_at_the_top_after_the_cover_without_header_or_number() {
     assert_eq!(fronts.len(), 4);
     assert!(fronts[0].1 && fronts[1..].iter().all(|(_, cover)| !cover), "{fronts:?}");
     assert_eq!(cover_end(&s.doc), Some(fronts[0].0));
-    let first_text = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(fronts[3].0 + 1)).map(|p| p.text.clone());
+    let first_text = s.doc.para(StoryRef::Body, &warkah_doc::Path::top(fronts[3].0 + 1)).map(|p| p.text.clone());
     assert_eq!(first_text.as_deref(), Some("Paragraph 1 of the report."));
     let layout = s.layout();
     assert_eq!(layout.pages.len(), 5, "cover, three blank pages and the text");
@@ -641,7 +641,7 @@ fn blank_pages_go_at_the_top_after_the_cover_without_header_or_number() {
     // No header or footer on them: refused there, and one asked for with the caret in one goes on
     // the text's pages.
     assert!(s.run("insert.editHeader", &json!({"page": 2})).is_err());
-    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(fronts[2].0), 0));
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(fronts[2].0), 0));
     s.run("insert.pageNumber", &json!({"position": "bottom"})).unwrap();
     let layout = s.layout();
     assert!(layout.pages[2].footer_story.is_none() && layout.pages[4].footer_story.is_some());
@@ -689,8 +689,8 @@ fn text_past_a_front_page_goes_on_to_the_next_page() {
     assert!(first_text.header_story.is_some());
     // On the cover: Enter after the date.
     let date = fronts[0].0;
-    let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(date)).unwrap().len() - wordcraft_doc::para::OBJ.len_utf8();
-    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(date), len));
+    let len = s.doc.para(StoryRef::Body, &warkah_doc::Path::top(date)).unwrap().len() - warkah_doc::para::OBJ.len_utf8();
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(date), len));
     for _ in 0..80 {
         s.run("text.newParagraph", &json!({})).unwrap();
     }
@@ -709,13 +709,13 @@ fn front_pages_have_no_margins_and_take_no_canvas_formula_or_caption() {
     s.run("insert.coverPage", &cover()).unwrap();
     s.run("insert.blankPage", &json!({})).unwrap();
     let sections = s.doc.sections();
-    let margins = |sp: &wordcraft_doc::section::SectionProps| (sp.margin_top, sp.margin_bottom, sp.margin_left, sp.margin_right);
+    let margins = |sp: &warkah_doc::section::SectionProps| (sp.margin_top, sp.margin_bottom, sp.margin_left, sp.margin_right);
     assert_eq!(margins(sections[0].1), (72.0, 72.0, 72.0, 72.0), "the cover template's margins");
     assert_eq!(margins(sections[1].1), (0.0, 0.0, 0.0, 0.0), "a blank page has none");
     assert_eq!((sections[0].1.header, sections[0].1.footer), (0.0, 0.0));
     assert!(sections[2].1.margin_left > 0.0, "the text keeps its margins");
     for at in [0, front_end(&s.doc).unwrap()] {
-        s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(at), 0));
+        s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(at), 0));
         for id in ["insert.canvas", "insert.canvasBlock", "insert.formula", "references.caption"] {
             let err = s.run(id, &json!({})).unwrap_err().to_string();
             assert!(err.contains("not on the cover or a blank page"), "{id}: {err}");
@@ -723,7 +723,7 @@ fn front_pages_have_no_margins_and_take_no_canvas_formula_or_caption() {
     }
     // In the text they go in as before.
     let text = front_end(&s.doc).unwrap() + 1;
-    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(text), 0));
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(text), 0));
     for id in ["insert.canvasBlock", "insert.formula"] {
         assert!(s.why_disabled(id).is_none(), "{id}");
     }
@@ -739,9 +739,9 @@ fn a_shape_drawn_on_a_blank_page_keeps_it_a_blank_page() {
     s.run("insert.blankPage", &json!({})).unwrap();
     s.run("insert.shape", &json!({"kind": "rectangle", "x": 300, "y": 100, "page": 1, "width": 150, "height": 200})).unwrap();
     let blank = front_pages(&s.doc).get(1).map(|(end, _)| *end).expect("still a blank page");
-    let para = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(blank)).unwrap();
-    assert!(matches!(para.object_at(0), Some(wordcraft_doc::para::InlineObject::Shape { .. })), "the shape is first in the paragraph");
-    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(blank), para.len() - wordcraft_doc::para::OBJ.len_utf8()));
+    let para = s.doc.para(StoryRef::Body, &warkah_doc::Path::top(blank)).unwrap();
+    assert!(matches!(para.object_at(0), Some(warkah_doc::para::InlineObject::Shape { .. })), "the shape is first in the paragraph");
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(blank), para.len() - warkah_doc::para::OBJ.len_utf8()));
     s.run("text.insert", &json!({"text": "notes"})).unwrap();
     for id in ["insert.canvasBlock", "insert.canvas", "insert.formula", "references.caption"] {
         assert!(s.run(id, &json!({})).is_err(), "{id}");
@@ -766,7 +766,7 @@ fn a_cover_comes_from_a_one_page_template_file() {
     s.run("layout.size", &json!({"name": "A5"})).unwrap();
     let paper = s.doc.sections().last().map(|(_, sp)| (sp.page_w, sp.page_h)).unwrap();
     // A template with a drawn shape and margins of its own, on Letter paper.
-    let mut t = Session::new(wordcraft_doc::Document::from_text("Annual Report\nby the team"));
+    let mut t = Session::new(warkah_doc::Document::from_text("Annual Report\nby the team"));
     t.run("layout.margins", &json!({"top": 30, "bottom": 30, "left": 40, "right": 40})).unwrap();
     t.run("insert.shape", &json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 80, "height": 60})).unwrap();
     let dir = std::path::PathBuf::from(cover_file("Zeta", "x")).parent().unwrap().to_path_buf();
@@ -781,9 +781,9 @@ fn a_cover_comes_from_a_one_page_template_file() {
     assert_eq!((cover.page_w, cover.page_h), paper, "the document's paper");
     assert_eq!((cover.margin_top, cover.margin_left), (30.0, 40.0), "the template's margins");
     let shapes = (0..=end)
-        .filter_map(|b| s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(b)))
+        .filter_map(|b| s.doc.para(StoryRef::Body, &warkah_doc::Path::top(b)))
         .flat_map(|p| p.objects_with_offsets().map(|(_, o)| o.clone()).collect::<Vec<_>>())
-        .filter(|o| matches!(o, wordcraft_doc::para::InlineObject::Shape { .. }))
+        .filter(|o| matches!(o, warkah_doc::para::InlineObject::Shape { .. }))
         .count();
     assert_eq!(shapes, 1, "the template's shape came along");
     let layout = s.layout();
@@ -801,7 +801,7 @@ fn a_cover_comes_from_a_one_page_template_file() {
     // The folder lists its one-page templates by name and says what it left out.
     std::fs::write(dir.join("notes.txt"), "not a template").unwrap();
     std::fs::write(dir.join("Broken.docx"), "not a zip").unwrap();
-    crate::io::save_path(&dir.join("Long.docx"), &wordcraft_doc::Document::from_text(&long)).unwrap();
+    crate::io::save_path(&dir.join("Long.docx"), &warkah_doc::Document::from_text(&long)).unwrap();
     let found = crate::cmd::insert::list_covers(&[dir.to_string_lossy().into_owned(), dir.join("none").to_string_lossy().into_owned()]).unwrap();
     assert_eq!(found.covers.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Annual", "Zeta"]);
     assert_eq!(found.skipped, ["Broken.docx", "Long.docx"]);
@@ -818,7 +818,7 @@ fn a_cover_comes_from_a_one_page_template_file() {
 #[test]
 fn the_cover_stays_a_cover_through_edits_on_its_page() {
     let fresh = || {
-        let mut t = Session::new(wordcraft_doc::Document::from_text("Annual Report"));
+        let mut t = Session::new(warkah_doc::Document::from_text("Annual Report"));
         t.run("layout.margins", &json!({"top": 0, "bottom": 0, "left": 0, "right": 0})).unwrap();
         t.run("insert.shape", &json!({"kind": "rectangle", "x": 100, "y": 100, "page": 0, "width": 80, "height": 60})).unwrap();
         let file = std::path::PathBuf::from(cover_file("Other", "x")).with_file_name("One.docx");
@@ -827,7 +827,7 @@ fn the_cover_stays_a_cover_through_edits_on_its_page() {
         s.run("insert.coverPage", &json!({"file": file.to_string_lossy()})).unwrap();
         s
     };
-    let top = wordcraft_doc::Path::top;
+    let top = warkah_doc::Path::top;
     let at = |s: &mut Session, block: usize, off: usize| s.sel = Selection::caret(Pos::new(StoryRef::Body, top(block), off));
     let len_of = |s: &Session, block: usize| s.doc.para(StoryRef::Body, &top(block)).unwrap().len();
     let still = |name: &str, s: &mut Session| {
@@ -842,25 +842,25 @@ fn the_cover_stays_a_cover_through_edits_on_its_page() {
     type Edit = fn(&mut Session, usize);
     let edits: [(&str, Edit); 11] = [
         ("Backspace at the text's start", |s, end| {
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end + 1), 0));
             s.run("text.backspace", &json!({})).unwrap();
         }),
         ("Ctrl+Backspace at the text's start", |s, end| {
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end + 1), 0));
             s.run("text.deleteWordBack", &json!({})).unwrap();
         }),
         ("Delete at the cover's end", |s, end| {
-            let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(end)).unwrap().len();
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), len));
+            let len = s.doc.para(StoryRef::Body, &warkah_doc::Path::top(end)).unwrap().len();
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end), len));
             s.run("text.delete", &json!({})).unwrap();
         }),
         ("Delete before the closing mark", |s, end| {
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), 0));
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end), 0));
             s.run("text.delete", &json!({})).unwrap();
         }),
         ("Backspace after the closing mark", |s, end| {
-            let len = s.doc.para(StoryRef::Body, &wordcraft_doc::Path::top(end)).unwrap().len();
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), len));
+            let len = s.doc.para(StoryRef::Body, &warkah_doc::Path::top(end)).unwrap().len();
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end), len));
             s.run("text.backspace", &json!({})).unwrap();
         }),
         ("Enter and typing before the opening mark", |s, _| {
@@ -888,7 +888,7 @@ fn the_cover_stays_a_cover_through_edits_on_its_page() {
         ("a shape pasted at its end", |s, end| {
             s.run("insert.shape", &json!({"kind": "ellipse", "x": 300, "y": 300, "page": 1, "width": 50, "height": 50})).unwrap();
             s.run("edit.copy", &json!({})).unwrap();
-            s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end), 0));
+            s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end), 0));
             s.run("edit.paste", &json!({})).unwrap();
         }),
     ];
@@ -932,7 +932,7 @@ fn the_cover_page_exports_as_a_template_of_its_own() {
     s.run("insert.textBox", &json!({"text": "Boxed on the cover"})).unwrap();
     // A picture in the text, after the cover.
     let end = cover_end(&s.doc).unwrap();
-    s.sel = Selection::caret(Pos::new(StoryRef::Body, wordcraft_doc::Path::top(end + 1), 0));
+    s.sel = Selection::caret(Pos::new(StoryRef::Body, warkah_doc::Path::top(end + 1), 0));
     let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
@@ -955,21 +955,21 @@ fn the_cover_page_exports_as_a_template_of_its_own() {
     assert!(cover_end(&template).is_none(), "plain content: no cover mark");
     assert!(template.control_ranges(StoryRef::Body).is_empty());
     assert_eq!(template.sections().len(), 1);
-    assert!(template.parts.values().all(|p| p.kind == wordcraft_doc::PartKind::TextBox), "only its text box: {:?}", template.parts.keys());
+    assert!(template.parts.values().all(|p| p.kind == warkah_doc::PartKind::TextBox), "only its text box: {:?}", template.parts.keys());
     assert_eq!(template.parts.len(), 1);
     assert!(template.comments.is_empty() && template.media.is_empty());
     assert_eq!(template.core.creator, "");
 
     // It goes into another document as its cover, text box and all.
-    let mut other = Session::new(wordcraft_doc::Document::from_text("Other text"));
+    let mut other = Session::new(warkah_doc::Document::from_text("Other text"));
     other.run("insert.coverPage", &json!({"file": path})).unwrap();
     assert!(cover_end(&other.doc).is_some());
     assert!(other.doc.plain_text(StoryRef::Body).starts_with("Annual Document Title"));
-    assert_eq!(other.doc.parts.values().filter(|p| p.kind == wordcraft_doc::PartKind::TextBox).count(), 1);
+    assert_eq!(other.doc.parts.values().filter(|p| p.kind == warkah_doc::PartKind::TextBox).count(), 1);
     assert_eq!(other.layout().pages.len(), 2);
 
     // Without a cover there is nothing to export, and nothing is written.
-    let mut plain = Session::new(wordcraft_doc::Document::from_text("No cover"));
+    let mut plain = Session::new(warkah_doc::Document::from_text("No cover"));
     let none = dir.join("None.docx");
     assert!(plain.run("file.exportCoverPage", &json!({"path": none.to_string_lossy()})).is_err());
     assert!(!none.exists());

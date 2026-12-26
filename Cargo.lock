@@ -6852,6 +6852,364 @@ dependencies = [
 ]
 
 [[package]]
+name = "warkah"
+version = "2.1.0"
+dependencies = [
+ "arboard",
+ "clipboard-win",
+ "craft-print",
+ "craft-proof",
+ "dispatch2",
+ "eframe",
+ "egui",
+ "fmv-macos-events",
+ "getrandom 0.4.3",
+ "jiff",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "open",
+ "pollster",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "warkah-control-key",
+ "warkah-doc",
+ "warkah-engine",
+ "warkah-fonts",
+ "warkah-ui-egui",
+ "warkah-update",
+ "windows",
+ "winit",
+ "winreg",
+ "winresource",
+ "wl-clipboard-rs",
+ "x11rb 0.14.0",
+ "zbus",
+]
+
+[[package]]
+name = "warkah-cli"
+version = "2.1.0"
+dependencies = [
+ "image",
+ "serde_json",
+ "sys-locale",
+ "warkah-doc",
+ "warkah-engine",
+ "warkah-fonts",
+ "warkah-mcp",
+ "warkah-render",
+ "warkah-transcribe",
+ "warkah-update",
+ "warkah-zotero",
+ "zip",
+]
+
+[[package]]
+name = "warkah-control-key"
+version = "2.1.0"
+
+[[package]]
+name = "warkah-doc"
+version = "2.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "log",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+ "warkah-geom",
+]
+
+[[package]]
+name = "warkah-docbin"
+version = "2.1.0"
+dependencies = [
+ "cfb",
+ "image",
+ "jiff",
+ "log",
+ "miniz_oxide 0.9.1",
+ "proptest",
+ "serde_json",
+ "sha1 0.11.0",
+ "thiserror 2.0.21",
+ "warkah-doc",
+ "warkah-geom",
+]
+
+[[package]]
+name = "warkah-docx"
+version = "2.1.0"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "cfb",
+ "getrandom 0.4.3",
+ "hmac",
+ "image",
+ "jiff",
+ "log",
+ "proptest",
+ "quick-xml 0.41.0",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+ "warkah-doc",
+ "warkah-geom",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "warkah-engine"
+version = "2.1.0"
+dependencies = [
+ "cfb",
+ "craft-font-catalog",
+ "craft-font-store",
+ "craft-proof",
+ "encoding_rs",
+ "getrandom 0.4.3",
+ "image",
+ "jiff",
+ "libc",
+ "log",
+ "regex",
+ "regex-automata",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "warkah-doc",
+ "warkah-docbin",
+ "warkah-docx",
+ "warkah-fonts",
+ "warkah-formats",
+ "warkah-geom",
+ "warkah-layout",
+ "warkah-pdf",
+ "warkah-render",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "warkah-fonts"
+version = "2.1.0"
+dependencies = [
+ "brotli-decompressor 5.0.3",
+ "harfrust 0.13.3",
+ "kurbo",
+ "log",
+ "skrifa 0.47.0",
+ "unicode-bidi",
+ "unicode-script",
+ "wuff",
+]
+
+[[package]]
+name = "warkah-formats"
+version = "2.1.0"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "cfb",
+ "chardetng",
+ "encoding_rs",
+ "getrandom 0.4.3",
+ "hmac",
+ "image",
+ "jiff",
+ "js-sys",
+ "log",
+ "miniz_oxide 0.9.1",
+ "proptest",
+ "quick-xml 0.41.0",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "warkah-doc",
+ "warkah-geom",
+ "warkah-metafile",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "warkah-geom"
+version = "2.1.0"
+dependencies = [
+ "image",
+ "serde",
+]
+
+[[package]]
+name = "warkah-layout"
+version = "2.1.0"
+dependencies = [
+ "craft-proof",
+ "image",
+ "js-sys",
+ "kurbo",
+ "log",
+ "serde",
+ "serde_json",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-segmentation",
+ "warkah-doc",
+ "warkah-fonts",
+ "warkah-geom",
+ "warkah-metafile",
+]
+
+[[package]]
+name = "warkah-mcp"
+version = "2.1.0"
+dependencies = [
+ "log",
+ "serde_json",
+ "warkah-control-key",
+ "warkah-doc",
+ "warkah-engine",
+ "warkah-render",
+]
+
+[[package]]
+name = "warkah-metafile"
+version = "2.1.0"
+dependencies = [
+ "kurbo",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "warkah-pdf"
+version = "2.1.0"
+dependencies = [
+ "craft-pdf",
+ "hayro-cmap",
+ "hayro-interpret",
+ "hayro-syntax",
+ "image",
+ "jiff",
+ "js-sys",
+ "kurbo",
+ "log",
+ "thiserror 2.0.21",
+ "warkah-doc",
+ "warkah-fonts",
+ "warkah-geom",
+ "warkah-layout",
+ "warkah-metafile",
+]
+
+[[package]]
+name = "warkah-render"
+version = "2.1.0"
+dependencies = [
+ "image",
+ "log",
+ "vello_cpu",
+ "warkah-doc",
+ "warkah-fonts",
+ "warkah-geom",
+ "warkah-layout",
+ "warkah-metafile",
+]
+
+[[package]]
+name = "warkah-transcribe"
+version = "2.1.0"
+dependencies = [
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "serde_json",
+ "symphonia",
+ "tokenizers",
+]
+
+[[package]]
+name = "warkah-ui-egui"
+version = "2.1.0"
+dependencies = [
+ "accesskit_consumer",
+ "cfb",
+ "craft-i18n",
+ "craft-ui",
+ "craft-window",
+ "egui",
+ "egui-wgpu",
+ "egui_extras",
+ "egui_kittest",
+ "image",
+ "jiff",
+ "js-sys",
+ "log",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "toml",
+ "warkah-doc",
+ "warkah-engine",
+ "warkah-fonts",
+ "warkah-geom",
+ "warkah-layout",
+ "warkah-render",
+ "warkah-update",
+ "warkah-zotero",
+ "web-time",
+ "zbus",
+ "zip",
+]
+
+[[package]]
+name = "warkah-update"
+version = "2.1.0"
+dependencies = [
+ "dunce",
+ "egui",
+ "flate2",
+ "getrandom 0.3.4",
+ "image",
+ "jiff",
+ "log",
+ "plist",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "ureq",
+ "verifysign",
+ "winreg",
+ "winsafe",
+ "zip",
+]
+
+[[package]]
+name = "warkah-zotero"
+version = "2.1.0"
+dependencies = [
+ "log",
+ "proptest",
+ "serde_json",
+ "thiserror 2.0.21",
+ "warkah-doc",
+ "warkah-docx",
+ "warkah-engine",
+ "warkah-formats",
+]
+
+[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7647,364 +8005,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "wordcraft"
-version = "2.1.0"
-dependencies = [
- "arboard",
- "clipboard-win",
- "craft-print",
- "craft-proof",
- "dispatch2",
- "eframe",
- "egui",
- "fmv-macos-events",
- "getrandom 0.4.3",
- "jiff",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "open",
- "pollster",
- "rfd",
- "serde",
- "serde_json",
- "tempfile",
- "windows",
- "winit",
- "winreg",
- "winresource",
- "wl-clipboard-rs",
- "wordcraft-control-key",
- "wordcraft-doc",
- "wordcraft-engine",
- "wordcraft-fonts",
- "wordcraft-ui-egui",
- "wordcraft-update",
- "x11rb 0.14.0",
- "zbus",
-]
-
-[[package]]
-name = "wordcraft-cli"
-version = "2.1.0"
-dependencies = [
- "image",
- "serde_json",
- "sys-locale",
- "wordcraft-doc",
- "wordcraft-engine",
- "wordcraft-fonts",
- "wordcraft-mcp",
- "wordcraft-render",
- "wordcraft-transcribe",
- "wordcraft-update",
- "wordcraft-zotero",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-control-key"
-version = "2.1.0"
-
-[[package]]
-name = "wordcraft-doc"
-version = "2.1.0"
-dependencies = [
- "base64 0.23.1",
- "log",
- "proptest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "unicode-segmentation",
- "wordcraft-geom",
-]
-
-[[package]]
-name = "wordcraft-docbin"
-version = "2.1.0"
-dependencies = [
- "cfb",
- "image",
- "jiff",
- "log",
- "miniz_oxide 0.9.1",
- "proptest",
- "serde_json",
- "sha1 0.11.0",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-geom",
-]
-
-[[package]]
-name = "wordcraft-docx"
-version = "2.1.0"
-dependencies = [
- "aes",
- "base64 0.23.1",
- "cfb",
- "getrandom 0.4.3",
- "hmac",
- "image",
- "jiff",
- "log",
- "proptest",
- "quick-xml 0.41.0",
- "serde_json",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "unicode-bidi",
- "wordcraft-doc",
- "wordcraft-geom",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-engine"
-version = "2.1.0"
-dependencies = [
- "cfb",
- "craft-font-catalog",
- "craft-font-store",
- "craft-proof",
- "encoding_rs",
- "getrandom 0.4.3",
- "image",
- "jiff",
- "libc",
- "log",
- "regex",
- "regex-automata",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-docbin",
- "wordcraft-docx",
- "wordcraft-fonts",
- "wordcraft-formats",
- "wordcraft-geom",
- "wordcraft-layout",
- "wordcraft-pdf",
- "wordcraft-render",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-fonts"
-version = "2.1.0"
-dependencies = [
- "brotli-decompressor 5.0.3",
- "harfrust 0.13.3",
- "kurbo",
- "log",
- "skrifa 0.47.0",
- "unicode-bidi",
- "unicode-script",
- "wuff",
-]
-
-[[package]]
-name = "wordcraft-formats"
-version = "2.1.0"
-dependencies = [
- "aes",
- "base64 0.23.1",
- "cfb",
- "chardetng",
- "encoding_rs",
- "getrandom 0.4.3",
- "hmac",
- "image",
- "jiff",
- "js-sys",
- "log",
- "miniz_oxide 0.9.1",
- "proptest",
- "quick-xml 0.41.0",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "wordcraft-doc",
- "wordcraft-geom",
- "wordcraft-metafile",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-geom"
-version = "2.1.0"
-dependencies = [
- "image",
- "serde",
-]
-
-[[package]]
-name = "wordcraft-layout"
-version = "2.1.0"
-dependencies = [
- "craft-proof",
- "image",
- "js-sys",
- "kurbo",
- "log",
- "serde",
- "serde_json",
- "unicode-bidi",
- "unicode-linebreak",
- "unicode-segmentation",
- "wordcraft-doc",
- "wordcraft-fonts",
- "wordcraft-geom",
- "wordcraft-metafile",
-]
-
-[[package]]
-name = "wordcraft-mcp"
-version = "2.1.0"
-dependencies = [
- "log",
- "serde_json",
- "wordcraft-control-key",
- "wordcraft-doc",
- "wordcraft-engine",
- "wordcraft-render",
-]
-
-[[package]]
-name = "wordcraft-metafile"
-version = "2.1.0"
-dependencies = [
- "kurbo",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "wordcraft-pdf"
-version = "2.1.0"
-dependencies = [
- "craft-pdf",
- "hayro-cmap",
- "hayro-interpret",
- "hayro-syntax",
- "image",
- "jiff",
- "js-sys",
- "kurbo",
- "log",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-fonts",
- "wordcraft-geom",
- "wordcraft-layout",
- "wordcraft-metafile",
-]
-
-[[package]]
-name = "wordcraft-render"
-version = "2.1.0"
-dependencies = [
- "image",
- "log",
- "vello_cpu",
- "wordcraft-doc",
- "wordcraft-fonts",
- "wordcraft-geom",
- "wordcraft-layout",
- "wordcraft-metafile",
-]
-
-[[package]]
-name = "wordcraft-transcribe"
-version = "2.1.0"
-dependencies = [
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "serde_json",
- "symphonia",
- "tokenizers",
-]
-
-[[package]]
-name = "wordcraft-ui-egui"
-version = "2.1.0"
-dependencies = [
- "accesskit_consumer",
- "cfb",
- "craft-i18n",
- "craft-ui",
- "craft-window",
- "egui",
- "egui-wgpu",
- "egui_extras",
- "egui_kittest",
- "image",
- "jiff",
- "js-sys",
- "log",
- "serde",
- "serde_json",
- "sys-locale",
- "toml",
- "web-time",
- "wordcraft-doc",
- "wordcraft-engine",
- "wordcraft-fonts",
- "wordcraft-geom",
- "wordcraft-layout",
- "wordcraft-render",
- "wordcraft-update",
- "wordcraft-zotero",
- "zbus",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-update"
-version = "2.1.0"
-dependencies = [
- "dunce",
- "egui",
- "flate2",
- "getrandom 0.3.4",
- "image",
- "jiff",
- "log",
- "plist",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "ureq",
- "verifysign",
- "winreg",
- "winsafe",
- "zip",
-]
-
-[[package]]
-name = "wordcraft-zotero"
-version = "2.1.0"
-dependencies = [
- "log",
- "proptest",
- "serde_json",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-docx",
- "wordcraft-engine",
- "wordcraft-formats",
 ]
 
 [[package]]

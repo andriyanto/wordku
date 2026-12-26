@@ -1,6 +1,6 @@
 use super::*;
-use wordcraft_doc::connector::ShapeExtra;
-use wordcraft_doc::freeform::{FreePath, Freeform, InkTool};
+use warkah_doc::connector::ShapeExtra;
+use warkah_doc::freeform::{FreePath, Freeform, InkTool};
 
 #[test]
 fn freeform_fill_has_own_alpha() {
@@ -19,7 +19,7 @@ fn freeform_fill_has_own_alpha() {
                 rect,
                 &ShapeLook {
                     kind: ShapeKind::Freeform,
-                    fill: Some(&wordcraft_doc::fill::Fill::Solid { color: Rgb::BLACK, transparency }),
+                    fill: Some(&warkah_doc::fill::Fill::Solid { color: Rgb::BLACK, transparency }),
                     stroke: Some(Rgb::WHITE),
                     stroke_width: 2.0,
                     effects: Default::default(),
@@ -47,7 +47,7 @@ fn freeform_fill_has_own_alpha() {
         rect,
         &ShapeLook {
             kind: ShapeKind::Freeform,
-            fill: Some(&wordcraft_doc::fill::Fill::Solid { color: Rgb::BLACK, transparency: 100.0 }),
+            fill: Some(&warkah_doc::fill::Fill::Solid { color: Rgb::BLACK, transparency: 100.0 }),
             stroke: Some(Rgb::WHITE),
             stroke_width: 2.0,
             effects: Default::default(),
@@ -88,7 +88,7 @@ fn other_path_alpha_defaults() {
 /// pointed sideways.
 #[test]
 fn a_connector_is_drawn_as_its_preset_with_heads_along_its_runs() {
-    use wordcraft_doc::connector::PresetGeom;
+    use warkah_doc::connector::PresetGeom;
     let rect = Rect::new(10.0, 20.0, 100.0, 40.0);
     let draws = |preset: Option<PresetGeom>| {
         let extra = ShapeExtra { arrow_end: true, preset: preset.map(std::sync::Arc::new), ..Default::default() };
@@ -117,7 +117,7 @@ fn a_connector_is_drawn_as_its_preset_with_heads_along_its_runs() {
 /// strokes. All are as long and as wide as their size says.
 #[test]
 fn arrowheads_are_drawn_in_the_shape_of_their_kind() {
-    use wordcraft_doc::connector::{ArrowKind, ArrowSize};
+    use warkah_doc::connector::{ArrowKind, ArrowSize};
     let head = |kind| {
         let style = ArrowStyle { kind, width: ArrowSize::Medium, length: ArrowSize::Medium };
         let (len, wide) = style.dims(2.0);

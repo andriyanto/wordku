@@ -3,7 +3,7 @@
 use egui::{Align, Align2, Sense, Stroke, Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
-use wordcraft_engine::Selection;
+use warkah_engine::Selection;
 
 use crate::WordApp;
 use crate::theme::{Tokens, regular, semibold};
@@ -250,8 +250,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, form: &mut SpellingForm) {
 #[cfg(test)]
 mod tests {
     use egui_kittest::kittest::Queryable;
-    use wordcraft_doc::{Document, Pos, StoryRef};
-    use wordcraft_engine::Session;
+    use warkah_doc::{Document, Pos, StoryRef};
+    use warkah_engine::Session;
 
     use super::*;
     use crate::Services;

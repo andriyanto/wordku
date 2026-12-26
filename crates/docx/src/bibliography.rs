@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use wordcraft_doc::Source;
+use warkah_doc::Source;
 
 use crate::DocxError;
 use crate::xml::El;

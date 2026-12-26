@@ -7,7 +7,7 @@
 //! comes from other programs: sizes are capped before it reaches the engine.
 
 use serde_json::Value;
-use wordcraft_engine::cmd::paste::{MAX_PASTE_BYTES, MAX_PICTURE_BYTES};
+use warkah_engine::cmd::paste::{MAX_PASTE_BYTES, MAX_PICTURE_BYTES};
 
 use crate::{RichCopy, WordApp, paste_picture};
 
@@ -97,7 +97,7 @@ pub(crate) fn fill(app: &mut WordApp, id: &str, params: &mut Value) -> Option<Re
     if id == "edit.pasteSpecial"
         && let Some(png) = paste_picture::clipboard_png(app)
     {
-        let data = wordcraft_engine::cmd::insert::base64_encode(&png);
+        let data = warkah_engine::cmd::insert::base64_encode(&png);
         if data.len() <= MAX_PICTURE_BYTES {
             o.insert("picture".into(), Value::String(data));
         }
@@ -182,10 +182,10 @@ mod tests {
     use crate::Services;
     use crate::paste_picture::ClipboardPicture;
     use serde_json::json;
-    use wordcraft_engine::Session;
+    use warkah_engine::Session;
 
     fn app(services: Services) -> WordApp {
-        WordApp::new(Session::new(wordcraft_doc::Document::new()), services)
+        WordApp::new(Session::new(warkah_doc::Document::new()), services)
     }
 
     fn first_para(a: &WordApp) -> String {

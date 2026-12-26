@@ -5,7 +5,7 @@ package itself, so no certificate is needed. The MSI and the portable zip are no
 
 | File | What it is |
 |---|---|
-| `AppxManifest.xml.in` | The package manifest. Its identity is the one Partner Center assigned (Product identity); a test in `apps/wordcraft/src/store.rs` keeps it, and the file types, as they must be |
+| `AppxManifest.xml.in` | The package manifest. Its identity is the one Partner Center assigned (Product identity); a test in `apps/warkah/src/store.rs` keeps it, and the file types, as they must be |
 | `package.ps1` | Makes `wordku-<version>-windows-<arch>-store.msix` (needs the Windows SDK) |
 | `Assets/`, `icons.sh` | The logos, drawn from `assets/app-icon` |
 

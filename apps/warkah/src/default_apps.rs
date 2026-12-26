@@ -14,7 +14,7 @@
 //!
 //! [`WORD_MIME_TYPES`]: self::WORD_MIME_TYPES
 
-use wordcraft_ui_egui::DefaultApp;
+use warkah_ui_egui::DefaultApp;
 
 /// The `Services::make_default_app` hook.
 pub type Hook = Box<dyn Fn() -> Result<DefaultApp, String>>;
@@ -81,7 +81,7 @@ fn application_dirs(data_home: Option<&str>, data_dirs: Option<&str>, home: Opti
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use wordcraft_ui_egui::DefaultApp;
+    use warkah_ui_egui::DefaultApp;
 
     /// Settings › Default apps, on the page of the app registered as `WordCraft` under
     /// `HKLM\Software\RegisteredApplications` (the MSI writes it).
@@ -102,7 +102,7 @@ mod windows {
 mod xdg {
     use std::process::Command;
 
-    use wordcraft_ui_egui::DefaultApp;
+    use warkah_ui_egui::DefaultApp;
 
     use super::{DESKTOP_ID, application_dirs, xdg_mime_args};
 

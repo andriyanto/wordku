@@ -8,11 +8,11 @@ use super::styles::parse_border;
 use super::writer::pt;
 use super::xml::{Attrs, get, length};
 use crate::model::{BoxLook, parse_color};
-use wordcraft_doc::fill::Fill;
-use wordcraft_doc::line_dash::LineDash;
-use wordcraft_doc::para::{Anchor, Float, FloatAlign, ShapeKind, Wrap, WrapText};
-use wordcraft_doc::props::BorderStyle;
-use wordcraft_doc::props::Rgb;
+use warkah_doc::fill::Fill;
+use warkah_doc::line_dash::LineDash;
+use warkah_doc::para::{Anchor, Float, FloatAlign, ShapeKind, Wrap, WrapText};
+use warkah_doc::props::BorderStyle;
+use warkah_doc::props::Rgb;
 
 /// Largest offset or distance read, points (22 inches).
 const MAX_LEN: f32 = 1584.0;
@@ -73,10 +73,10 @@ pub(super) struct Graphic {
     contour_mode: Option<String>,
     /// Which way a text box's text runs (§20.404 `style:writing-mode`; LibreOffice's upward
     /// `bt-lr` is its own `loext:writing-mode`).
-    vert: Option<wordcraft_doc::props::TextVert>,
+    vert: Option<warkah_doc::props::TextVert>,
     /// Where a shape's or text box's text sits between its top and bottom (§20.133
     /// `draw:textarea-vertical-align`: top, middle, bottom; `justify` is top here).
-    valign: Option<wordcraft_doc::props::VAlign>,
+    valign: Option<warkah_doc::props::VAlign>,
     /// The anchor and position a style gives frames that state none (§20.299 `text:anchor-type`,
     /// `svg:x`, `svg:y` in `style:graphic-properties`: LibreOffice's label and Graphics styles).
     anchor: Option<String>,
@@ -100,13 +100,13 @@ fn clip_rect(v: &str) -> Option<[f32; 4]> {
 /// A frame's contour (§10.4.11 `draw:contour-polygon`: its `draw:points` in its `svg:viewBox`)
 /// as a wrap polygon in WordCraft's wrap space (21600 across the object each way). `None` without
 /// three usable points.
-pub(super) fn contour_polygon(a: &Attrs) -> Option<std::sync::Arc<wordcraft_doc::wrap::WrapPolygon>> {
+pub(super) fn contour_polygon(a: &Attrs) -> Option<std::sync::Arc<warkah_doc::wrap::WrapPolygon>> {
     let vb: Vec<f64> = get(a, "svg:viewBox")?.split(|c: char| c == ',' || c.is_whitespace()).filter_map(|v| v.parse().ok()).collect();
     let [x0, y0, vw, vh]: [f64; 4] = vb.try_into().ok()?;
     if !(vw.is_finite() && vh.is_finite() && vw > 0.0 && vh > 0.0 && x0.is_finite() && y0.is_finite()) {
         return None;
     }
-    let space = f64::from(wordcraft_doc::wrap::WRAP_SPACE);
+    let space = f64::from(warkah_doc::wrap::WRAP_SPACE);
     let nums: Vec<f64> = get(a, "draw:points")?.split(|c: char| c == ',' || c.is_whitespace()).filter_map(|v| v.parse().ok()).collect();
     // Points well outside the view box mean another coordinate system than the frame's (as
     // LibreOffice writes for some pictures): the outline is then worked out from the object.
@@ -119,16 +119,16 @@ pub(super) fn contour_polygon(a: &Attrs) -> Option<std::sync::Arc<wordcraft_doc:
         .as_chunks::<2>()
         .0
         .iter()
-        .take(wordcraft_doc::wrap::MAX_WRAP_POINTS)
+        .take(warkah_doc::wrap::MAX_WRAP_POINTS)
         .filter(|p| p.iter().all(|v| v.is_finite()))
         .map(|p| (((p[0] - x0) / vw * space).round() as i64, ((p[1] - y0) / vh * space).round() as i64));
-    wordcraft_doc::wrap::WrapPolygon::new(true, points).map(std::sync::Arc::new)
+    warkah_doc::wrap::WrapPolygon::new(true, points).map(std::sync::Arc::new)
 }
 
 /// A wrap polygon as a frame's `draw:contour-polygon`, the frame `w` × `h` points.
-pub(super) fn contour_xml(p: &wordcraft_doc::wrap::WrapPolygon, w: f32, h: f32) -> String {
+pub(super) fn contour_xml(p: &warkah_doc::wrap::WrapPolygon, w: f32, h: f32) -> String {
     let points: Vec<String> = p.points.iter().map(|[x, y]| format!("{x},{y}")).collect();
-    let s = wordcraft_doc::wrap::WRAP_SPACE;
+    let s = warkah_doc::wrap::WRAP_SPACE;
     format!(
         "<draw:contour-polygon svg:width=\"{}\" svg:height=\"{}\" svg:viewBox=\"0 0 {s} {s}\" draw:points=\"{}\" draw:recreate-on-edit=\"false\"/>",
         pt(w),
@@ -164,9 +164,9 @@ impl Graphic {
             stroke_color: get(a, "svg:stroke-color").and_then(parse_color),
             grow: get(a, "draw:auto-grow-height").map(|v| v.trim() == "true"),
             valign: get(a, "draw:textarea-vertical-align").and_then(|v| match v.trim() {
-                "top" | "justify" => Some(wordcraft_doc::props::VAlign::Top),
-                "middle" => Some(wordcraft_doc::props::VAlign::Center),
-                "bottom" => Some(wordcraft_doc::props::VAlign::Bottom),
+                "top" | "justify" => Some(warkah_doc::props::VAlign::Top),
+                "middle" => Some(warkah_doc::props::VAlign::Center),
+                "bottom" => Some(warkah_doc::props::VAlign::Bottom),
                 _ => None,
             }),
             dash: s("draw:stroke-dash"),
@@ -176,7 +176,7 @@ impl Graphic {
             clip: get(a, "fo:clip").and_then(clip_rect),
             wrap_contour: get(a, "style:wrap-contour").map(|v| v.trim() == "true"),
             vert: get(a, "loext:writing-mode").or_else(|| get(a, "style:writing-mode")).map(|m| {
-                use wordcraft_doc::props::{TextDirection, TextVert};
+                use warkah_doc::props::{TextDirection, TextVert};
                 match super::styles::writing_direction(m) {
                     TextDirection::Down => TextVert::Vert,
                     TextDirection::Up => TextVert::Vert270,

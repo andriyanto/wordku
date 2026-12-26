@@ -10,8 +10,8 @@
 //! resulting page list never exceeds [`MAX_PRINT_PAGES`].
 
 use serde_json::{Value, json};
-use wordcraft_layout::DocLayout;
-pub use wordcraft_pdf::imposition::{Imposition, Reverse};
+use warkah_layout::DocLayout;
+pub use warkah_pdf::imposition::{Imposition, Reverse};
 
 use crate::{CmdError, Session, p};
 
@@ -133,15 +133,15 @@ pub fn plan(v: &Value, total: usize, current: (usize, usize)) -> Result<PrintPla
     Ok(PrintPlan { pages: out, chosen, copies })
 }
 
-/// The `paper` param of a print job: the standard paper (see [`wordcraft_geom::PAPER_SIZES`]) to
+/// The `paper` param of a print job: the standard paper (see [`warkah_geom::PAPER_SIZES`]) to
 /// scale every page to (Scale to paper size, #2108), or `None` to print the document's own page
 /// sizes (absent, null, `""`, `none` or `document`). Any other value is an error.
 pub fn paper(v: &Value) -> Result<Option<(&'static str, f32, f32)>, CmdError> {
     match v.get("paper") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(name)) if name.trim().is_empty() || ["none", "document"].contains(&name.trim().to_ascii_lowercase().as_str()) => Ok(None),
-        Some(Value::String(name)) => wordcraft_geom::paper_by_name(name).map(Some).ok_or_else(|| {
-            let names: Vec<&str> = wordcraft_geom::PAPER_SIZES.iter().map(|(n, _, _)| *n).collect();
+        Some(Value::String(name)) => warkah_geom::paper_by_name(name).map(Some).ok_or_else(|| {
+            let names: Vec<&str> = warkah_geom::PAPER_SIZES.iter().map(|(n, _, _)| *n).collect();
             CmdError::Params(format!("unknown paper `{}`; use none or one of {}", name.chars().take(40).collect::<String>(), names.join(", ")))
         }),
         Some(_) => Err(CmdError::Params("paper must be a paper size name or none".into())),
@@ -149,7 +149,7 @@ pub fn paper(v: &Value) -> Result<Option<(&'static str, f32, f32)>, CmdError> {
 }
 
 /// Validate the physical sheet layout without touching document page setup.
-pub fn imposition(v: &Value) -> Result<wordcraft_pdf::imposition::Imposition, CmdError> {
+pub fn imposition(v: &Value) -> Result<warkah_pdf::imposition::Imposition, CmdError> {
     match v.get("pagesPerSheet") {
         None => Ok(Imposition::Single),
         Some(Value::Number(n)) => match n.as_u64() {
@@ -195,7 +195,7 @@ fn imposed_paper(v: &Value, lay: &DocLayout, pages: &[usize]) -> Result<Option<(
 }
 
 /// Plan physical sheet sides for one copy, using the same selection and geometry as printing.
-pub fn sheets(v: &Value, lay: &DocLayout, current: (usize, usize)) -> Result<Vec<wordcraft_pdf::imposition::Sheet>, CmdError> {
+pub fn sheets(v: &Value, lay: &DocLayout, current: (usize, usize)) -> Result<Vec<warkah_pdf::imposition::Sheet>, CmdError> {
     if !v.is_object() {
         return Err(CmdError::Params("print settings must be an object".into()));
     }
@@ -262,7 +262,7 @@ impl Session {
         let paper = imposed_paper(v, &lay, &single_plan.pages)?;
         let mode = imposition(v)?;
         let order = reverse(v)?;
-        let failed = |e: wordcraft_pdf::PdfError| CmdError::Failed(e.to_string());
+        let failed = |e: warkah_pdf::PdfError| CmdError::Failed(e.to_string());
         // Runs of pages on one sheet size; the other way round is another run (orientation).
         let runs: Vec<Vec<usize>> = if split && mode == Imposition::Single && paper.is_none() {
             let sides = mode.sheets(&lay, &single_plan.pages, None).map_err(failed)?;
@@ -285,7 +285,7 @@ impl Session {
         let mut parts = Vec::with_capacity(runs.len());
         for pages in runs {
             let sheet = mode.sheets(&lay, &pages, paper).map_err(failed)?.first().map_or((0.0, 0.0), |s| (s.width, s.height));
-            let opts = wordcraft_pdf::PdfOptions {
+            let opts = warkah_pdf::PdfOptions {
                 pages: Some(pages),
                 imposition: mode,
                 sheet_copies: plan.copies,
@@ -299,7 +299,7 @@ impl Session {
                 links,
                 ..Default::default()
             };
-            let pdf = wordcraft_pdf::export_layout(doc, &lay, &opts).map_err(failed)?;
+            let pdf = warkah_pdf::export_layout(doc, &lay, &opts).map_err(failed)?;
             parts.push(PrintPart { pdf, sheet });
         }
         Ok((parts, plan))
@@ -322,7 +322,7 @@ fn same_sheet(a: (f32, f32), b: (f32, f32)) -> bool {
 /// The Layout › Size name of a sheet `size` (either way round), if it is a standard paper.
 pub fn paper_name(size: (f32, f32)) -> Option<&'static str> {
     let (short, long) = (size.0.min(size.1), size.0.max(size.1));
-    wordcraft_geom::PAPER_SIZES.iter().find(|(_, w, h)| (w.min(*h) - short).abs() <= 2.0 && (w.max(*h) - long).abs() <= 2.0).map(|(n, _, _)| *n)
+    warkah_geom::PAPER_SIZES.iter().find(|(_, w, h)| (w.min(*h) - short).abs() <= 2.0 && (w.max(*h) - long).abs() <= 2.0).map(|(n, _, _)| *n)
 }
 
 /// `file.printPdf`: write the print job's PDF to `path` (no dialogs).
@@ -390,10 +390,10 @@ mod tests {
     /// one saved with Save these pages as PDF (`file.printPdf`) keep them.
     #[test]
     fn only_the_print_job_leaves_out_link_annotations() {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("insert.link", &json!({"url": "https://example.com", "text": "a link"})).unwrap();
         let lay = s.export_layout();
-        let exported = wordcraft_pdf::export_layout(&s.doc, &lay, &wordcraft_pdf::PdfOptions::default()).unwrap();
+        let exported = warkah_pdf::export_layout(&s.doc, &lay, &warkah_pdf::PdfOptions::default()).unwrap();
         let links = |bytes: &[u8]| {
             let raw = String::from_utf8_lossy(bytes);
             raw.contains("/Annots") && raw.contains("/Link")
@@ -477,7 +477,7 @@ mod imposition_tests {
 
     /// A4 portrait, then A3 landscape, then two A4 portrait pages.
     fn mixed_papers() -> Session {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         let run = |s: &mut Session, id: &str, v: Value| s.run(id, &v).unwrap();
         run(&mut s, "layout.size", json!({"name": "A4"}));
         run(&mut s, "text.insert", json!({"text": "one"}));
@@ -538,7 +538,7 @@ mod imposition_tests {
         for bad in [json!({"reverse": 1}), json!({"reverse": "yes"}), json!({"reverse": true, "duplex": []})] {
             assert!(reverse(&bad).is_err(), "{bad}");
         }
-        let s = Session::new(wordcraft_doc::Document::from_text("one\u{c}two\u{c}three"));
+        let s = Session::new(warkah_doc::Document::from_text("one\u{c}two\u{c}three"));
         let before = (s.rev(), s.dirty, serde_json::to_value(&s.doc).unwrap());
         let count = |v: Value| String::from_utf8_lossy(&s.print_pdf(&v).unwrap().0).matches("/MediaBox[").count();
         assert_eq!(count(json!({"reverse": true})), 3);
@@ -550,7 +550,7 @@ mod imposition_tests {
     /// Sheet printing leaves document bytes, dirty state, selection and undo history untouched.
     #[test]
     fn print_imposition_is_pure_and_rejects_hostile_modes() {
-        let s = Session::new(wordcraft_doc::Document::from_text("one\u{c}two\u{c}three\u{c}four\u{c}five"));
+        let s = Session::new(warkah_doc::Document::from_text("one\u{c}two\u{c}three\u{c}four\u{c}five"));
         let before = (s.rev(), s.dirty, s.sel.clone(), serde_json::to_value(&s.doc).unwrap());
         for (mode, sides) in
             [(json!(2), 3), (json!(4), 2), (json!(6), 1), (json!(9), 1), (json!(16), 1), (json!("booklet"), 4), (json!("bookletReverse"), 4)]

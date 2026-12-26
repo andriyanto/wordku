@@ -1,10 +1,10 @@
 //! Text on a connector. DrawingML has no such thing, so a label is a text box of its own that
-//! names its connector ([`wordcraft_doc::connector::ShapeExtra::label_of`]) and is kept on the
+//! names its connector ([`warkah_doc::connector::ShapeExtra::label_of`]) and is kept on the
 //! middle of it: when the connector is routed again, its label goes with it. The box has no fill
 //! and no outline; its text has a white background, so the connector's line does not run
 //! through the letters.
 
-use wordcraft_doc::para::ShapeKind;
+use warkah_doc::para::ShapeKind;
 
 use super::arrange::{MAX_OFFSET, insert_floating, unalign_at};
 use super::select::{edit_float, edit_obj, object_selection, picked_objects};
@@ -47,12 +47,12 @@ fn labels_of(s: &Session, id: u32) -> Vec<(Pos, u32)> {
 }
 
 /// The middle of the connector at `pos` on its page: the page, and the point.
-fn middle(s: &Session, layout: &wordcraft_layout::DocLayout, pos: &Pos) -> Option<(usize, (f32, f32))> {
+fn middle(s: &Session, layout: &warkah_layout::DocLayout, pos: &Pos) -> Option<(usize, (f32, f32))> {
     let InlineObject::Shape { kind, extra, .. } = s.doc.para_at(pos)?.object_at(pos.off)? else { return None };
     let hit = layout.object(pos, s.page_hint)?;
     let r = hit.rect;
-    let segs = wordcraft_doc::connector::connector_path(*kind, extra.preset.as_deref(), r.w, r.h)?;
-    let (x, y) = wordcraft_doc::connector::path_midpoint(&segs)?;
+    let segs = warkah_doc::connector::connector_path(*kind, extra.preset.as_deref(), r.w, r.h)?;
+    let (x, y) = warkah_doc::connector::path_midpoint(&segs)?;
     Some((hit.page, hit.spin.apply(r.x + r.w / 2.0, r.y + r.h / 2.0, r.x + x, r.y + y)))
 }
 
@@ -80,12 +80,12 @@ pub(super) fn enter(s: &mut Session) -> Result<Option<u32>, CmdError> {
             let layout = s.layout();
             let (page, (mx, my)) = middle(s, &layout, &pos).ok_or_else(|| CmdError::Failed("the connector isn't laid out".into()))?;
             // Its text: centred, on white, so the connector's line doesn't show through it.
-            let mut para = wordcraft_doc::Paragraph::new();
-            para.props.align = Some(wordcraft_doc::props::Align::Center);
+            let mut para = warkah_doc::Paragraph::new();
+            para.props.align = Some(warkah_doc::props::Align::Center);
             para.mark.shading = Some(Rgb::WHITE);
-            let story = s.doc.try_add_part(wordcraft_doc::PartKind::TextBox, vec![wordcraft_doc::para_block(para)])?;
+            let story = s.doc.try_add_part(warkah_doc::PartKind::TextBox, vec![warkah_doc::para_block(para)])?;
             if let Some(part) = s.doc.parts.get_mut(&story) {
-                part.body.anchor = wordcraft_doc::props::VAlign::Center;
+                part.body.anchor = warkah_doc::props::VAlign::Center;
                 part.body.auto_fit = true;
                 part.body.inset = Some([0; 4]);
             }
@@ -100,7 +100,7 @@ pub(super) fn enter(s: &mut Session) -> Result<Option<u32>, CmdError> {
                 story: Some(story),
                 freeform: None,
                 effects: Default::default(),
-                extra: wordcraft_doc::connector::ShapeExtra { label_of: Some(id), ..Default::default() },
+                extra: warkah_doc::connector::ShapeExtra { label_of: Some(id), ..Default::default() },
             };
             insert_floating(s, label, page, mx - LABEL_SIZE.0 / 2.0, my - LABEL_SIZE.1 / 2.0)?;
             story
@@ -114,7 +114,7 @@ pub(super) fn enter(s: &mut Session) -> Result<Option<u32>, CmdError> {
 /// the middle of its connector.
 pub(crate) fn in_label(s: &Session) -> bool {
     let StoryRef::Part(story) = s.sel.focus.story else { return false };
-    s.doc.parts.get(&story).is_some_and(|p| p.kind == wordcraft_doc::PartKind::TextBox)
+    s.doc.parts.get(&story).is_some_and(|p| p.kind == warkah_doc::PartKind::TextBox)
         && body_shapes(s)
             .iter()
             .any(|(_, o)| matches!(o, InlineObject::Shape { story: Some(id), extra, .. } if *id == story && extra.label_of.is_some()))

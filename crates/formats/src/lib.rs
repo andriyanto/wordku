@@ -23,10 +23,10 @@ pub mod rtf;
 pub mod sheet;
 pub mod txt;
 
-use wordcraft_doc::Document;
+use warkah_doc::Document;
 
 /// Most entries an ODT or spreadsheet package may declare, as many as a Word package
-/// (`wordcraft_docx::package::MAX_ENTRIES`); checked before `zip` parses them (#3660).
+/// (`warkah_docx::package::MAX_ENTRIES`); checked before `zip` parses them (#3660).
 pub const MAX_ZIP_ENTRIES: u64 = 20_000;
 
 /// Extensions this crate handles.
@@ -56,7 +56,7 @@ pub fn import(ext: &str, bytes: &[u8]) -> Option<Result<Document, String>> {
 /// [`import`] onto `page` (its size and margins) for the formats whose files give no page size:
 /// plain text, Markdown, HTML and MHT start on it, and their tables size to it (#1381). The other
 /// formats keep the page their file gives.
-pub fn import_on(ext: &str, bytes: &[u8], page: &wordcraft_doc::SectionProps) -> Option<Result<Document, String>> {
+pub fn import_on(ext: &str, bytes: &[u8], page: &warkah_doc::SectionProps) -> Option<Result<Document, String>> {
     let ext = ext.trim_start_matches('.').to_ascii_lowercase();
     let mut doc = match ext.as_str() {
         "odt" | "ott" => return Some(odt::import_on(bytes, page)),

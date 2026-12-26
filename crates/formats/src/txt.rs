@@ -4,9 +4,9 @@
 //! Export writes UTF-8 with CRLF line ends; list paragraphs get their label and a tab, table
 //! cells are separated by tabs.
 
-use wordcraft_doc::Document;
+use warkah_doc::Document;
 
-pub use wordcraft_doc::encoding::cp1252;
+pub use warkah_doc::encoding::cp1252;
 
 use crate::model::{FBlock, ListCounter, from_doc};
 
@@ -116,7 +116,7 @@ pub fn import(bytes: &[u8]) -> Document {
 }
 
 /// [`import`] onto `page`: plain text gives no page size (#1381).
-pub fn import_on(bytes: &[u8], page: &wordcraft_doc::SectionProps) -> Document {
+pub fn import_on(bytes: &[u8], page: &warkah_doc::SectionProps) -> Document {
     let mut doc = import(bytes);
     doc.last_section = page.clone();
     doc

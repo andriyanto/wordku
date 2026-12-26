@@ -825,7 +825,7 @@ pub const DEFAULT_CORNER: f32 = 0.16;
 /// The corner radius, in points, of a `w` × `h` rounded rectangle with `corner` (see
 /// [`ShapeExtra::corner`]).
 pub fn corner_radius(corner: Option<u32>, w: f32, h: f32) -> f32 {
-    let side = wordcraft_geom::finite(w).min(wordcraft_geom::finite(h)).max(0.0);
+    let side = warkah_geom::finite(w).min(warkah_geom::finite(h)).max(0.0);
     side * corner.map_or(DEFAULT_CORNER, |c| c.min(MAX_CORNER) as f32 / 100_000.0)
 }
 
@@ -854,7 +854,7 @@ impl ShapeKind {
 /// The connection sites of a `kind` shape `w` × `h`, in its own unrotated frame, by index. The
 /// order follows the preset shapes' connection lists (for a rectangle: top, left, bottom, right).
 pub fn sites(kind: ShapeKind, w: f32, h: f32) -> Vec<(f32, f32)> {
-    let (w, h) = (wordcraft_geom::finite(w), wordcraft_geom::finite(h));
+    let (w, h) = (warkah_geom::finite(w), warkah_geom::finite(h));
     let (cx, cy) = (w / 2.0, h / 2.0);
     match kind {
         ShapeKind::Ellipse => {
@@ -899,13 +899,13 @@ impl From<ShapeKind> for Glued<'_> {
 /// kind's ([`sites`]).
 pub fn shape_sites<'a>(shape: impl Into<Glued<'a>>, w: f32, h: f32) -> Vec<(f32, f32)> {
     let shape = shape.into();
-    let (w, h) = (wordcraft_geom::finite(w), wordcraft_geom::finite(h));
+    let (w, h) = (warkah_geom::finite(w), warkah_geom::finite(h));
     shape.preset.filter(|_| !shape.kind.is_open()).and_then(|p| crate::preset::side_sites(p, w, h)).unwrap_or_else(|| sites(shape.kind, w, h))
 }
 
 /// Site `site` of `shape` with frame `rect` (x, y, w, h) on the page, turned and flipped by
 /// `spin` about its centre. `None` for a site the shape doesn't have.
-pub fn site_point<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: wordcraft_geom::Spin, site: u32) -> Option<(f32, f32)> {
+pub fn site_point<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: warkah_geom::Spin, site: u32) -> Option<(f32, f32)> {
     let [x, y, w, h] = rect;
     let (sx, sy) = *shape_sites(shape, w, h).get(site as usize)?;
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
@@ -915,7 +915,7 @@ pub fn site_point<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: wordcra
 
 /// The site of `shape` (frame `rect`, `spin`) nearest to page point `at`: its index, point and
 /// distance.
-pub fn nearest_site<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: wordcraft_geom::Spin, at: (f32, f32)) -> Option<(u32, (f32, f32), f32)> {
+pub fn nearest_site<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: warkah_geom::Spin, at: (f32, f32)) -> Option<(u32, (f32, f32), f32)> {
     let shape = shape.into();
     let n = shape_sites(shape, rect[2], rect[3]).len() as u32;
     (0..n)
@@ -927,7 +927,7 @@ pub fn nearest_site<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: wordc
 /// the shape's middle to the site, as a unit vector along the page's x or y axis (the nearer
 /// one). A connector glued there leaves the shape that way. `None` for a site the shape doesn't
 /// have, or one in its middle.
-pub fn site_way_out<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: wordcraft_geom::Spin, site: u32) -> Option<(f32, f32)> {
+pub fn site_way_out<'a>(shape: impl Into<Glued<'a>>, rect: [f32; 4], spin: warkah_geom::Spin, site: u32) -> Option<(f32, f32)> {
     let (px, py) = site_point(shape, rect, spin, site)?;
     let [x, y, w, h] = rect;
     axis_direction((px - (x + w / 2.0), py - (y + h / 2.0)))
@@ -946,7 +946,7 @@ pub struct Frame {
 
 /// The frame of a connector from `start` to `end`.
 pub fn route(start: (f32, f32), end: (f32, f32)) -> Frame {
-    let f = wordcraft_geom::finite;
+    let f = warkah_geom::finite;
     let (x0, y0, x1, y1) = (f(start.0), f(start.1), f(end.0), f(end.1));
     Frame { x: x0.min(x1), y: y0.min(y1), w: (x1 - x0).abs(), h: (y1 - y0).abs(), flip_h: x1 < x0, flip_v: y1 < y0 }
 }
@@ -961,14 +961,14 @@ pub fn ends(x: f32, y: f32, w: f32, h: f32, flip_h: bool, flip_v: bool) -> ((f32
 /// Whether a frame turned `rot` degrees has its x axis along the page's y: a bent or curved
 /// connector in it leaves upwards or downwards.
 pub fn leaves_upright(rot: f32) -> bool {
-    let r = wordcraft_geom::normalize_degrees(rot);
+    let r = warkah_geom::normalize_degrees(rot);
     (45.0..135.0).contains(&r) || (225.0..315.0).contains(&r)
 }
 
 /// A connector's start and end on the page from its frame `rect` (x, y, w, h) turned and flipped
 /// by `spin` about its centre: [`ends`] for a frame that may be turned.
-pub fn ends_spun(rect: [f32; 4], spin: wordcraft_geom::Spin) -> ((f32, f32), (f32, f32)) {
-    let [x, y, w, h] = rect.map(wordcraft_geom::finite);
+pub fn ends_spun(rect: [f32; 4], spin: warkah_geom::Spin) -> ((f32, f32), (f32, f32)) {
+    let [x, y, w, h] = rect.map(warkah_geom::finite);
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
     (spin.apply(cx, cy, x, y), spin.apply(cx, cy, x + w, y + h))
 }
@@ -988,12 +988,12 @@ pub fn end_direction(w: f32, h: f32, at_end: bool) -> (f32, f32) {
 /// fallback are unchanged.
 pub fn reroute_group(group: &mut InlineObject) -> bool {
     let InlineObject::Group { w, h, ch_w, ch_h, children, .. } = group else { return false };
-    let fin = wordcraft_geom::finite;
+    let fin = warkah_geom::finite;
     // Match group_rects: invalid child extents use unit scale; invalid display extents become zero.
     let sx = if fin(*ch_w) > 0.0 { fin(*w) / *ch_w } else { 1.0 };
     let sy = if fin(*ch_h) > 0.0 { fin(*h) / *ch_h } else { 1.0 };
     // (id, kind, kept preset, frame, spin) of each shape a connector may be glued to.
-    type Target = (u32, ShapeKind, Option<std::sync::Arc<PresetGeom>>, [f32; 4], wordcraft_geom::Spin);
+    type Target = (u32, ShapeKind, Option<std::sync::Arc<PresetGeom>>, [f32; 4], warkah_geom::Spin);
     let shapes: Vec<Target> = children
         .iter()
         .filter_map(|c| match &c.obj {

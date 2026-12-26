@@ -4,9 +4,9 @@
 
 use crate::odt::tests::{NS_T, content_of, package};
 use crate::odt::{export, import};
-use wordcraft_doc::para::{InlineObject, OBJ, ShapeKind, Wrap};
-use wordcraft_doc::props::Rgb;
-use wordcraft_doc::{Document, Paragraph, para_block};
+use warkah_doc::para::{InlineObject, OBJ, ShapeKind, Wrap};
+use warkah_doc::props::Rgb;
+use warkah_doc::{Document, Paragraph, para_block};
 
 const NS_D: &str =
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
@@ -129,7 +129,7 @@ fn every_wordcraft_shape_kind_is_written_and_read_back() {
             kind: k,
             w: 50.0,
             h: 40.0,
-            fill: Some(wordcraft_doc::fill::Fill::solid(Rgb(1, 2, 3))),
+            fill: Some(warkah_doc::fill::Fill::solid(Rgb(1, 2, 3))),
             stroke: Some(Rgb(4, 5, 6)),
             stroke_width: 1.5,
             float: Default::default(),
@@ -139,7 +139,7 @@ fn every_wordcraft_shape_kind_is_written_and_read_back() {
             extra: Default::default(),
         });
     }
-    p.runs = vec![wordcraft_doc::para::Run { len: p.text.len(), props: Default::default() }];
+    p.runs = vec![warkah_doc::para::Run { len: p.text.len(), props: Default::default() }];
     let mut d = Document::new();
     d.body = vec![para_block(p)];
     let back = import(&export(&d).unwrap()).unwrap();
@@ -195,15 +195,15 @@ fn a_shape_with_only_an_empty_paragraph_has_no_text() {
 /// ordinary text box the connector left behind.
 #[test]
 fn a_shapes_text_keeps_its_place_and_colour_and_a_label_its_connector() {
-    use wordcraft_doc::connector::ShapeExtra;
-    use wordcraft_doc::para::Float;
-    use wordcraft_doc::props::VAlign;
+    use warkah_doc::connector::ShapeExtra;
+    use warkah_doc::para::Float;
+    use warkah_doc::props::VAlign;
     let mut d = Document::new();
     let story = |d: &mut Document, text: &str, anchor: VAlign, color: Option<Rgb>| -> u32 {
         let mut p = Paragraph::new();
         p.text.push_str(text);
-        p.runs = vec![wordcraft_doc::para::Run { len: p.text.len(), props: Default::default() }];
-        let id = d.try_add_part(wordcraft_doc::PartKind::TextBox, vec![para_block(p)]).unwrap();
+        p.runs = vec![warkah_doc::para::Run { len: p.text.len(), props: Default::default() }];
+        let id = d.try_add_part(warkah_doc::PartKind::TextBox, vec![para_block(p)]).unwrap();
         let part = d.parts.get_mut(&id).unwrap();
         part.body.anchor = anchor;
         part.body.auto_color = color;
@@ -213,7 +213,7 @@ fn a_shapes_text_keeps_its_place_and_colour_and_a_label_its_connector() {
         kind,
         w: 90.0,
         h: 60.0,
-        fill: (!kind.is_open() && kind != ShapeKind::TextBox).then(|| wordcraft_doc::fill::Fill::solid(Rgb(0x15, 0x60, 0x82))),
+        fill: (!kind.is_open() && kind != ShapeKind::TextBox).then(|| warkah_doc::fill::Fill::solid(Rgb(0x15, 0x60, 0x82))),
         stroke: (kind != ShapeKind::TextBox).then_some(Rgb(4, 5, 6)),
         stroke_width: 1.0,
         float: Float { wrap: Wrap::InFrontOfText, x, y: 20.0, ..Default::default() },
@@ -240,8 +240,8 @@ fn a_shapes_text_keeps_its_place_and_colour_and_a_label_its_connector() {
             None,
             ShapeExtra {
                 id: 12,
-                start: Some(wordcraft_doc::connector::ConnEnd { id: 7, site: 3 }),
-                end: Some(wordcraft_doc::connector::ConnEnd { id: 9, site: 1 }),
+                start: Some(warkah_doc::connector::ConnEnd { id: 7, site: 3 }),
+                end: Some(warkah_doc::connector::ConnEnd { id: 9, site: 1 }),
                 ..Default::default()
             },
         ),
@@ -251,7 +251,7 @@ fn a_shapes_text_keeps_its_place_and_colour_and_a_label_its_connector() {
         p.text.push(OBJ);
         p.objects.push(o);
     }
-    p.runs = vec![wordcraft_doc::para::Run { len: p.text.len(), props: Default::default() }];
+    p.runs = vec![warkah_doc::para::Run { len: p.text.len(), props: Default::default() }];
     d.body = vec![para_block(p)];
 
     /// Each shape with text: its text, where it sits, the colour the shape gives it; then each

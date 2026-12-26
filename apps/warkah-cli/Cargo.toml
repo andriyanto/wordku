@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-cli"
+name = "warkah-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,19 +14,19 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-engine = { workspace = true }
-wordcraft-render = { workspace = true }
-wordcraft-mcp = { workspace = true }
-wordcraft-zotero = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-engine = { workspace = true }
+warkah-render = { workspace = true }
+warkah-mcp = { workspace = true }
+warkah-zotero = { workspace = true }
 # `transcribe`: speech to text, and the download of its model (the update crate's verified,
 # resumable download, without its windows).
-wordcraft-transcribe = { workspace = true }
-wordcraft-update = { workspace = true }
+warkah-transcribe = { workspace = true }
+warkah-update = { workspace = true }
 serde_json = { workspace = true }
 sys-locale = "0.3"
 
 [dev-dependencies]
-wordcraft-fonts = { workspace = true }
+warkah-fonts = { workspace = true }
 image = { workspace = true }
 zip = { workspace = true }

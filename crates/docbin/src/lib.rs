@@ -1,6 +1,6 @@
 //! WordCraft reader for the Word 97-2003 binary file format (`.doc`, [MS-DOC]).
 //!
-//! [`read`] turns the bytes of a `.doc` file into a [`wordcraft_doc::Document`]. There is no
+//! [`read`] turns the bytes of a `.doc` file into a [`warkah_doc::Document`]. There is no
 //! writer: saving always goes through the other formats. The reader is written from the public
 //! specification ([MS-DOC], Word (.doc) Binary File Format, Microsoft Open Specifications) and,
 //! like every WordCraft parser, is lenient by design (unknown structures are skipped, bad numbers
@@ -27,16 +27,16 @@ mod table;
 use std::io::{Read, Seek};
 use std::sync::Arc;
 
-use wordcraft_doc::link::hyperlink_target;
-use wordcraft_doc::para::InlineObject;
-use wordcraft_doc::para::NoteKind;
-use wordcraft_doc::para::Paragraph;
-use wordcraft_doc::para::Run;
-use wordcraft_doc::props::CharProps;
-use wordcraft_doc::props::NumRef;
-use wordcraft_doc::section::HeaderSet;
-use wordcraft_doc::styles::StyleSheet;
-use wordcraft_doc::{Document, PartKind};
+use warkah_doc::link::hyperlink_target;
+use warkah_doc::para::InlineObject;
+use warkah_doc::para::NoteKind;
+use warkah_doc::para::Paragraph;
+use warkah_doc::para::Run;
+use warkah_doc::props::CharProps;
+use warkah_doc::props::NumRef;
+use warkah_doc::section::HeaderSet;
+use warkah_doc::styles::StyleSheet;
+use warkah_doc::{Document, PartKind};
 
 use fkp::Bins;
 use piece::{PieceTable, PrmRef};
@@ -187,9 +187,9 @@ pub fn is_encrypted(bytes: &[u8]) -> bool {
     stream(&mut comp, "WordDocument").is_some_and(|w| fib::peek_encryption(&w).is_some())
 }
 
-/// Open the compound file around a `.doc`, after [`wordcraft_doc::cfb_guard::check`].
+/// Open the compound file around a `.doc`, after [`warkah_doc::cfb_guard::check`].
 fn open_container(bytes: &[u8]) -> Result<cfb::CompoundFile<std::io::Cursor<&[u8]>>, DocbinError> {
-    wordcraft_doc::cfb_guard::check(bytes).map_err(DocbinError::Container)?;
+    warkah_doc::cfb_guard::check(bytes).map_err(DocbinError::Container)?;
     cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|e| DocbinError::Container(e.to_string()))
 }
 
@@ -428,7 +428,7 @@ fn paragraph_limit(max_paragraphs: usize) -> DocbinError {
 
 /// Walks one story into blocks. A walk that spent the shared paragraph budget is refused before
 /// its partial list is assembled, so a flood does not build blocks it will throw away.
-fn story_blocks(ctx: &WalkCtx<'_>, a: u32, b: u32, pics: &mut media::Pictures, max_paragraphs: usize) -> Result<wordcraft_doc::Blocks, DocbinError> {
+fn story_blocks(ctx: &WalkCtx<'_>, a: u32, b: u32, pics: &mut media::Pictures, max_paragraphs: usize) -> Result<warkah_doc::Blocks, DocbinError> {
     let paras = walk(ctx, a, b, pics);
     if ctx.paragraphs.exceeded.get() {
         return Err(paragraph_limit(max_paragraphs));
@@ -451,7 +451,7 @@ fn header_story_blocks(
     b: u32,
     pics: &mut media::Pictures,
     max_paragraphs: usize,
-) -> Result<wordcraft_doc::Blocks, DocbinError> {
+) -> Result<warkah_doc::Blocks, DocbinError> {
     let mut paras = walk(ctx, a, b, pics);
     if ctx.paragraphs.exceeded.get() {
         return Err(paragraph_limit(max_paragraphs));
@@ -533,7 +533,7 @@ impl ParaBudget {
 struct ParaBuild {
     text: String,
     runs: Vec<Run>,
-    props: wordcraft_doc::props::ParaProps,
+    props: warkah_doc::props::ParaProps,
     mark: CharProps,
     /// Which resolved formatting ([`FmtState::generation`]) the last character came from, while
     /// the last run is still the one it extended: the same generation means equal properties.

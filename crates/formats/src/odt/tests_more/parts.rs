@@ -110,8 +110,8 @@ fn parts_with_hostile_names_are_not_written() {
 fn who_changed_the_document_last_and_when_round_trip() {
     // meta.xml: the author (`meta:initial-creator`), who changed it last (`dc:creator`), when
     // (`dc:date`) and how often it was saved (`meta:editing-cycles`).
-    let mut d = wordcraft_doc::Document::new();
-    d.body = vec![wordcraft_doc::para_block(wordcraft_doc::Paragraph::with_text("x", Default::default()))];
+    let mut d = warkah_doc::Document::new();
+    d.body = vec![warkah_doc::para_block(warkah_doc::Paragraph::with_text("x", Default::default()))];
     d.core.creator = "Ada".into();
     d.core.last_modified_by = "Grace".into();
     d.core.created = "2026-01-02T03:04:05Z".into();

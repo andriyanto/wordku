@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-update"
+name = "warkah-update"
 description = "WordKu's release checking, downloading, installing and self-updating (its own copy of craft-libs' craft-update)"
 version.workspace = true
 edition.workspace = true

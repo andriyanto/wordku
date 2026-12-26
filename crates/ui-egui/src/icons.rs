@@ -1771,9 +1771,9 @@ impl ThenLines for () {
 }
 
 /// Draw an Insert › Icons library icon into `r` in `c`, from the same path data the inserted
-/// picture is rendered from (`wordcraft_render::icon_lib`).
-pub fn library(p: &Painter, r: Rect, icon: &wordcraft_render::icon_lib::Icon, c: Color32) {
-    use wordcraft_render::icon_lib::{GRID, STROKE};
+/// picture is rendered from (`warkah_render::icon_lib`).
+pub fn library(p: &Painter, r: Rect, icon: &warkah_render::icon_lib::Icon, c: Color32) {
+    use warkah_render::icon_lib::{GRID, STROKE};
     let s = r.width().min(r.height()) / GRID;
     let o = r.center() - vec2(GRID / 2.0 * s, GRID / 2.0 * s);
     let stroke = Stroke::new(STROKE * s, c);

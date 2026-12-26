@@ -1,6 +1,6 @@
 ## About this repository
 
-This is `andriyanto/wordku`: **WordKu**, developed on its own by its owner (it was called WordCraft until 20 November 2026; the code's package and crate names still are `wordcraft` and `wordcraft-*`, and the programs are `wordku` and `wordku-cli`), from a copy of [`storytold/wordcraft`](https://github.com/storytold/wordcraft) at commit `118eb8a` (11 November 2026). It does not track the original and is not bound by the original project's house rules; the rules below are this repository's own. What has changed since the copy, and why, is in [`docs/technical-note-changes.md`](docs/technical-note-changes.md).
+This is `andriyanto/wordku`: **WordKu**, developed on its own by its owner (it was called WordCraft until 20 November 2026; since 26 December 2026 the code's package and crate names are `warkah` and `warkah-*`, they were `wordcraft` and `wordcraft-*`; the programs still are `wordku` and `wordku-cli`), from a copy of [`storytold/wordcraft`](https://github.com/storytold/wordcraft) at commit `118eb8a` (11 November 2026). It does not track the original and is not bound by the original project's house rules; the rules below are this repository's own. What has changed since the copy, and why, is in [`docs/technical-note-changes.md`](docs/technical-note-changes.md).
 
 WordKu's own licence is `GPL-3.0-or-later` since 24 December 2026 (it was `MIT OR Apache-2.0`); what that covers, and which notices of the original must stay, is in [`docs/licensing.md`](docs/licensing.md). The allowlist below is for dependencies and assets, and is not widened by it.
 
@@ -26,7 +26,7 @@ WordKu's own licence is `GPL-3.0-or-later` since 24 December 2026 (it was `MIT O
 3. **Assets and fonts.** Every asset is original or suitably licensed, and is recorded in `ATTRIBUTION.md` in the same change. Font files are not kept in this repository.
 4. **Rust only.** No handwritten JavaScript or TypeScript, and no Tauri, Electron or webview shell. WordKu is built for Windows, macOS and Linux; there is no web build (it was removed on 23 December 2026).
 5. **Time goes through `jiff`.** Do not hand-roll calendar conversion. (It was `chrono` until 20 November 2026, when chrono was declared unmaintained, RUSTSEC-2026-0543.)
-6. **The output must not change by accident.** A change meant to save time or memory is compared with the build before it: rendered pages and conversions byte for byte, and for the layout, against the document laid out from scratch (`wordcraft_layout::verify_against_full`).
+6. **The output must not change by accident.** A change meant to save time or memory is compared with the build before it: rendered pages and conversions byte for byte, and for the layout, against the document laid out from scratch (`warkah_layout::verify_against_full`).
 
 ## Licence allowlist
 
@@ -87,8 +87,8 @@ People trust WordCraft with their writing; a crash loses their work. **This outr
 | L4 | `engine` | Session, undo, **command registry**, Word feature catalog, samples, I/O dispatch |
 | L5 | `mcp` | MCP server (headless or bridged to the app) |
 | L6 | `ui-egui` | Word-style egui front end (swappable) |
-| apps | `apps/wordcraft`, `apps/wordcraft-cli` | binaries |
-| vendor | `craft-proof` (a copy of craft-libs' in `vendor/craft-libs`, used as `wordcraft-proof`, sits at L1) | proofing: spelling, grammar, hyphenation; its word lists and patterns are craft-i18n's `language-data/` (`CRAFT_I18N_DIR`) |
+| apps | `apps/warkah`, `apps/warkah-cli` | binaries |
+| vendor | `craft-proof` (a copy of craft-libs' in `vendor/craft-libs`, used as `warkah-proof`, sits at L1) | proofing: spelling, grammar, hyphenation; its word lists and patterns are craft-i18n's `language-data/` (`CRAFT_I18N_DIR`) |
 
 - **Everything is a command.** User-visible behaviour = a `CommandSpec` in `crates/engine/src/cmd/*.rs` (id, label, ribbon location, shortcut, params doc, `enabled`, `run`) + tests. UI-only commands (`ui.*`) live in `crates/ui-egui/src/lib.rs`. The ribbon, shortcuts, command search, CLI, control channel and MCP all dispatch by id. Programmatic calls never open dialogs.
 - **Parity is measured:** `crates/engine/src/catalog.rs` lists Word's ribbon/menu features with command ids. `cargo xtask parity` writes `docs/parity-checklist.md`; a test enforces a floor that only rises. Implement missing ids to raise it.
@@ -102,9 +102,9 @@ Before every commit: `cargo xtask ci` (fmt, clippy -D warnings, tests, assets, l
 Typing, Enter, Backspace, Tab, lists, AutoCorrect and AutoFormat follow Word's observed behaviour in [`docs/typing-parity.md`](docs/typing-parity.md), pinned by `crates/engine/src/tests/typing.rs` (keys go through the same commands as the keyboard). Change behaviour, doc and tests together; a typing fix lands with a test there. Compare headlessly (`ui_shot`); don't drive GUIs with keystrokes on the shared machine.
 
 ## Running and looking at the app
-- `cargo run --release -p wordcraft -- --sample --control 7981` (sample document + control channel).
+- `cargo run --release -p warkah -- --sample --control 7981` (sample document + control channel).
 - Drive it with JSON lines on `127.0.0.1:7981`, each with the window's key from `~/.config/wordku/control-key.local-7981` (macOS: `~/Library/Application Support/WordKu/`), e.g. `{"id":1,"key":"…","method":"engine.execute","params":{"command":"text.insert","params":{"text":"Hello"}}}` then `{"id":2,"key":"…","method":"ui.screenshot","params":{"path":"/tmp/shot.png"}}`. Methods: `crates/ui-egui/src/control.rs`; docs: `docs/control-protocol.md` (Keys).
-- **Headless window screenshots** (no focus stealing, works with a locked screen): `cargo run --release -p wordcraft-ui-egui --example ui_shot -- script.jsonl` (see the example's header).
+- **Headless window screenshots** (no focus stealing, works with a locked screen): `cargo run --release -p warkah-ui-egui --example ui_shot -- script.jsonl` (see the example's header).
 - **For UI work, look at the result** (screenshot, read the PNG) and compare with Word side by side.
 - CLI: `wordku-cli convert in.docx out.pdf`, `wordku-cli run --template sample --cmd 'select.text={"text":"Studio"}' --cmd format.bold --save out.docx`, `wordku-cli commands`, `wordku-cli parity`, `wordku-cli transcribe meeting.m4a --model light --download --times` (speech to text; the model is fetched only with `--download`).
 - MCP: `wordku-cli mcp` (headless) or `wordku-cli mcp --connect 127.0.0.1:7981` (drives the running app). See `docs/mcp.md`.

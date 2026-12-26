@@ -20,9 +20,9 @@ pub(super) enum GalleryUse {
 /// `rect`: its own outline, from the geometry it is drawn with on the page.
 pub(crate) fn paint_shape(painter: &egui::Painter, rect: egui::Rect, name: &str, stroke: egui::Stroke) {
     use egui::pos2;
-    use wordcraft_doc::graphic::PathSeg;
-    use wordcraft_doc::para::ShapeKind;
-    let Ok((kind, preset)) = wordcraft_engine::cmd::objects::named_shape(name) else { return };
+    use warkah_doc::graphic::PathSeg;
+    use warkah_doc::para::ShapeKind;
+    let Ok((kind, preset)) = warkah_engine::cmd::objects::named_shape(name) else { return };
     // A frame of a shape's usual proportions, in the middle of the tile: upright for the
     // shapes that point up or down.
     let (w, h) = if crate::shape_pen::upright(name) {
@@ -39,10 +39,10 @@ pub(crate) fn paint_shape(painter: &egui::Painter, rect: egui::Rect, name: &str,
         painter.line_segment([at(0.0, h), at(w, 0.0)], stroke);
         return;
     }
-    let drawn = preset.as_deref().and_then(|p| wordcraft_doc::preset::outline(p, w, h));
+    let drawn = preset.as_deref().and_then(|p| warkah_doc::preset::outline(p, w, h));
     let Some(segs) = drawn else {
         // Its kind's outline; a rectangle's is its frame.
-        let unit = wordcraft_doc::wrap::shape_outline(kind, w, h, None).unwrap_or_else(|| vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        let unit = warkah_doc::wrap::shape_outline(kind, w, h, None).unwrap_or_else(|| vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
         painter.add(egui::Shape::closed_line(unit.into_iter().map(|(x, y)| at(x * w, y * h)).collect(), stroke));
         if kind == ShapeKind::FlowchartOr {
             painter.line_segment([at(w / 2.0, 0.0), at(w / 2.0, h)], stroke);
@@ -105,12 +105,12 @@ pub(super) fn shape_gallery(ui: &mut Ui, app: &mut WordApp) {
     shape_gallery_for(ui, app, GalleryUse::Draw);
 }
 
-/// The shapes of [`wordcraft_doc::preset::LIBRARY`] as a grid of drawn tiles under their groups'
+/// The shapes of [`warkah_doc::preset::LIBRARY`] as a grid of drawn tiles under their groups'
 /// headings (#4349), each named by its tooltip.
 pub(super) fn shape_gallery_for(ui: &mut Ui, app: &mut WordApp, usage: GalleryUse) {
     use crate::theme::Tokens;
     use egui::{Rect, Sense, vec2};
-    use wordcraft_doc::preset::{LIBRARY, ShapeGroup};
+    use warkah_doc::preset::{LIBRARY, ShapeGroup};
     let t = Tokens::get(ui.ctx());
     let command = if usage == GalleryUse::Draw { "insert.shape" } else { "shape.change" };
     let enabled = crate::widgets::enabled(app, command);
@@ -231,7 +231,7 @@ pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
                     // This session's building blocks, then the document's own Quick Parts.
                     let mut parts: Vec<String> = app.session.building_blocks.keys().cloned().collect();
                     let mut seen: std::collections::HashSet<String> = parts.iter().cloned().collect();
-                    let glossary = app.session.doc.glossary.iter().filter(|e| e.gallery == wordcraft_doc::QUICK_PARTS_GALLERY);
+                    let glossary = app.session.doc.glossary.iter().filter(|e| e.gallery == warkah_doc::QUICK_PARTS_GALLERY);
                     parts.extend(glossary.filter(|e| seen.insert(e.name.clone())).map(|e| e.name.clone()));
                     for name in parts {
                         if ui.button(&name).clicked() {
@@ -305,7 +305,7 @@ pub(super) fn drop_cap_payload(position: &str) -> serde_json::Value {
 /// Insert › Drop Cap's menu (#2601): None, Dropped and In margin (the current one checked),
 /// then the Drop Cap dialog.
 fn drop_cap_items(ui: &mut Ui, app: &mut WordApp) {
-    let state = wordcraft_engine::cmd::insert::drop_cap_state(&app.session);
+    let state = warkah_engine::cmd::insert::drop_cap_state(&app.session);
     for (label, v) in [("None", "none"), ("Dropped", "dropped"), ("In margin", "margin")] {
         mi_check(ui, app, label, state.position == v, "insert.dropCap", drop_cap_payload(v));
     }

@@ -3,8 +3,8 @@
 //! (`local-table`, labels in the first row and column), each series pointing at its column, its
 //! colour the theme accent WordCraft draws it in.
 
-use wordcraft_doc::Rgb;
-use wordcraft_doc::chart::{ChartSpec, ChartType, LegendPos};
+use warkah_doc::Rgb;
+use warkah_doc::chart::{ChartSpec, ChartType, LegendPos};
 
 use super::drawing::{Place, placement};
 use super::{Writer, pt, x};

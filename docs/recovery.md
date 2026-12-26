@@ -104,9 +104,9 @@ dialogs.
 `ui.recoveryDiscard={"id":"id"}` opens confirmation; `{"answer":"discard"}` or
 `{"answer":"cancel"}` answers it.
 
-Focused tests are `cargo test -p wordcraft-engine recovery`,
-`cargo test -p wordcraft-engine --test it recovery_format::`, and
-`cargo test -p wordcraft-ui-egui recovery`. They cover lifecycle, preservation, original-file
+Focused tests are `cargo test -p warkah-engine recovery`,
+`cargo test -p warkah-engine --test it recovery_format::`, and
+`cargo test -p warkah-ui-egui recovery`. They cover lifecycle, preservation, original-file
 protection, failed writes, corruption, locks, password cleanup and the actual recovery buttons.
 The contribution also uses a native SIGKILL/restart replay in temporary profiles for both new
 drafts and edited existing files. It uses synthetic inputs and hashes the original before and

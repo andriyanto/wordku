@@ -1,14 +1,14 @@
 //! The slides of a presentation, drawn: the same ones `presentation.create` writes as a
-//! PowerPoint file ([`wordcraft_formats::pptx`]), for looking at them in the app and for a PDF.
+//! PowerPoint file ([`warkah_formats::pptx`]), for looking at them in the app and for a PDF.
 //! What is on which slide and how large is the file's plan ([`pptx::plan`]); here each line of
 //! text is broken and set in the font at hand.
 
-use wordcraft_doc::{Document, Rgb};
-use wordcraft_formats::pptx::fit::{self, Page, Table};
-use wordcraft_formats::pptx::{self, Deck, FONT, colour};
-use wordcraft_geom::Rect;
-use wordcraft_layout::display::{Draw, PlainLine};
-use wordcraft_render::{RenderOptions, Rendered};
+use warkah_doc::{Document, Rgb};
+use warkah_formats::pptx::fit::{self, Page, Table};
+use warkah_formats::pptx::{self, Deck, FONT, colour};
+use warkah_geom::Rect;
+use warkah_layout::display::{Draw, PlainLine};
+use warkah_render::{RenderOptions, Rendered};
 
 /// A slide's size in points.
 pub const WIDTH: f32 = fit::WIDTH;
@@ -43,12 +43,12 @@ impl Slides {
     pub fn render(&self, index: usize, width: u32) -> Option<Rendered> {
         let (w, h, draws) = self.pages.get(index)?;
         let scale = width.clamp(16, 7680) as f32 / w;
-        Some(wordcraft_render::render_items(&Document::new(), draws, Rect::new(0.0, 0.0, *w, *h), scale, &RenderOptions::default()))
+        Some(warkah_render::render_items(&Document::new(), draws, Rect::new(0.0, 0.0, *w, *h), scale, &RenderOptions::default()))
     }
 
     /// The slides as a PDF, one on a page.
     pub fn pdf(&self) -> Result<Vec<u8>, String> {
-        wordcraft_pdf::export_drawn(&self.pages, &self.title).map_err(|e| e.to_string())
+        warkah_pdf::export_drawn(&self.pages, &self.title).map_err(|e| e.to_string())
     }
 }
 
@@ -192,7 +192,7 @@ fn table(out: &mut Vec<Draw>, t: &Table, under: f32) {
 
 #[cfg(test)]
 mod tests {
-    use wordcraft_formats::pptx::{Point, Slide};
+    use warkah_formats::pptx::{Point, Slide};
 
     use super::*;
 

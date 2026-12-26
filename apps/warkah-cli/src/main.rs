@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
-use wordcraft_engine::Session;
+use warkah_engine::Session;
 
 const USAGE: &str = "\
 wordku-cli — WordCraft from the command line
@@ -119,11 +119,11 @@ fn open(path: &Path, password: Option<&str>) -> Result<Session, Failure> {
     // A file that gives no page size (HTML, Markdown, plain text) opens on the system region's
     // paper, as in the app: A4 in Italy, Letter in the US (#1381).
     let region = system_region();
-    let (doc, encrypted) = wordcraft_engine::io::open_path_in(path, password, &region).map_err(engine_error)?;
+    let (doc, encrypted) = warkah_engine::io::open_path_in(path, password, &region).map_err(engine_error)?;
     let mut s = session(doc);
     s.path = Some(path.into());
     if encrypted {
-        s.password = password.map(wordcraft_engine::io::Password::new);
+        s.password = password.map(warkah_engine::io::Password::new);
     }
     Ok(s)
 }
@@ -208,20 +208,20 @@ fn positional_indices(args: &[String], specs: &[OptionSpec]) -> Vec<usize> {
 
 /// A headless session in the system region: every way the CLI starts one gives `file.new` the
 /// same paper (#1381).
-fn session(doc: wordcraft_doc::Document) -> Session {
+fn session(doc: warkah_doc::Document) -> Session {
     let mut s = Session::new(doc);
     s.system_region = system_region();
     s
 }
 
 /// The system region, read as the app reads it (locale variables, else the platform's locale).
-fn system_region() -> wordcraft_engine::Region {
-    wordcraft_engine::Region::from_locale_vars(|name| std::env::var(name).ok(), sys_locale::get_locale)
+fn system_region() -> warkah_engine::Region {
+    warkah_engine::Region::from_locale_vars(|name| std::env::var(name).ok(), sys_locale::get_locale)
 }
 
 /// The body text for `text`: the plain-text export, so list items keep their bullet or number label.
-fn listed_text(doc: &wordcraft_doc::Document) -> Result<String, String> {
-    let bytes = wordcraft_engine::io::save_bytes("out.txt", doc)?;
+fn listed_text(doc: &warkah_doc::Document) -> Result<String, String> {
+    let bytes = warkah_engine::io::save_bytes("out.txt", doc)?;
     Ok(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
 }
 
@@ -319,7 +319,7 @@ fn validate_options(command: &str, args: &[String], specs: &[OptionSpec]) -> Res
 fn automation_roots(
     command: &str,
     args: &[String],
-) -> Result<(Option<std::sync::Arc<wordcraft_engine::file_access::AutomationRoots>>, Vec<String>), String> {
+) -> Result<(Option<std::sync::Arc<warkah_engine::file_access::AutomationRoots>>, Vec<String>), String> {
     let mut found = automation_args::AutomationArgs::new(None, None);
     let mut left = Vec::new();
     let mut it = args.iter().cloned();
@@ -328,7 +328,7 @@ fn automation_roots(
             left.push(arg);
         }
     }
-    let roots = wordcraft_engine::file_access::AutomationRoots::new(found.read_root.as_deref(), found.write_root.as_deref())
+    let roots = warkah_engine::file_access::AutomationRoots::new(found.read_root.as_deref(), found.write_root.as_deref())
         .map_err(|e| format!("{command}: {e}"))?;
     Ok((roots, left))
 }
@@ -378,15 +378,15 @@ const MCP_OPTIONS: &[OptionSpec] = &[
 /// an agent steered by what a document says can't reach the rest of the user's files; only
 /// `--allow-all-files` (`allow_all`) leaves the server unconfined.
 fn headless_roots(
-    named: Option<std::sync::Arc<wordcraft_engine::file_access::AutomationRoots>>,
+    named: Option<std::sync::Arc<warkah_engine::file_access::AutomationRoots>>,
     allow_all: bool,
     cwd: &std::path::Path,
-) -> Result<Option<std::sync::Arc<wordcraft_engine::file_access::AutomationRoots>>, String> {
+) -> Result<Option<std::sync::Arc<warkah_engine::file_access::AutomationRoots>>, String> {
     match named {
         Some(_) if allow_all => Err("mcp: --allow-all-files cannot be combined with --automation-read-root or --automation-write-root".into()),
         Some(roots) => Ok(Some(roots)),
         None if allow_all => Ok(None),
-        None => wordcraft_engine::file_access::AutomationRoots::new(Some(cwd), Some(cwd)),
+        None => warkah_engine::file_access::AutomationRoots::new(Some(cwd), Some(cwd)),
     }
 }
 const ZOTERO_OPTIONS: &[OptionSpec] = &[
@@ -464,8 +464,8 @@ fn valid_connect_addr(addr: &str) -> bool {
 /// shows (each line of the report as `wordku-cli: …`, then its JSON on one line, from
 /// `file.strictReport` for `page` of a page image, else the PDF); any other error is an ordinary
 /// failure.
-fn refusal(s: &mut Session, e: wordcraft_engine::CmdError, markup: bool, page: Option<u64>) -> Failure {
-    if !matches!(&e, wordcraft_engine::CmdError::Failed(m) if m.starts_with("strict: ")) {
+fn refusal(s: &mut Session, e: warkah_engine::CmdError, markup: bool, page: Option<u64>) -> Failure {
+    if !matches!(&e, warkah_engine::CmdError::Failed(m) if m.starts_with("strict: ")) {
         return engine_error(e);
     }
     let mut params = json!({"markup": markup});
@@ -486,7 +486,7 @@ fn refusal(s: &mut Session, e: wordcraft_engine::CmdError, markup: bool, page: O
 
 /// The report's human lines, from its JSON (the engine's `StrictReport::lines`).
 fn report_lines(json: &Value) -> Vec<String> {
-    wordcraft_engine::strict::lines_from_json(json)
+    warkah_engine::strict::lines_from_json(json)
 }
 
 /// `convert <in> <out>`: `rest` is the command line after `convert`, `open` opens the input.
@@ -628,7 +628,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                 // `file.new` opens beside the session's first document, which is then closed: the
                 // run starts with one open document.
                 (None, t) => {
-                    let mut s = session(wordcraft_doc::Document::new());
+                    let mut s = session(warkah_doc::Document::new());
                     let first = s.document_id();
                     let params = t.map_or_else(|| json!({}), |t| json!({"template": t}));
                     s.run("file.new", &params).map_err(engine_error)?;
@@ -676,7 +676,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                     return Err(format!("{out}: is a folder, not a file").into());
                 }
                 if !out.to_ascii_lowercase().ends_with(".png") {
-                    wordcraft_engine::io::save_bytes(out, &s.doc).map_err(engine_error)?;
+                    warkah_engine::io::save_bytes(out, &s.doc).map_err(engine_error)?;
                 }
             }
             for out in outputs {
@@ -699,7 +699,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
         }
         "commands" => {
             validate_options("commands", &rest, COMMANDS_OPTIONS)?;
-            let s = session(wordcraft_doc::Document::new());
+            let s = session(warkah_doc::Document::new());
             if rest.iter().any(|a| a == "--json") {
                 let list = serde_json::to_string_pretty(&s.registry.describe()).unwrap_or_default();
                 write_stdout(|o| writeln!(o, "{list}"))
@@ -714,8 +714,8 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
         }
         "parity" => {
             validate_options("parity", &rest, PARITY_OPTIONS)?;
-            let s = session(wordcraft_doc::Document::new());
-            let p = wordcraft_engine::catalog::parity(&s.registry);
+            let s = session(warkah_doc::Document::new());
+            let p = warkah_engine::catalog::parity(&s.registry);
             if rest.iter().any(|a| a == "--markdown") {
                 write_stdout(|o| write!(o, "{}", parity_markdown(&p)))
             } else {
@@ -734,7 +734,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                         .into(),
                 );
             }
-            let backend: Box<dyn wordcraft_mcp::Backend> = match connect {
+            let backend: Box<dyn warkah_mcp::Backend> = match connect {
                 // The app's user name is the person's own setting; don't rewrite it from a flag.
                 Some(_) if author.is_some() => {
                     return Err("mcp: --author applies to the headless server; with --connect, run file.setAuthor".into());
@@ -745,7 +745,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                     if !valid_connect_addr(&addr) {
                         return Err(format!("mcp: --connect needs HOST:PORT with a numeric port, got `{addr}`").into());
                     }
-                    match wordcraft_mcp::Remote::connect(&addr) {
+                    match warkah_mcp::Remote::connect(&addr) {
                         Ok(remote) => {
                             eprintln!("wordku-cli mcp: connected to WordKu at {addr}");
                             if let Some(w) = remote.key_warning() {
@@ -758,19 +758,19 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                         // (#4078).
                         Err(e) => {
                             eprintln!("wordku-cli mcp: WordKu is not reachable at {addr} yet ({e}); will retry on each call");
-                            Box::new(wordcraft_mcp::Remote::lazy(&addr))
+                            Box::new(warkah_mcp::Remote::lazy(&addr))
                         }
                     }
                 }
                 None => {
-                    let mut headless = wordcraft_mcp::Headless::default();
+                    let mut headless = warkah_mcp::Headless::default();
                     let roots = headless_roots(roots, allow_all, &std::env::current_dir()?)?;
                     if roots.is_none() {
                         eprintln!("wordku-cli: files not confined (--allow-all-files): the agent's commands can read and write any file you can");
                     }
                     if let Some(roots) = roots {
                         // Every thread of this process, not only the server's: nothing reaches past the roots.
-                        wordcraft_engine::file_access::confine_process(roots.clone());
+                        warkah_engine::file_access::confine_process(roots.clone());
                         let show = |root: Option<&std::path::Path>| root.map_or_else(|| "none".to_string(), |r| r.display().to_string());
                         eprintln!("wordku-cli: files confined: read root {}, write root {}", show(roots.read_root()), show(roots.write_root()));
                         headless = headless.with_automation_roots(Some(roots));
@@ -781,7 +781,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                     Box::new(headless)
                 }
             };
-            let mut server = wordcraft_mcp::Server::new(backend);
+            let mut server = warkah_mcp::Server::new(backend);
             let stdin = std::io::stdin();
             // A client that closes our stdout has hung up: `serve` returns BrokenPipe and we end cleanly.
             Ok(server.serve(stdin.lock(), std::io::stdout())?)
@@ -792,7 +792,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
             let (Some(name), Some(file)) = (paths.first(), paths.get(1)) else {
                 return Err(missing_argument());
             };
-            let command = wordcraft_zotero::Command::from_name(name).ok_or_else(|| format!("unknown Zotero command `{name}`\n\n{USAGE}"))?;
+            let command = warkah_zotero::Command::from_name(name).ok_or_else(|| format!("unknown Zotero command `{name}`\n\n{USAGE}"))?;
             let mut s = open(file, None)?;
             for spec in rest.iter().zip(rest.iter().skip(1)).filter(|(a, _)| *a == "--cmd").map(|(_, v)| v) {
                 let (id, params) = match spec.split_once('=') {
@@ -803,18 +803,18 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                 };
                 s.run(&id, &params).map_err(|e| engine_error(format!("{id}: {e}")))?;
             }
-            let mut opts = wordcraft_zotero::client::Options::default();
+            let mut opts = warkah_zotero::client::Options::default();
             if let Some(p) = arg_value(&rest, "--port") {
                 opts.addr.set_port(p.parse().map_err(|_| format!("bad port `{p}`"))?);
             }
             let trace = rest.iter().any(|a| a == "--trace");
-            let mut bridge = wordcraft_zotero::Bridge::new();
-            let mut host = wordcraft_zotero::Headless::default();
-            let out = wordcraft_zotero::client::run_command(&opts, command, &mut |call| {
+            let mut bridge = warkah_zotero::Bridge::new();
+            let mut host = warkah_zotero::Headless::default();
+            let out = warkah_zotero::client::run_command(&opts, command, &mut |call| {
                 let r = bridge.handle(&mut s, &mut host, call);
                 if trace {
                     eprintln!("← {} {}", escape_peer(&call.method), escape_peer(&clip(&Value::Array(call.args.clone()).to_string())));
-                    eprintln!("→ {}", escape_peer(&clip(&String::from_utf8_lossy(&wordcraft_zotero::wire::encode_reply(&r)))));
+                    eprintln!("→ {}", escape_peer(&clip(&String::from_utf8_lossy(&warkah_zotero::wire::encode_reply(&r)))));
                 }
                 r
             })
@@ -906,7 +906,7 @@ fn json_line_safe(json: &str) -> String {
 
 fn parity_markdown(p: &Value) -> String {
     let mut s = String::from(
-        "# WordCraft feature parity\n\nGenerated by `cargo xtask parity` (`wordcraft-cli parity --markdown`): the word-processor feature catalog (`crates/engine/src/catalog.rs`) compared with the live command registry.\n\n",
+        "# WordCraft feature parity\n\nGenerated by `cargo xtask parity` (`warkah-cli parity --markdown`): the word-processor feature catalog (`crates/engine/src/catalog.rs`) compared with the live command registry.\n\n",
     );
     s += &format!(
         "**{} of {} catalog features have commands ({}%).**\n\n| Tab | Live | Total |\n|---|---|---|\n",
@@ -934,8 +934,8 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // Language packs installed in the suite's font store are used; `proof.installPack` installs
     // only while the person has turned downloading on in the app.
-    wordcraft_engine::packs::use_font_store(false);
-    if let Some(source) = wordcraft_engine::packs::index_override() {
+    warkah_engine::packs::use_font_store(false);
+    if let Some(source) = warkah_engine::packs::index_override() {
         eprintln!("wordku-cli: Language packs come from a test source: {source}");
     }
     match run(&args) {

@@ -590,7 +590,7 @@ fn recipient_lists_in_legacy_and_utf16_encodings() {
 #[test]
 fn recipients_from_an_xls_workbook() {
     let row = |r: &[&str]| r.iter().map(|c| c.to_string()).collect::<Vec<_>>();
-    let book = wordcraft_formats::sheet::xls_fixture(&[(
+    let book = warkah_formats::sheet::xls_fixture(&[(
         "收件人",
         vec![row(&["姓名", "城市", "数量"]), row(&["张三", "北京", "12"]), row(&["李四", "上海", "2"])],
     )])

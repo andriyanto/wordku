@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-docx"
+name = "warkah-docx"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,8 +9,8 @@ description = "WordCraft DOCX (OOXML WordprocessingML) reader and writer"
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-geom = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-geom = { workspace = true }
 quick-xml = { workspace = true }
 zip = { workspace = true }
 thiserror = { workspace = true }
@@ -31,7 +31,7 @@ zeroize = { workspace = true }
 getrandom = { workspace = true, features = ["wasm_js"] }
 
 [dev-dependencies]
-wordcraft-doc = { workspace = true, features = ["test-support"] }
+warkah-doc = { workspace = true, features = ["test-support"] }
 serde_json = { workspace = true }
 proptest = { workspace = true }
 image = { workspace = true }

@@ -6,7 +6,7 @@
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSWindowButton};
-use wordcraft_ui_egui::chrome::MacTitleBar;
+use warkah_ui_egui::chrome::MacTitleBar;
 
 /// The title bar around the app window's traffic lights, or `None` before the window exists or
 /// when AppKit has no zoom button to measure (the caller keeps the standard layout).
