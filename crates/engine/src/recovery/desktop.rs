@@ -113,10 +113,12 @@ fn read_snapshot(path: &Path) -> Result<Snapshot, String> {
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("not a regular recovery file".into());
     }
-    let s: Snapshot = serde_json::from_reader(BufReader::new(file.take(MAX_BYTES + 1))).map_err(|e| e.to_string())?;
+    let mut s: Snapshot = serde_json::from_reader(BufReader::new(file.take(MAX_BYTES + 1))).map_err(|e| e.to_string())?;
     if s.version != 1 || !id_ok(&s.info.id) {
         return Err("unsupported recovery file".into());
     }
+    // A copy WordKu wrote names its bookkeeping the old way.
+    warkah_docx::adopt_old_bookkeeping(&mut s.document);
     Ok(s)
 }
 impl Store {

@@ -1838,3 +1838,28 @@ after every command were read.
 - The original project's notices (`NOTICE`, `docs/licensing.md`), this note's earlier sections
   and `vendor/` keep the old names: they are history or someone else's code.
 - `printing.yml` names the packages it tests, so it changes with them, in this pull request.
+
+## 91. The names written into documents are warkah's; WordKu's are still read (26 December 2026)
+
+- What this program writes into a file under a name of its own now says warkah. Each old name
+  is still read, so a document written by WordKu 2.1.0 or earlier opens as before; the old
+  names are never written.
+
+| What | Written now | Still read |
+|---|---|---|
+| A formula's hidden bookmark in `.docx` | `_WarkahFormula1`… | `_WordKuFormula1`… |
+| The document's formula settings (a custom property) | `WarkahFormula` | `WordKuFormula` |
+| A canvas's millimetre paper (`wpc:extLst`) | `urn:warkah:canvas-grid`, `<wk:grid xmlns:wk="urn:warkah:canvas">` | `urn:wordku:canvas-grid`, `<wku:grid>` |
+| A canvas's turn and flips (`wpc:extLst`) | `urn:warkah:canvas-xfrm` | `urn:wordcraft:canvas-xfrm` |
+| Arrow and dash definitions in `.odt` | `Warkah_20_Arrow`, `Warkah_20_…` | any name (the reader goes by the definition) |
+| MCP resources | `warkah://document`, `warkah://commands` | `wordcraft://…` |
+
+- A change to the formula settings of a WordKu file writes them under the new name and removes
+  the old property, so the file never carries both.
+- In memory, the bookkeeping kept beside a document (`Document::passthrough`) is `warkah:…`; it
+  was `wordcraft:…`. It is not written into `.docx`, but a recovery copy holds it, so a copy
+  WordKu wrote is renamed when it is read (`warkah_docx::adopt_old_bookkeeping`). A part in a
+  file that is named like either is still refused.
+- The other way round is lost: WordKu 2.1.0 opening a file this program wrote sees ordinary
+  equations and an ordinary, unturned canvas, since it does not know the new names.
+- The speech-dispatcher client name is `user:warkah:read-aloud`.

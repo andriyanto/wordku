@@ -107,9 +107,9 @@ pub(crate) struct Reader<'p> {
     pub comment_map: HashMap<String, u32>,
     pub comments_ended: HashSet<u32>,
     pub bookmarks: HashMap<String, String>,
-    /// Between a formula's bookmarks (`_WordKuFormula…`): display equations read are formulas.
+    /// Between a formula's bookmarks (`_WarkahFormula…`): display equations read are formulas.
     pub in_formula: bool,
-    /// The settings in the name of the formula bookmark open (`_WordKuFormula4_D2`).
+    /// The settings in the name of the formula bookmark open (`_WarkahFormula4_D2`).
     pub formula_format: warkah_doc::math::FormulaFormat,
     /// The file's ids of the formula bookmarks open, so their ends are known (bounded).
     pub formula_ids: HashSet<String>,

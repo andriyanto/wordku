@@ -159,12 +159,12 @@ impl Reader<'_> {
         }
     }
 
-    /// Reads a formula's bookmark (`_WordKuFormula…`, written around a formula's equation): its
+    /// Reads a formula's bookmark (`_WarkahFormula…`, or `_WordKuFormula…` in a file WordKu wrote, written around a formula's equation): its
     /// start opens the formula, its end closes it. False for any other marker.
     pub(super) fn formula_mark(&mut self, e: &El) -> bool {
         let id = e.attr("w:id").map(str::trim).unwrap_or("");
         match e.name.as_str() {
-            "w:bookmarkStart" if e.attr("w:name").is_some_and(|n| n.trim().starts_with(crate::write::math::FORMULA_BOOKMARK)) => {
+            "w:bookmarkStart" if e.attr("w:name").is_some_and(crate::write::math::is_formula_bookmark) => {
                 if self.formula_ids.len() < 100_000 {
                     self.formula_ids.insert(id.to_string());
                 }

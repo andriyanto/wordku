@@ -28,8 +28,11 @@ list_documents gives their ids, and `doc` on execute, batch and the other docume
 without switching.";
 
 /// Resource URIs.
-pub const DOC_URI: &str = "wordcraft://document";
-pub const COMMANDS_URI: &str = "wordcraft://commands";
+pub const DOC_URI: &str = "warkah://document";
+pub const COMMANDS_URI: &str = "warkah://commands";
+/// The two resources as WordKu 2.1.0 and earlier named them: a client set up for it may still ask.
+const DOC_URI_OLD: &str = "wordcraft://document";
+const COMMANDS_URI_OLD: &str = "wordcraft://commands";
 
 /// Longest request line accepted on stdin.
 pub const MAX_REQUEST_LINE: usize = 1 << 20;
@@ -209,8 +212,8 @@ impl Server {
             "resources/read" => {
                 let uri = params.get("uri").and_then(Value::as_str).ok_or((INVALID_PARAMS, "missing `uri`".to_string()))?;
                 let v = match uri {
-                    DOC_URI => self.backend.call("document.inspect", json!({})),
-                    COMMANDS_URI => self.backend.call("engine.commands", json!({})),
+                    DOC_URI | DOC_URI_OLD => self.backend.call("document.inspect", json!({})),
+                    COMMANDS_URI | COMMANDS_URI_OLD => self.backend.call("engine.commands", json!({})),
                     _ => return Err((RESOURCE_NOT_FOUND, format!("resource not found: {uri}"))),
                 }
                 .map_err(|e| (INTERNAL_ERROR, e))?;

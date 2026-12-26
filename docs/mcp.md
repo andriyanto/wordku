@@ -211,7 +211,7 @@ window, so they work on the document on screen.
 `insert.picture` and `insert.icon` leave the caret after the new picture, so typing next doesn't
 replace it; Picture Format commands (`picture.*`, `arrange.*`) still act on it.
 
-Resources: `wordcraft://document` (inspect) and `wordcraft://commands`.
+Resources: `warkah://document` (inspect) and `warkah://commands` (`wordcraft://…`, their names in WordKu, still answer).
 
 The acceptance test `crates/mcp/src/tests.rs` writes a formatted document using MCP only.
 

@@ -508,13 +508,13 @@ impl Writer<'_> {
                 w.close("a:ext");
             }
             if let Some(g) = grid {
-                // A WordKu canvas: its millimetre paper (Word shows an ordinary canvas).
+                // One of our canvases: its millimetre paper (Word shows an ordinary canvas).
                 w.open("a:ext", &[("uri", crate::CANVAS_GRID_EXT)]);
                 let flag = |b: bool| if b { "1" } else { "0" };
                 w.empty(
-                    "wku:grid",
+                    "wk:grid",
                     &[
-                        ("xmlns:wku", crate::WORDKU_CANVAS_NS),
+                        ("xmlns:wk", crate::CANVAS_NS),
                         ("step", &g.step_mm().to_string()),
                         ("show", flag(g.show)),
                         ("snap", flag(g.snap)),

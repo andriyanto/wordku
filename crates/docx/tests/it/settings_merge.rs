@@ -130,8 +130,25 @@ fn unmodelled_settings_survive_a_save_and_owned_ones_follow_the_model() {
 fn settings_written_by_wordcraft_keep_no_original() {
     let doc = warkah_doc::Document::new();
     let back = warkah_docx::read(&warkah_docx::write(&doc).unwrap()).unwrap();
-    assert!(!back.passthrough.contains_key("wordcraft:settings.orig"), "{:?}", back.passthrough.keys());
+    assert!(!back.passthrough.contains_key("warkah:settings.orig"), "{:?}", back.passthrough.keys());
     assert_eq!(text(&save(&back), "word/settings.xml"), text(&save(&doc), "word/settings.xml"));
+}
+
+/// A recovery copy WordKu wrote names the bookkeeping `wordcraft:`. It is renamed, and a key that
+/// exists under both names keeps the new one's value.
+#[test]
+fn bookkeeping_named_the_old_way_is_adopted() {
+    let mut doc = warkah_doc::Document::new();
+    let bytes = |s: &str| std::sync::Arc::new(s.as_bytes().to_vec());
+    doc.passthrough.insert("wordcraft:settings.orig".into(), bytes("old settings"));
+    doc.passthrough.insert("wordcraft:app.kept".into(), bytes("old app"));
+    doc.passthrough.insert("warkah:app.kept".into(), bytes("new app"));
+    doc.passthrough.insert("word/media/image1.png".into(), bytes("a part"));
+    warkah_docx::adopt_old_bookkeeping(&mut doc);
+    let keys: Vec<&str> = doc.passthrough.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["warkah:app.kept", "warkah:settings.orig", "word/media/image1.png"]);
+    assert_eq!(doc.passthrough["warkah:settings.orig"].as_slice(), b"old settings");
+    assert_eq!(doc.passthrough["warkah:app.kept"].as_slice(), b"new app");
 }
 
 /// Gap #5: `w:doNotTrackMoves` (ECMA-376 §17.15.1.29) turns Track moves off; it is read, written
