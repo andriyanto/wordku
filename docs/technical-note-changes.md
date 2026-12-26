@@ -1753,3 +1753,18 @@ after every command were read.
   cannot run them.
 - The show is of what the agent made in this conversation. A `.pptx` from elsewhere is not opened,
   and changes made to the saved file in another program do not appear.
+
+## 85. A picked canvas symbol stays picked while an agent works elsewhere (26 December 2026)
+
+- Reported: with a request of the AI Agent running in the first document, a symbol on a canvas
+  in a second document could not be clicked.
+- The member of a canvas picked on its own (`Session::member`) was kept once for the session and
+  dropped on every change of the active document. For an agent at work in another document the
+  app goes there and back for each step (before note 83 through `Session::with_document`, since
+  then for each frame), so the click picked the symbol and the next frame lost it.
+- The pick is now the document's (`DocState`), swapped with it like the selection it belongs to,
+  and a window's when two windows show one document (`WindowView`); a view put back after the
+  document was edited from elsewhere drops it, as it drops the other things that only made
+  sense for the text it was taken from.
+- Seen while looking, not changed here: the last command (Repeat) and a macro being recorded are
+  still the session's, so an agent's commands in another document take part in both.

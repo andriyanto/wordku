@@ -26,6 +26,8 @@ pub struct WindowView {
     typing: Option<TypedWord>,
     math: Option<MathEdit>,
     also_selected: Vec<Pos>,
+    /// The Drawing Canvas member picked in this window.
+    member: Option<crate::cmd::canvas::CanvasMember>,
     column: Option<ColumnBlock>,
     column_mode: bool,
     widened: Option<Widened>,
@@ -72,6 +74,7 @@ impl Session {
             typing: self.typing.take(),
             math: self.math.take(),
             also_selected: take(&mut self.also_selected),
+            member: self.member.take(),
             column: self.column.take(),
             column_mode: take(&mut self.column_mode),
             widened: self.widened.take(),
@@ -98,6 +101,7 @@ impl Session {
             // An equation editing session is an input method's owner: the new window's is its own.
             math: self.math.clone().and_then(|m| Some(MathEdit { session: next_math_session()?, ..m })),
             also_selected: self.also_selected.clone(),
+            member: self.member.clone(),
             column: self.column.clone(),
             column_mode: self.column_mode,
             widened: self.widened.clone(),
@@ -126,6 +130,7 @@ impl Session {
             typing,
             math,
             also_selected,
+            member,
             column,
             column_mode,
             widened,
@@ -141,8 +146,9 @@ impl Session {
         self.page_hint = page_hint;
         self.column_mode = column_mode;
         self.math = math;
-        // A picked Drawing Canvas member (#2637) is not part of a view's saved selection.
-        self.member = None;
+        // A picked Drawing Canvas member (#2637) is the window's while the document is as the
+        // window left it; after an edit from elsewhere its index may be another member's.
+        self.member = member.filter(|_| current);
         if current {
             self.hf_return = hf_return;
             self.typing_open = typing_open;
