@@ -5,7 +5,7 @@
 //! one entry at a time, and a missing translation never fails a build, a test or a release.
 //!
 //! The catalogs live in [andriyanto/wordku-support](https://github.com/andriyanto/wordku-support)
-//! (`locales/<locale>/common.tsv` and `wordcraft.tsv`, copied from storytold/craft-i18n), not in
+//! (`locales/<locale>/common.tsv` and `warkah.tsv`, copied from storytold/craft-i18n), not in
 //! this repository. `build.rs` embeds them from `CRAFT_I18N_DIR` (CI and releases check out that
 //! repository at the SHA in `wordku-support.rev`); without it the build is English only. Lookup, fallback (`pt-br` → `pt` → English, app rows over shared
 //! ones), plurals, language names and locale matching are the `craft-i18n` crate's (craft-libs).
@@ -15,12 +15,12 @@
 //! catalog for it, and English otherwise. File ▸ Options ▸ Interface language picks one by hand.
 //!
 //! # Adding or changing a translation
-//! In wordku-support: add rows to `locales/<locale>/wordcraft.tsv` (craft-i18n's format); they
+//! In warkah-support: add rows to `locales/<locale>/warkah.tsv` (craft-i18n's format); they
 //! show here once `wordku-support.rev` moves to a commit that has them. A feature PR here adds the
 //! English only.
 //!
 //! # Adding a language
-//! 1. craft-i18n gets `locales/<code>/wordcraft.tsv` and the language's `@id language.name` row.
+//! 1. craft-i18n gets `locales/<code>/warkah.tsv` and the language's `@id language.name` row.
 //! 2. Add one row to [`LANGUAGES`]. Set its `editing_lang` only when `warkah-proof` can proof
 //!    the language (Polish: `pl-PL`): new documents are then written in it.
 //!
