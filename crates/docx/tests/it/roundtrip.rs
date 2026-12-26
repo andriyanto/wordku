@@ -1462,7 +1462,7 @@ fn rotated_drawing_canvas_round_trips() {
     let mut xml = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
     assert!(
-        xml.contains(r#"<wpc:extLst><a:ext uri="urn:wordcraft:canvas-xfrm"><a:xfrm rot="1800000" flipH="1"/></a:ext></wpc:extLst></wpc:wpc>"#),
+        xml.contains(r#"<wpc:extLst><a:ext uri="urn:warkah:canvas-xfrm"><a:xfrm rot="1800000" flipH="1"/></a:ext></wpc:extLst></wpc:wpc>"#),
         "{xml}"
     );
     assert_eq!(xml.matches("<wpc:extLst>").count(), 1, "{xml}");
@@ -1474,6 +1474,12 @@ fn rotated_drawing_canvas_round_trips() {
     assert!(canvas.is_some());
     assert_eq!(children.len(), 1);
     assert_eq!(children[0].obj.frame().unwrap().2.rot, 15.0);
+    // A file WordKu wrote names the extension the old way: its turn still comes back.
+    let old = xml.replace("urn:warkah:canvas-xfrm", "urn:wordcraft:canvas-xfrm");
+    assert!(old != xml);
+    let r = warkah_docx::read(&replace_part(&bytes, "word/document.xml", old.as_bytes())).expect("read");
+    let spins: Vec<(f32, bool, bool)> = paras(&r)[0].objects.iter().map(|o| o.frame().unwrap().2).map(|f| (f.rot, f.flip_h, f.flip_v)).collect();
+    assert_eq!(spins, [(30.0, true, false), (0.0, false, false)]);
 }
 
 /// A WordKu canvas (Insert › Canvas): its millimetre paper rides in our `wpc:extLst`
@@ -1504,7 +1510,7 @@ fn wordku_canvas_paper_round_trips() {
     std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
     assert!(
         xml.contains(
-            r#"<a:ext uri="urn:wordku:canvas-grid"><wku:grid xmlns:wku="urn:wordku:canvas" step="2.5" show="0" snap="1" snapStep="5"/></a:ext>"#
+            r#"<a:ext uri="urn:warkah:canvas-grid"><wk:grid xmlns:wk="urn:warkah:canvas" step="2.5" show="0" snap="1" snapStep="5"/></a:ext>"#
         ),
         "{xml}"
     );
@@ -1518,6 +1524,16 @@ fn wordku_canvas_paper_round_trips() {
     let bytes = replace_part(&bytes, "word/document.xml", hostile.as_bytes());
     let r = warkah_docx::read(&bytes).expect("read");
     assert_eq!(paras(&r)[0].objects[0].canvas_grid().map(|g| g.step), Some(10.0));
+    // A file WordKu wrote names the extensions the old way: the paper and the turn still come back.
+    let old = xml
+        .replace("urn:warkah:canvas-grid", "urn:wordku:canvas-grid")
+        .replace(r#"<wk:grid xmlns:wk="urn:warkah:canvas""#, r#"<wku:grid xmlns:wku="urn:wordku:canvas""#)
+        .replace("urn:warkah:canvas-xfrm", "urn:wordcraft:canvas-xfrm");
+    assert!(old.contains("wku:grid") && !old.contains("warkah"), "{old}");
+    let r = warkah_docx::read(&replace_part(&bytes, "word/document.xml", old.as_bytes())).expect("read");
+    let grids: Vec<Option<CanvasGrid>> = paras(&r)[0].objects.iter().map(|o| o.canvas_grid().copied()).collect();
+    assert_eq!(grids, [Some(paper), Some(CanvasGrid::default()), None]);
+    assert_eq!(paras(&r)[0].objects[1].frame().unwrap().2.rot, 90.0);
 }
 
 #[test]

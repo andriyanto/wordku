@@ -1188,6 +1188,25 @@ fn the_result_unit_can_be_chosen_and_set_back() {
     assert!(s.formula_overview().blocks[0][1].issue.is_some() || s.formula_issues[1].issue.is_some());
 }
 
+/// A file WordKu wrote keeps the document's formula settings under the old property name: they
+/// are read, and a change writes them under the new name and leaves no second copy.
+#[test]
+fn formula_settings_of_a_wordku_file_are_read_and_rewritten_under_the_new_name() {
+    let mut s = session();
+    block(&mut s, &["a:=12500/3", "a="]);
+    s.doc.custom_props.push(warkah_doc::CustomProp {
+        name: formula::SETTINGS_PROPERTY_OLD.into(),
+        kind: "lpwstr".into(),
+        value: "digits=1;notation=auto;thousands=0".into(),
+        ..Default::default()
+    });
+    assert_eq!((s.formula_settings().digits, s.formula_settings().thousands), (1, false), "read under the old name");
+    s.run("formula.settings", &json!({"digits": 2})).unwrap();
+    let props: Vec<(&str, &str)> = s.doc.custom_props.iter().map(|p| (p.name.as_str(), p.value.as_str())).collect();
+    assert_eq!(props, [(formula::SETTINGS_PROPERTY, "digits=2;notation=auto;thousands=0")]);
+    assert_eq!(s.formula_overview().blocks[0][1].text, "a = 4166.67");
+}
+
 #[test]
 fn the_documents_settings_and_a_formulas_own_change_its_result() {
     let mut s = session();

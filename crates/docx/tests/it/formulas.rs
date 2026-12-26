@@ -1,5 +1,5 @@
 //! Formulas (Insert › Formula) keep being formulas through DOCX: a hidden bookmark
-//! (`_WordKuFormula1`…) around the display equation marks them, and Word keeps hidden bookmarks.
+//! (`_WarkahFormula1`…, `_WordKuFormula1`… in a file WordKu wrote) around the display equation marks them, and Word keeps hidden bookmarks.
 //! The markup Word would write back is synthetic, from ECMA-376 §17.13.6 (bookmarks) and §22.1
 //! (math).
 
@@ -52,9 +52,9 @@ fn formulas_stay_formulas_through_save_and_open() {
     d.body.push(Block::Para(eq).into());
     let bytes = write(&d).unwrap();
     let xml = document_xml(&bytes);
-    assert!(xml.contains(r#"w:name="_WordKuFormula1"/><m:oMathPara><m:oMathParaPr><m:jc m:val="left"/>"#), "a formula starts at the left: {xml}");
-    assert!(xml.contains(r#"w:name="_WordKuFormula2"/>"#), "{xml}");
-    assert!(!xml.contains("_WordKuFormula3"), "the equation has no mark: {xml}");
+    assert!(xml.contains(r#"w:name="_WarkahFormula1"/><m:oMathPara><m:oMathParaPr><m:jc m:val="left"/>"#), "a formula starts at the left: {xml}");
+    assert!(xml.contains(r#"w:name="_WarkahFormula2"/>"#), "{xml}");
+    assert!(!xml.contains("_WarkahFormula3") && !xml.contains("_WordKuFormula"), "the equation has no mark: {xml}");
     assert!(xml.contains(r#"<m:jc m:val="center"/>"#), "a centred paragraph centres its formula: {xml}");
     let r = read(&bytes).unwrap();
     let got = equations(&r);

@@ -346,7 +346,9 @@ impl Reader<'_> {
     /// The canvas schema has no `a:xfrm` of its own (nor does the anchor), so a turned or
     /// flipped canvas keeps its turn in our `wpc:extLst` extension ([`CANVAS_SPIN_EXT`]).
     fn read_canvas(&mut self, sc: &mut StoryCtx, c: &El, rels: &Rels, w: f32, h: f32, mut float: Float) -> InlineObject {
-        let spin_ext = c.child("wpc:extLst").and_then(|l| l.els().find(|e| e.name == "a:ext" && e.attr("uri") == Some(crate::CANVAS_SPIN_EXT)));
+        let spin_ext = c
+            .child("wpc:extLst")
+            .and_then(|l| l.els().find(|e| e.name == "a:ext" && matches!(e.attr("uri"), Some(crate::CANVAS_SPIN_EXT | crate::CANVAS_SPIN_EXT_OLD))));
         float.set_spin(xfrm_spin(spin_ext));
         let solid = |e: Option<&El>| {
             e.and_then(|f| f.child("a:solidFill")).and_then(|f| f.child("a:srgbClr")).and_then(|c| c.attr("val")).and_then(Rgb::parse)
@@ -868,10 +870,14 @@ fn group_xfrm(sppr: Option<&El>) -> Xfrm {
     }
 }
 
-/// A WordKu canvas's millimetre paper, kept in our `wpc:extLst` extension ([`crate::CANVAS_GRID_EXT`]):
-/// `<wku:grid step="1" show="1" snap="1" snapStep="1"/>`. `None` for any other canvas.
+/// Our canvas's millimetre paper, kept in our `wpc:extLst` extension ([`crate::CANVAS_GRID_EXT`], or
+/// as WordKu wrote it, [`crate::CANVAS_GRID_EXT_OLD`]): `<wk:grid step="1" show="1" snap="1"
+/// snapStep="1"/>`. `None` for any other canvas.
 fn canvas_grid(c: &El) -> Option<warkah_doc::para::CanvasGrid> {
-    let ext = c.child("wpc:extLst")?.els().find(|e| e.name == "a:ext" && e.attr("uri") == Some(crate::CANVAS_GRID_EXT))?;
+    let ext = c
+        .child("wpc:extLst")?
+        .els()
+        .find(|e| e.name == "a:ext" && matches!(e.attr("uri"), Some(crate::CANVAS_GRID_EXT | crate::CANVAS_GRID_EXT_OLD)))?;
     let g = ext.els().find(|e| e.name.ends_with(":grid") || e.name == "grid");
     let mut grid = warkah_doc::para::CanvasGrid::default();
     if let Some(g) = g {

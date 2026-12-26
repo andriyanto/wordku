@@ -136,8 +136,11 @@ fn resources() {
     let mut s = Server::new(Box::new(Headless::default()));
     let l = call(&mut s, 1, "resources/list", json!({}));
     assert_eq!(l["result"]["resources"].as_array().unwrap().len(), 2);
-    let r = call(&mut s, 2, "resources/read", json!({"uri": "wordcraft://document"}));
-    assert!(r["result"]["contents"][0]["text"].as_str().unwrap().contains("blocks"));
+    for uri in ["warkah://document", "wordcraft://document"] {
+        let r = call(&mut s, 2, "resources/read", json!({"uri": uri}));
+        assert!(r["result"]["contents"][0]["text"].as_str().unwrap().contains("blocks"), "{uri}");
+    }
+    assert!(l["result"]["resources"].as_array().unwrap().iter().all(|r| r["uri"].as_str().unwrap().starts_with("warkah://")));
 }
 
 /// A backend standing in for a running app: it answers `ui.render` and `ui.screenshot` with a

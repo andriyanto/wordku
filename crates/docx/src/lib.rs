@@ -32,6 +32,7 @@ pub use crypt::{
 };
 pub use flat::{XmlKind, sniff_xml, write as write_flat};
 pub use fonts::{EmbeddedFont, embedded_fonts};
+pub use package::adopt_old_bookkeeping;
 pub use read::shape_style::preset_shape;
 pub use read::{AltChunk, ChunkImporter, ReadOptions, read};
 pub use smart_art::smart_art_items;
@@ -87,12 +88,16 @@ pub const WRONG_PASSWORD: &str = "the password is incorrect";
 /// The `a:ext` URI under a Drawing Canvas's `wpc:extLst` that holds its turn and flips as an
 /// `a:xfrm` (`rot`, `flipH`, `flipV`). Neither the canvas schema nor `wp:anchor` carries a
 /// transform, so this rides in the extension list Word and other readers skip.
-pub(crate) const CANVAS_SPIN_EXT: &str = "urn:wordcraft:canvas-xfrm";
-/// Our `wpc:extLst` extension that makes a Drawing Canvas a WordKu canvas with millimetre paper
-/// (`<wku:grid step show snap snapStep/>`). Word ignores it and shows an ordinary canvas.
-pub(crate) const CANVAS_GRID_EXT: &str = "urn:wordku:canvas-grid";
+pub(crate) const CANVAS_SPIN_EXT: &str = "urn:warkah:canvas-xfrm";
+/// [`CANVAS_SPIN_EXT`] as WordKu 2.1.0 and earlier wrote it. Still read, never written.
+pub(crate) const CANVAS_SPIN_EXT_OLD: &str = "urn:wordcraft:canvas-xfrm";
+/// Our `wpc:extLst` extension that makes a Drawing Canvas one of ours, with millimetre paper
+/// (`<wk:grid step show snap snapStep/>`). Word ignores it and shows an ordinary canvas.
+pub(crate) const CANVAS_GRID_EXT: &str = "urn:warkah:canvas-grid";
+/// [`CANVAS_GRID_EXT`] as WordKu 2.1.0 and earlier wrote it. Still read, never written.
+pub(crate) const CANVAS_GRID_EXT_OLD: &str = "urn:wordku:canvas-grid";
 /// The namespace of the element inside [`CANVAS_GRID_EXT`].
-pub(crate) const WORDKU_CANVAS_NS: &str = "urn:wordku:canvas";
+pub(crate) const CANVAS_NS: &str = "urn:warkah:canvas";
 
 /// Read a package that may be password-protected ([`is_encrypted`]): it is decrypted with
 /// `password` first. An encrypted package without a password gives

@@ -64,13 +64,21 @@ pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math, color
 }
 
 /// The start of the names of the hidden bookmarks that mark formulas (Insert › Formula) in a DOCX
-/// file: `_WordKuFormula1`, `_WordKuFormula2`… around each formula's `m:oMathPara`. A bookmark
+/// file: `_WarkahFormula1`, `_WarkahFormula2`… around each formula's `m:oMathPara`. A bookmark
 /// leaves the equation where Word and other readers expect it, and Word keeps hidden bookmarks
 /// (names starting with `_`); a reader that drops it loses only the mark.
-pub const FORMULA_BOOKMARK: &str = "_WordKuFormula";
+pub const FORMULA_BOOKMARK: &str = "_WarkahFormula";
+/// [`FORMULA_BOOKMARK`] as WordKu 2.1.0 and earlier wrote it. Still read, never written.
+pub const FORMULA_BOOKMARK_OLD: &str = "_WordKuFormula";
+
+/// Is it the name of a formula's bookmark, as written now or by WordKu?
+pub fn is_formula_bookmark(name: &str) -> bool {
+    let name = name.trim();
+    name.starts_with(FORMULA_BOOKMARK) || name.starts_with(FORMULA_BOOKMARK_OLD)
+}
 
 /// A formula's own result settings, after its bookmark's number: `_D2` for two decimals, `_NS`,
-/// `_NE` or `_NA` for scientific, engineering or automatic notation (`_WordKuFormula4_D2_NE`).
+/// `_NE` or `_NA` for scientific, engineering or automatic notation (`_WarkahFormula4_D2_NE`).
 /// Nothing when it follows the document.
 pub fn formula_format_suffix(f: &warkah_doc::math::FormulaFormat) -> String {
     use warkah_doc::math::Notation;
@@ -549,7 +557,7 @@ mod formula_format_tests {
     fn a_formulas_settings_are_read_from_its_bookmarks_name() {
         let f = FormulaFormat { digits: Some(15), notation: Some(Notation::Scientific) };
         let name = format!("{FORMULA_BOOKMARK}12{}", formula_format_suffix(&f));
-        assert_eq!(name, "_WordKuFormula12_D15_NS");
+        assert_eq!(name, "_WarkahFormula12_D15_NS");
         assert_eq!(formula_format_of(&name), f);
         assert_eq!(formula_format_of("_WordKuFormula3"), FormulaFormat::default());
         // What can't be read follows the document.

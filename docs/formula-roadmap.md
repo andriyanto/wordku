@@ -55,7 +55,7 @@ Status tahap: ✅ selesai · 🔄 sedang dikerjakan · ⏳ belum dimulai.
 
 ### Tahap 3. Simpan dan buka ✅ (PR #83)
 
-- **DOCX:** Formula disimpan sebagai persamaan Word biasa (`m:oMathPara`) yang diapit bookmark tersembunyi `_WordKuFormula1`, `_WordKuFormula2`, dan seterusnya. Perataannya ditulis sebagai `m:jc`, jadi Word menampilkannya sama.
+- **DOCX:** Formula disimpan sebagai persamaan Word biasa (`m:oMathPara`) yang diapit bookmark tersembunyi `_WarkahFormula1`, `_WarkahFormula2` (`_WordKuFormula…` di berkas buatan WordKu, yang tetap dibaca), dan seterusnya. Perataannya ditulis sebagai `m:jc`, jadi Word menampilkannya sama.
   - **Kenapa bukan content control:** rencana awalnya content control (`w:sdt`). Bookmark dipilih karena persamaannya tetap berada di tempat yang dibaca semua aplikasi. Word menyimpan bookmark tersembunyi (yang namanya diawali `_`), dan aplikasi yang membuang bookmark hanya kehilangan tandanya, bukan persamaannya.
   - **Saat dibaca:** bookmark penanda dibuang dari dokumen dan tidak muncul di daftar bookmark. Penanda yang berdiri di luar paragraf atau di sekitar equation inline diabaikan.
 - **Format lain:** ODT, RTF, HTML dan PDF menulis persamaan beserta isinya; penandanya hanya ada di DOCX.
@@ -140,7 +140,7 @@ Diputuskan 20 Desember 2026, sebelum tahap 7, karena tahap 7 mengatur tampilan h
 - **Pengaturan dokumen** di panel Formula, tab baru **Settings**: jumlah desimal (bawaan 3, 0 sampai 15; nol di akhir dibuang), cara tampil angka besar (**Automatic**, **Scientific**, **Engineering**) dan **Group thousands** (bawaan menyala, pemisah ikut region: `1.234.567,5` atau `1,234,567.5`). Perintah `formula.settings`.
 - **Per rumus** dari popup, tab baru **Result**: kategori **Decimals** (Document atau 0 sampai 15) dan **Notation** (Document, Automatic, Scientific, Engineering). Perintah `formula.format`; `null` kembali mengikuti dokumen.
 - **Notasi:** Automatic menulis angka biasa dan memakai pangkat sepuluh hanya bila ≥ 10¹⁵ atau terlalu kecil untuk desimalnya; Scientific selalu `1,25·10⁴` (kecuali 1 sampai 10); Engineering pangkatnya kelipatan tiga (`12,5·10³`, `125·10⁻⁶`).
-- **Disimpan di DOCX:** pengaturan dokumen sebagai properti dokumen `WordKuFormula` (File › Properties › Custom di Word); pengaturan per rumus di nama bookmark-nya (`_WordKuFormula4_D2_NE`). Content control tidak dipakai (lihat tahap 3).
+- **Disimpan di DOCX:** pengaturan dokumen sebagai properti dokumen `WarkahFormula` (`WordKuFormula` di berkas buatan WordKu, yang tetap dibaca) (File › Properties › Custom di Word); pengaturan per rumus di nama bookmark-nya (`_WordKuFormula4_D2_NE`). Content control tidak dipakai (lihat tahap 3).
 - **Uji:** setiap notasi termasuk pembulatan yang naik pangkat, pemisah ribuan kedua region, pengaturan per rumus, pengaturan dokumen dan per rumus lewat perintah (termasuk Undo), simpan-buka DOCX.
 
 ### Tahap 8. Dokumentasi dan rilis 🔄

@@ -838,7 +838,10 @@ pub(super) fn result_unit(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The name of the document property that holds the document's formula settings.
-pub const SETTINGS_PROPERTY: &str = "WordKuFormula";
+pub const SETTINGS_PROPERTY: &str = "WarkahFormula";
+/// [`SETTINGS_PROPERTY`] as WordKu 2.1.0 and earlier wrote it. Still read; a change to the settings
+/// writes them under the new name and removes this one.
+pub const SETTINGS_PROPERTY_OLD: &str = "WordKuFormula";
 
 /// The document's formula settings: how results are written unless a formula says otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -895,9 +898,15 @@ impl FormulaSettings {
 }
 
 impl Session {
-    /// The document's formula settings (its `WordKuFormula` property, else the defaults).
+    /// The document's formula settings (its `WarkahFormula` property, or `WordKuFormula` in a file WordKu wrote, else the defaults).
     pub fn formula_settings(&self) -> FormulaSettings {
-        self.doc.custom_props.iter().find(|p| p.name == SETTINGS_PROPERTY).map(|p| FormulaSettings::read(&p.value)).unwrap_or_default()
+        let props = &self.doc.custom_props;
+        props
+            .iter()
+            .find(|p| p.name == SETTINGS_PROPERTY)
+            .or_else(|| props.iter().find(|p| p.name == SETTINGS_PROPERTY_OLD))
+            .map(|p| FormulaSettings::read(&p.value))
+            .unwrap_or_default()
     }
 
     /// The own result settings of the formula being edited, if one is.
@@ -945,6 +954,7 @@ pub(super) fn settings(s: &mut Session, v: &Value) -> CmdResult {
         f.thousands = t.as_bool().ok_or_else(|| CmdError::Params("thousands: true or false".into()))?;
     }
     let text = f.text();
+    s.doc.custom_props.retain(|p| p.name != SETTINGS_PROPERTY_OLD);
     match s.doc.custom_props.iter_mut().find(|p| p.name == SETTINGS_PROPERTY) {
         Some(p) => p.value = text,
         None => s.doc.custom_props.push(warkah_doc::CustomProp {
