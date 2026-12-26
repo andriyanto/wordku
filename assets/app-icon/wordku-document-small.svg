@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Ikon berkas untuk ukuran 32 px ke bawah: hanya huruf W, karena buku dan teksnya tidak terbaca -->
+  <!-- Ikon berkas untuk ukuran 32 px ke bawah: kertas dan huruf W saja, tanpa baris teks -->
   <!-- Kertas putih dengan sudut kanan atas terlipat -->
-  <path d="M92 16H324L436 128V472Q436 496 412 496H92Q68 496 68 472V40Q68 16 92 16Z" fill="#FFFFFF" stroke="#2F74BF" stroke-width="26" stroke-linejoin="round"/>
-  <path d="M324 16V104Q324 128 348 128H436Z" fill="#59A1EF" stroke="#2F74BF" stroke-width="26" stroke-linejoin="round"/>
-  <rect x="68" y="196" width="368" height="232" fill="#59A1EF"/>
-  <path d="M68 196V428M436 196V428" stroke="#2F74BF" stroke-width="26"/>
-  <polyline points="144,226 204,398 252,288 300,398 360,226" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linejoin="round" stroke-linecap="butt"/>
+  <path d="M92 16H324L436 128V472Q436 496 412 496H92Q68 496 68 472V40Q68 16 92 16Z" fill="#FFFFFF" stroke="#3F5A3B" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M324 16V104Q324 128 348 128H436Z" fill="#B4C7AB" stroke="#3F5A3B" stroke-width="26" stroke-linejoin="round"/>
+  <!-- Ikon aplikasi, sedikit lebih besar supaya lipatannya terbaca -->
+  <g transform="translate(84 148) scale(3.5833333)">
+    <polygon points="4,18 25,18 43,80 22,80" fill="#7E9B76"/>
+    <polygon points="53,80 74,80 92,18 71,18" fill="#7E9B76"/>
+    <polygon points="37.5,34 58.5,34 43,80 22,80" fill="#3F5A3B"/>
+    <polygon points="37.5,34 58.5,34 74,80 53,80" fill="#B4C7AB"/>
+  </g>
 </svg>
