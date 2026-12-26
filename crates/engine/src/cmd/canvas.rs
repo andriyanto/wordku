@@ -639,6 +639,45 @@ mod tests {
         }
     }
 
+    /// A picked member stays picked while the app works in another document and comes back: an
+    /// agent at work in another window makes the app do so for each of its steps, and the pick
+    /// was dropped every time, so a symbol could not be clicked. Each document, and each window
+    /// on one, has its own pick; a view that is put back after the document was edited from
+    /// elsewhere has none, since its index may be another member's by then.
+    #[test]
+    fn a_picked_member_stays_with_its_document_and_window() {
+        let mut s = Session::new(wordcraft_doc::Document::new());
+        let first = s.document_id();
+        s.run("insert.canvas", &json!({"width": 400, "height": 300})).unwrap();
+        s.run("insert.shape", &json!({"kind": "rectangle", "width": 100, "height": 40})).unwrap();
+        s.run("insert.shape", &json!({"kind": "ellipse", "width": 50, "height": 50})).unwrap();
+        s.run("select.member", &json!({"index": 1})).unwrap();
+        let picked = |s: &Session| selected_member(s).map(|(_, i, _)| i);
+        assert_eq!(picked(&s), Some(1));
+
+        // Work in another document, as an agent's request does.
+        s.run("file.new", &json!({})).unwrap();
+        let second = s.document_id();
+        assert_ne!(second, first);
+        assert_eq!(picked(&s), None, "the new document has no pick");
+        s.with_document(first, |s| s.run("document.text", &json!({})).map(|_| ())).unwrap().unwrap();
+        s.switch_document(first).unwrap();
+        assert_eq!(picked(&s), Some(1), "still picked");
+        s.with_document(second, |s| s.run("text.insert", &json!({"text": "typed by an agent"})).map(|_| ())).unwrap().unwrap();
+        assert_eq!(picked(&s), Some(1), "and after work elsewhere");
+
+        // A window's view takes its pick along and brings it back.
+        let view = s.take_view();
+        assert_eq!(picked(&s), None);
+        s.put_view(view);
+        assert_eq!(picked(&s), Some(1));
+        // Edited from another window meanwhile: the pick is dropped with the stale positions.
+        let view = s.take_view();
+        s.run("text.insert", &json!({"text": "x"})).unwrap();
+        s.put_view(view);
+        assert_eq!(picked(&s), None);
+    }
+
     /// #2637: a shape inside a drawing canvas can be picked on its own, as in Word. Shape Format,
     /// Move or Resize, Nudge, Delete and Copy then act on it rather than on the whole canvas,
     /// which stays the selection in the text; the commands that place an object in the text

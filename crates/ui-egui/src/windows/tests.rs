@@ -1154,3 +1154,61 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Answer to 
     assert_eq!(asked(&a), said);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// While the AI Agent works in the first window, a symbol on a canvas in the second can be
+/// clicked: it is picked, stays picked, and can be dragged. The pick was the app's, not the
+/// document's, and was dropped whenever the app went to another document, which it does every
+/// frame for an agent at work there: the symbol was picked and lost again at once.
+#[test]
+fn a_canvas_symbol_is_picked_while_an_agent_works_in_another_window() {
+    let ctx = backend();
+    let mut a = app("First. ");
+    let first = a.session.document_id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.agent_channel_for_tests(rx);
+    frames(&ctx, &mut a, 2);
+    // The agent types a long report: it has something to do in every frame of the test.
+    let report = "The works on site went on as planned. ".repeat(80);
+    let (request, reply) = crate::ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": report}}));
+    tx.send(request).unwrap();
+    frames(&ctx, &mut a, 3);
+
+    // The user opens another document and draws on a canvas there.
+    a.run("file.new", json!({})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let second = a.session.document_id();
+    let window = a.active_viewport();
+    a.run("insert.canvasBlock", json!({"height": 120})).unwrap();
+    frames(&ctx, &mut a, 2);
+    let (pos, _, _) = wordcraft_engine::cmd::canvas::selected_paper(&a.session).expect("the canvas is selected");
+    let paper = a.session.layout().object(&pos, 0).unwrap().rect;
+    a.run("canvas.symbol", json!({"kind": "elec.resistor", "x": paper.x + 80.0, "y": paper.y + 60.0, "page": 0})).unwrap();
+    // Nothing picked: the caret goes to the text, then the symbol is clicked.
+    a.run("caret.docStart", json!({})).unwrap();
+    frames(&ctx, &mut a, 3);
+    let picked = |a: &WordApp| wordcraft_engine::cmd::canvas::selected_member(&a.session).map(|(_, i, _)| i);
+    assert_eq!((a.session.document_id(), picked(&a)), (second, None));
+    let at = crate::canvas::page_to_screen(&mut a, 0, paper.x + 80.0, paper.y + 60.0).expect("the page is drawn");
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    for events in [vec![egui::Event::PointerMoved(at)], vec![button(true)], vec![button(false)]] {
+        EVENTS.with(|e| e.borrow_mut().insert(window, events));
+        frame(&ctx, &mut a);
+    }
+    assert_eq!(picked(&a), Some(0), "the click picked the symbol");
+    frames(&ctx, &mut a, 5);
+    assert!(reply.try_recv().is_err(), "the agent is still typing");
+    assert_eq!((a.session.document_id(), picked(&a)), (second, Some(0)), "and it stays picked while the agent types");
+    // Its ribbon tab stays up, and it can be moved.
+    a.run("arrange.nudge", json!({"dx": 10, "dy": 0})).unwrap();
+    frames(&ctx, &mut a, 2);
+    assert_eq!(picked(&a), Some(0));
+    // The agent's text went into its own document, whole.
+    for _ in 0..600 {
+        frame(&ctx, &mut a);
+        if reply.try_recv().is_ok() {
+            break;
+        }
+    }
+    a.session.switch_document(first).unwrap();
+    assert_eq!(text(&a), format!("First. {}", report.trim()));
+}
