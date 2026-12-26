@@ -60,21 +60,30 @@ Gambaran jujur per bidang, termasuk yang belum ada, ada di [ROADMAP.md](ROADMAP.
 ## Privasi
 
 WordKu tidak punya akun, telemetri, analitik, atau laporan crash. Dokumen dan berkas log tetap di
-komputer Anda dan tidak dikirim ke mana pun.
+komputer Anda, kecuali yang Anda minta dikerjakan oleh **AI Agent** (lihat di bawah).
 
 Aplikasi hanya terhubung ke jaringan dalam keadaan berikut:
 
 | Kapan | Ke mana | Apa yang dikirim |
 |---|---|---|
-| Setiap kali aplikasi desktop dimulai, dan saat memilih **Help ▸ Check for Updates** | GitHub (`api.github.com`): daftar rilis `andriyanto/wordku` | Satu permintaan daftar itu. Tidak ada data tentang Anda, komputer, atau dokumen Anda. Seperti permintaan web lain, GitHub melihat alamat IP Anda. |
+| Setiap kali aplikasi desktop dimulai (kecuali versi Microsoft Store), dan saat memilih **Help ▸ Check for Updates** | GitHub (`api.github.com`): daftar rilis `andriyanto/wordku-release` | Satu permintaan daftar itu. Tidak ada data tentang Anda, komputer, atau dokumen Anda. Seperti permintaan web lain, GitHub melihat alamat IP Anda. |
 | Saat menekan **Download** di pemberitahuan pembaruan, atau **Help ▸ Download Latest…** | Peramban membuka halaman rilis di GitHub. Aplikasi tidak mengunduh atau memasang apa pun sendiri | Yang dikirim peramban Anda. |
 | Saat mengeklik **Install** atau **Add a language…** untuk paket bahasa atau font. Unduhan mati sampai Anda melakukannya | GitHub (`github.com`, `raw.githubusercontent.com`) dan jsDelivr (`cdn.jsdelivr.net`) | Permintaan unduhan itu. |
+| Saat mengirim permintaan ke **AI Agent** | Anthropic, lewat Claude Code milik Anda (atau layanan AI lain yang Anda atur di Claude Code) | Permintaan Anda, bagian dokumen yang dibaca agen, gambar jendela WordKu bila agen memintanya, dan berkas yang Anda lampirkan. |
+| Saat menjalankan `wordku-cli transcribe` dengan `--download` | Hugging Face (`huggingface.co`) | Permintaan unduhan modelnya. Rekaman tidak dikirim. |
 | Saat mengeklik tautan di dokumen atau di Help | Peramban membuka alamatnya | Yang dikirim peramban Anda. |
 
 Integrasi Zotero hanya berbicara dengan aplikasi Zotero di komputer yang sama (`127.0.0.1`), Read
 Aloud memakai program suara di komputer yang sama, dan kanal kontrol serta server MCP hanya
-berjalan bila Anda menjalankannya sendiri. Pengelola repo ini tidak menerima data apa pun dari
-aplikasi.
+berjalan bila Anda menjalankannya sendiri atau memakai AI Agent, dan hanya di komputer yang sama.
+Pengelola repo ini tidak menerima data apa pun dari aplikasi.
+
+**AI Agent** bersifat opsional dan memakai AI generatif. Fitur ini hanya bekerja bila Claude Code
+terpasang dan Anda masuk dengan akun Claude atau memasukkan API key sendiri; datanya diproses
+menurut [kebijakan privasi Anthropic](https://www.anthropic.com/legal/privacy). Agen boleh membaca
+dokumen yang terbuka tanpa bertanya lagi, tetapi meminta izin sebelum mengubahnya. API key disimpan
+di folder pengaturan WordKu tanpa enkripsi. Jawaban yang tidak pantas bisa dilaporkan lewat
+**Report an Answer…** di panel AI Agent.
 
 ## Unduhan dan pemasangan
 

@@ -1649,7 +1649,18 @@ after every command were read.
 - Not tried yet: no package has been built or installed. What to check, the AI Agent first, is in
   `packaging/msix/README.md`.
 
-## 79. The agent may search the web, when the user allows it (26 December 2026)
+## 80. What the Microsoft Store's policies ask of the app (26 December 2026)
+
+- Policy 10.8.2 takes voluntary donations only through Microsoft's payment API or a secure
+  third-party one. The Store's copy therefore has no Help › Dukungan and no such tab in About;
+  every other copy keeps both (`crates/ui-egui/src/support.rs`).
+- Policy 11.16 asks an app with live generative AI for a way to report an inappropriate answer
+  to its developer. The AI Agent pane has **Report an Answer…** in every copy: it opens WordKu's
+  discussions on GitHub, and puts nothing of the conversation or the document in the address.
+- README's Privasi said that documents are never sent anywhere. It now says what the AI Agent
+  sends and to whom, and lists the download of speech models.
+
+## 81. The agent may search the web, when the user allows it (26 December 2026)
 
 - The agent could not look anything up: Claude Code is started with WordKu's document tools
   allowed and nothing else, and in a run without a terminal a tool that needs leave is simply
