@@ -3031,3 +3031,18 @@ fn chart_and_equation_text_keep_their_pdf_bytes() {
         ["B", "o", "d", "y", " ", "t", "e", "x", "R", "v", "n", "u", "2", "0", "4", "+", "1", "\u{1D465}"].into_iter().map(String::from).collect();
     assert_eq!(shown, expected);
 }
+
+/// Pages drawn without a layout are written at their size, with text that can be searched.
+#[test]
+fn drawn_pages_are_written() {
+    let page = |text: &str| {
+        let mut draws = vec![Draw::Fill { rect: Rect::new(0.0, 0.0, 960.0, 540.0), color: Rgb(15, 76, 92), alpha: 1.0, text_bg: false }];
+        draws.extend(wordcraft_layout::display::PlainLine::new(text, "Arial", true, 30.0).draws(60.0, 100.0, Rgb(255, 255, 255), 1.0));
+        (960.0, 540.0, draws)
+    };
+    let bytes = export_drawn(&[page("Satu"), page("Dua")], "Laporan").unwrap();
+    let pdf = hayro_syntax::Pdf::new(bytes).unwrap();
+    assert_eq!(pdf.pages().iter().map(|p| p.render_dimensions()).collect::<Vec<_>>(), [(960.0, 540.0); 2]);
+    assert!(pdf.pages().iter().all(|p| p.page_stream().is_some_and(|s| s.windows(2).any(|w| w == b"BT"))), "text is text");
+    assert!(matches!(export_drawn(&[], "x"), Err(PdfError::NoPages)));
+}

@@ -927,29 +927,17 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             }
                         }
                         ui.add_space(8.0);
-                        let focus = tl!("Focus");
-                        let focus_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(focus.to_string(), regular(11.5), t.text_dim).size().x);
-                        let (r, resp) = ui.allocate_exact_size(vec2((focus_w + 26.0).max(56.0), 20.0), Sense::click());
+                        // The presentation this window's agent made, over the whole screen.
+                        if crate::agent::show::last(app).is_some() {
+                            let (_, resp) = labelled_icon(ui, "slideShow", tl!("Slide Show"));
+                            if resp.on_hover_text(tl!("Show the agent's presentation over the whole screen")).clicked() {
+                                let _ = app.run("ui.agentSlideShow", json!({}));
+                            }
+                        }
+                        let (r, resp) = labelled_icon(ui, "focus", tl!("Focus"));
                         // The Focus button is the last of the controls, so it is the leftmost one: the
                         // message has to stop before it (#2402).
                         controls_left = if rtl { r.max.x } else { r.min.x };
-                        if resp.hovered() {
-                            ui.painter().rect_filled(r, 3.0, t.hover);
-                        }
-                        let icon_at = pos2(crate::rtl::lead_left(rtl, r, 2.0, 16.0), r.min.y + 2.0);
-                        icons::paint(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), "focus", t.icon, t.accent);
-                        let ffont = TypeRung::Caption.regular();
-                        let ftrack = TypeRung::Caption.tracking();
-                        paint_text(
-                            ui.painter(),
-                            pos2(crate::rtl::lead_x(rtl, r, 22.0), r.center().y - TypeRung::Caption.line_height() / 2.0),
-                            crate::rtl::lead_top(rtl),
-                            focus,
-                            &ffont,
-                            ftrack,
-                            t.text_dim,
-                        );
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, focus));
                         if resp.clicked() {
                             let _ = app.run("view.focus", json!({}));
                         }
@@ -980,6 +968,30 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                 })
             });
         });
+}
+
+/// A status bar button: an icon and its name beside it.
+fn labelled_icon(ui: &mut Ui, icon: &str, name: &str) -> (Rect, egui::Response) {
+    let t = Tokens::get(ui.ctx());
+    let rtl = crate::rtl::on();
+    let wide = ui.ctx().fonts_mut(|f| f.layout_no_wrap(name.to_string(), regular(11.5), t.text_dim).size().x);
+    let (r, resp) = ui.allocate_exact_size(vec2((wide + 26.0).max(56.0), 20.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 3.0, t.hover);
+    }
+    let icon_at = pos2(crate::rtl::lead_left(rtl, r, 2.0, 16.0), r.min.y + 2.0);
+    icons::paint(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    paint_text(
+        ui.painter(),
+        pos2(crate::rtl::lead_x(rtl, r, 22.0), r.center().y - TypeRung::Caption.line_height() / 2.0),
+        crate::rtl::lead_top(rtl),
+        name,
+        &TypeRung::Caption.regular(),
+        TypeRung::Caption.tracking(),
+        t.text_dim,
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    (r, resp)
 }
 
 fn small_icon(ui: &mut Ui, icon: &str, tip: &str) -> bool {

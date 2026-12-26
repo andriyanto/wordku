@@ -3,19 +3,17 @@
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 
+use super::colour::{self, hex};
 use super::fit::{
-    ACROSS, BODY_HIGH, BODY_TOP, CELL_OVER, CELL_SIDE, HEIGHT, LEFT, POINT_GAP, POINT_SIZES, Page, TITLE_HIGH, TITLE_TOP, Table, WIDTH, indent,
-    lines, pages, point_size,
+    ACROSS, BAND, BODY_HIGH, BODY_TOP, CELL_OVER, CELL_SIDE, COVER_TITLE, COVER_UNDER, COVER_UNDER_SIZE, HANG, HEIGHT, LEFT, NUMBER, POINT_GAP,
+    POINT_SIZES, Page, TITLE_HIGH, TITLE_TOP, Table, WIDTH, cover_size, indent, point_size,
 };
-use super::{Deck, MAX_LEVEL};
+use super::{Deck, FONT, MAX_LEVEL, plan};
 
 const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const GROUP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#;
-/// The one theme's font: on Windows and macOS, and replaced by its metric twin on Linux.
-const FONT: &str = "Arial";
-
 /// `text` as XML character data on one line: what XML 1.0 cannot hold is left out.
 fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -76,19 +74,19 @@ fn rel(id: &str, kind: &'static str, target: impl Into<String>) -> (String, &'st
 
 /// The theme: this project's own colours.
 fn theme() -> String {
-    let colours = [
-        ("dk1", "1B2430"),
-        ("lt1", "FFFFFF"),
-        ("dk2", "0F4C5C"),
-        ("lt2", "EEF3F4"),
-        ("accent1", "0F4C5C"),
-        ("accent2", "D9682E"),
-        ("accent3", "5B8E7D"),
-        ("accent4", "E9B44C"),
-        ("accent5", "7A6C9D"),
-        ("accent6", "B5483A"),
-        ("hlink", "0B6FA4"),
-        ("folHlink", "6B5B95"),
+    let colours: [(&str, String); 12] = [
+        ("dk1", hex(colour::INK)),
+        ("lt1", hex(colour::PAPER)),
+        ("dk2", hex(colour::MAIN)),
+        ("lt2", hex(colour::PALE)),
+        ("accent1", hex(colour::MAIN)),
+        ("accent2", hex(colour::BULLET)),
+        ("accent3", "5B8E7D".into()),
+        ("accent4", "E9B44C".into()),
+        ("accent5", "7A6C9D".into()),
+        ("accent6", "B5483A".into()),
+        ("hlink", "0B6FA4".into()),
+        ("folHlink", "6B5B95".into()),
     ];
     let mut scheme = String::new();
     for (name, rgb) in colours {
@@ -125,7 +123,7 @@ fn master() -> String {
         4,
         "Slide Number",
         r#"type="sldNum" sz="quarter" idx="4""#,
-        &frame("a:xfrm", WIDTH - LEFT - 80.0, HEIGHT - 42.0, 80.0, 20.0),
+        &frame("a:xfrm", WIDTH - LEFT - 80.0, NUMBER.0, 80.0, NUMBER.1),
         &edge.replace("ANCHOR", "ctr"),
         r#"<a:p><a:pPr algn="r"/><a:fld id="{5F0C8A52-6B1D-4C3E-9A47-2D8E71B0C394}" type="slidenum"><a:rPr sz="1200"><a:solidFill><a:srgbClr val="5B6770"/></a:solidFill></a:rPr><a:t>‹#›</a:t></a:fld></a:p>"#,
     )
@@ -137,7 +135,7 @@ fn master() -> String {
     // A band of the theme's colour along the left edge.
     let band = format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="5" name="Band"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr/></a:p></p:txBody></p:sp>"#,
-        frame("a:xfrm", 0.0, 0.0, 14.0, HEIGHT)
+        frame("a:xfrm", 0.0, 0.0, BAND, HEIGHT)
     );
     let face = r#"<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/>"#;
     let mut levels = String::new();
@@ -148,7 +146,7 @@ fn master() -> String {
             r#"<a:lvl{}pPr marL="{}" indent="{}" algn="l"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="{}"/></a:spcBef><a:buClr><a:schemeClr val="accent2"/></a:buClr><a:buFont typeface="{FONT}"/><a:buChar char="{}"/><a:defRPr sz="{}"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill>{face}</a:defRPr></a:lvl{}pPr>"#,
             n + 1,
             emu(indent(level)),
-            emu(-18.0),
+            emu(-HANG),
             hundredths(POINT_GAP),
             if level == 0 { "•" } else { "–" },
             hundredths(point_size(POINT_SIZES[0], level)),
@@ -173,18 +171,24 @@ fn layouts() -> [String; 3] {
             r#"<a:lstStyle><a:lvl1pPr marL="0" indent="0" algn="l"><a:buNone/><a:defRPr sz="{size}" b="{bold}"><a:solidFill><a:schemeClr val="{colour}"/></a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle>"#
         )
     };
-    let cover_title =
-        holder(2, "Title", r#"type="ctrTitle""#, &frame("a:xfrm", LEFT, 120.0, ACROSS, 210.0), r#"<a:bodyPr anchor="b"/>"#, &prompt("Title"))
-            .replace("<a:lstStyle/>", &on_dark(4400, 1, "bg1"));
+    let cover_title = holder(
+        2,
+        "Title",
+        r#"type="ctrTitle""#,
+        &frame("a:xfrm", LEFT, COVER_TITLE.0, ACROSS, COVER_TITLE.1),
+        r#"<a:bodyPr anchor="b"/>"#,
+        &prompt("Title"),
+    )
+    .replace("<a:lstStyle/>", &on_dark(4400, 1, "bg1"));
     let cover_under = holder(
         3,
         "Subtitle",
         r#"type="subTitle" idx="1""#,
-        &frame("a:xfrm", LEFT, 350.0, ACROSS, 90.0),
+        &frame("a:xfrm", LEFT, COVER_UNDER.0, ACROSS, COVER_UNDER.1),
         r#"<a:bodyPr anchor="t"/>"#,
         &prompt("Subtitle"),
     )
-    .replace("<a:lstStyle/>", &on_dark(2200, 0, "bg2"));
+    .replace("<a:lstStyle/>", &on_dark(hundredths(COVER_UNDER_SIZE), 0, "bg2"));
     let title = holder(2, "Title", r#"type="title""#, "", "<a:bodyPr/>", &prompt("Title"));
     let body = holder(3, "Content", r#"idx="1""#, "", "<a:bodyPr/>", &prompt("Text"));
     let dark = r#"<p:bg><p:bgPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#;
@@ -206,7 +210,7 @@ fn slide(shapes: &str) -> String {
 }
 
 fn cover(deck: &Deck) -> String {
-    let size = [44.0, 36.0, 30.0].into_iter().find(|s| lines(&deck.title, *s, ACROSS) * s * 1.2 <= 210.0).unwrap_or(30.0);
+    let size = cover_size(&deck.title);
     let mut shapes = holder(2, "Title", r#"type="ctrTitle""#, "", "<a:bodyPr/>", &paragraph("", (size < 44.0).then_some(size), &deck.title));
     if !deck.subtitle.trim().is_empty() {
         shapes += &holder(3, "Subtitle", r#"type="subTitle" idx="1""#, "", "<a:bodyPr/>", &paragraph("", None, &deck.subtitle));
@@ -303,11 +307,7 @@ fn notes_page(notes: &str) -> String {
 /// `deck` as the bytes of a `.pptx`, and how many slides it came to (the cover, and each slide
 /// with those its content went on to). The error says what in the deck is wrong.
 pub fn write(deck: &Deck) -> Result<(Vec<u8>, usize), String> {
-    deck.check()?;
-    let mut set = Vec::new();
-    for (i, s) in deck.slides.iter().enumerate() {
-        set.extend(pages(s).map_err(|e| format!("slide {}: {e}", i + 1))?);
-    }
+    let set = plan(deck)?;
     let count = set.len() + 1;
     let mut parts: Vec<(String, String)> = vec![
         ("ppt/theme/theme1.xml".into(), theme()),

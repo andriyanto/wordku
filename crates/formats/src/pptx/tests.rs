@@ -88,6 +88,12 @@ fn every_part_is_well_formed_typed_and_reached() {
             assert!(types.contains(&format!("PartName=\"/{name}\"")), "{name} has no type");
         }
     }
+    // The colours another drawing of the slides takes are the file's.
+    for (part, colour) in
+        [("ppt/slideMasters/slideMaster1.xml", colour::QUIET), ("ppt/slides/slide2.xml", colour::RULE), ("ppt/theme/theme1.xml", colour::BULLET)]
+    {
+        assert!(parts[part].contains(&colour::hex(colour)), "{part}");
+    }
     // The notes are on the slide that has them, and only there.
     assert!(parts.contains_key("ppt/notesSlides/notesSlide2.xml") && !parts.contains_key("ppt/notesSlides/notesSlide3.xml"));
 }

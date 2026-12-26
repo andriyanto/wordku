@@ -451,6 +451,12 @@ impl WordApp {
             ctx.request_repaint();
             return;
         }
+        // A slide show takes the place of the whole interface.
+        if crate::agent::show::paint(self, ui) {
+            self.sync_title_and_frame(&ctx, t0);
+            self.flush_shot_and_synthetic(&ctx);
+            return;
+        }
         let t = theme::Tokens::get(&ctx);
         self.escape_free = self.dialog.is_none()
             && !self.ui.backstage

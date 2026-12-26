@@ -4,34 +4,52 @@
 use super::{MAX_LEVEL, Point, Slide};
 
 /// The slide, in points (13.333 × 7.5 in, 16:9).
-pub(super) const WIDTH: f32 = 960.0;
-pub(super) const HEIGHT: f32 = 540.0;
+pub const WIDTH: f32 = 960.0;
+pub const HEIGHT: f32 = 540.0;
 /// The content's left edge and width.
-pub(super) const LEFT: f32 = 60.0;
-pub(super) const ACROSS: f32 = WIDTH - 2.0 * LEFT;
+pub const LEFT: f32 = 60.0;
+pub const ACROSS: f32 = WIDTH - 2.0 * LEFT;
 /// Where the title stands.
-pub(super) const TITLE_TOP: f32 = 34.0;
-pub(super) const TITLE_HIGH: f32 = 76.0;
+pub const TITLE_TOP: f32 = 34.0;
+pub const TITLE_HIGH: f32 = 76.0;
 /// Where the points and the table stand.
-pub(super) const BODY_TOP: f32 = 126.0;
-pub(super) const BODY_HIGH: f32 = 352.0;
+pub const BODY_TOP: f32 = 126.0;
+pub const BODY_HIGH: f32 = 352.0;
 /// Between the points and the table under them.
 const GAP: f32 = 16.0;
 /// Space over each point.
-pub(super) const POINT_GAP: f32 = 8.0;
+pub const POINT_GAP: f32 = 8.0;
 /// A table cell's margins: at the sides, and over and under its text.
-pub(super) const CELL_SIDE: f32 = 12.0;
-pub(super) const CELL_OVER: f32 = 5.0;
+pub const CELL_SIDE: f32 = 12.0;
+pub const CELL_OVER: f32 = 5.0;
 
 /// The sizes tried for the points, and for a table's text.
-pub(super) const POINT_SIZES: [f32; 4] = [22.0, 20.0, 18.0, 16.0];
+pub const POINT_SIZES: [f32; 4] = [22.0, 20.0, 18.0, 16.0];
 const TABLE_SIZES: [f32; 3] = [16.0, 14.0, 12.0];
 /// How much of a line's height is over its size.
 const LINE: f32 = 1.2;
 
+/// The band along a slide's left edge.
+pub const BAND: f32 = 14.0;
+/// The cover's title (its text stands at the bottom) and the line under it (at the top): top
+/// and height.
+pub const COVER_TITLE: (f32, f32) = (120.0, 210.0);
+pub const COVER_UNDER: (f32, f32) = (350.0, 90.0);
+pub const COVER_UNDER_SIZE: f32 = 22.0;
+/// The slide's number, at the right of the content: its top, height and size.
+pub const NUMBER: (f32, f32) = (HEIGHT - 42.0, 20.0);
+pub const NUMBER_SIZE: f32 = 12.0;
+/// How far a point's bullet stands before its text.
+pub const HANG: f32 = 18.0;
+
+/// The size of the cover's title.
+pub fn cover_size(title: &str) -> f32 {
+    [44.0, 36.0, 30.0].into_iter().find(|s| lines(title, *s, ACROSS) * s * LINE <= COVER_TITLE.1).unwrap_or(30.0)
+}
+
 /// A slide as it is written: the content that fits on it, with its sizes.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Page {
+pub struct Page {
     pub title: String,
     pub title_size: f32,
     pub points: Vec<Point>,
@@ -43,7 +61,7 @@ pub(super) struct Page {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Table {
+pub struct Table {
     pub top: f32,
     pub size: f32,
     pub widths: Vec<f32>,
@@ -93,12 +111,12 @@ pub(super) fn lines(text: &str, size: f32, across: f32) -> f32 {
 }
 
 /// The size of a point `level` deep, when those of the first level are `size`.
-pub(super) fn point_size(size: f32, level: u8) -> f32 {
+pub fn point_size(size: f32, level: u8) -> f32 {
     size - 2.0 * f32::from(level.min(MAX_LEVEL))
 }
 
 /// How far a point's text stands from the left.
-pub(super) fn indent(level: u8) -> f32 {
+pub fn indent(level: u8) -> f32 {
     22.0 + 24.0 * f32::from(level.min(MAX_LEVEL))
 }
 

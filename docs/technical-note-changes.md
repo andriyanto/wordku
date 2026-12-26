@@ -1731,3 +1731,25 @@ after every command were read.
   ended.
 - There is one Claude Code and one sign-in: what one window finds out about it, every window
   knows (`WordApp::share_sign_in`). The API key is shared as before.
+
+## 84. AI Agent: the slides looked at, shown and saved as PDF (26 December 2026)
+
+- The second stage of note 82. `wordcraft_engine::slides` draws the slides `presentation.create`
+  writes: which content is on which slide, and how large, is the file's own plan
+  (`pptx::plan`), its measures and colours are shared (`pptx::fit`, `pptx::colour`), and each
+  line of text is broken and set in the font at hand. A line can break elsewhere than in the
+  program that opens the `.pptx`, as between any two programs.
+- **PDF.** The card has **Save as PDF…**; `presentation.create` with a `path` ending in `.pdf`
+  writes one too. A slide is a page of 960 × 540 points; the text can be selected
+  (`wordcraft_pdf::export_drawn`). It has no structure tree and no speaker notes.
+- **Preview.** The card shows one slide at a time, with buttons to go through them.
+- **Slide Show.** A button at the bottom of the window (status bar), there once the window's agent
+  has made a presentation, and one on the card. The slides take the whole screen in place of the
+  interface (`agent::show`), from the slide the card shows: a click, the arrow keys, Space, Enter
+  and Page Down go on, Page Up and Backspace go back, Home and End go to the ends, Escape ends it.
+  After the last slide the screen is black and one more step ends the show. Buttons appear while
+  the pointer moves. Speaker notes are not shown.
+- The commands are `ui.agentSlide` and `ui.agentSlideShow`; like the pane's others, the agent
+  cannot run them.
+- The show is of what the agent made in this conversation. A `.pptx` from elsewhere is not opened,
+  and changes made to the saved file in another program do not appear.

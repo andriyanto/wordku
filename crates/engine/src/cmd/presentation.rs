@@ -1,4 +1,4 @@
-//! `presentation.create`: a PowerPoint file (.pptx) made from a list of slides. It has nothing
+//! `presentation.create`: a PowerPoint file (.pptx), or a PDF, made from a list of slides. It has nothing
 //! to do with the open document, which it neither reads nor changes; what goes where on a slide
 //! is [`wordcraft_formats::pptx`]'s to decide.
 
@@ -16,15 +16,21 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new(CREATE, "Create Presentation", "AI Agent", |_, v| {
             let path = p::req_str(v, "path")?;
-            let path = if path.to_ascii_lowercase().ends_with(".pptx") { path.to_string() } else { format!("{path}.pptx") };
+            let pdf = path.to_ascii_lowercase().ends_with(".pdf");
+            let path = if pdf || path.to_ascii_lowercase().ends_with(".pptx") { path.to_string() } else { format!("{path}.pptx") };
             // Refused before the work, as every write outside the folders automation may use is.
             crate::file_access::check_write(&path).map_err(CmdError::Failed)?;
-            let (bytes, slides) = create(v)?;
+            let (bytes, slides) = if pdf {
+                let drawn = slides(v)?;
+                (drawn.pdf().map_err(CmdError::Failed)?, drawn.len())
+            } else {
+                create(v)?
+            };
             crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
             Ok(json!({"path": path, "slides": slides}))
         })
         .params(
-            r#"{"title": string (the cover's), "subtitle"?: string, "slides": [{"title": string, "points"?: [string | {"text": string, "level"?: 0 | 1 | 2}], "table"?: [[cell, …], …] (first row: the header; at most 10 columns), "notes"?: string (speaker notes)}], "path": string (.pptx; leave it out in the AI Agent pane, where the user is given the file to save)} → {"path", "slides": n}: a PowerPoint file with a cover and these slides, in one theme. The cover is made from title and subtitle: do not list it. Content too long for a slide goes on on another, so 3 to 6 short points read best. The open document is not changed"#,
+            r#"{"title": string (the cover's), "subtitle"?: string, "slides": [{"title": string, "points"?: [string | {"text": string, "level"?: 0 | 1 | 2}], "table"?: [[cell, …], …] (first row: the header; at most 10 columns), "notes"?: string (speaker notes)}], "path": string (.pptx, or .pdf for a PDF of the same slides; leave it out in the AI Agent pane, where the user is given the file to save)} → {"path", "slides": n}: a file with a cover and these slides, in one theme. The cover is made from title and subtitle: do not list it. Content too long for a slide goes on on another, so 3 to 6 short points read best. The open document is not changed"#,
         )
         .pure(),
     ]
@@ -33,6 +39,11 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The presentation `v` describes, as a .pptx's bytes, and how many slides it has.
 pub fn create(v: &Value) -> Result<(Vec<u8>, usize), CmdError> {
     pptx::write(&deck(v)?).map_err(CmdError::Params)
+}
+
+/// The slides of the presentation `v` describes, drawn.
+pub fn slides(v: &Value) -> Result<crate::slides::Slides, CmdError> {
+    crate::slides::Slides::of(&deck(v)?).map_err(CmdError::Params)
 }
 
 /// The text of a presentation file (one of [`EXTENSIONS`]), as Markdown.
@@ -131,6 +142,11 @@ mod tests {
             assert!(said.contains(part), "{part:?} is not in {said}");
         }
         assert_eq!((s.undo_mark(), s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim()), (mark, "Body"));
+        // The same slides as a PDF.
+        let r =
+            s.run(CREATE, &json!({"title": "Laporan", "path": dir.join("laporan.PDF").to_string_lossy(), "slides": [{"title": "Satu"}]})).unwrap();
+        assert_eq!(r["slides"], 2);
+        assert!(std::fs::read(r["path"].as_str().unwrap()).unwrap().starts_with(b"%PDF-"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -11,6 +11,8 @@
 //! The pieces: [`parse_line`] reads Claude Code's `stream-json` output; [`Turn`] is one running
 //! `claude -p`; the gate ([`drain`]) holds the channel's requests; [`pane`] draws it all.
 
+pub(crate) mod show;
+
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -51,7 +53,7 @@ Reach the document only through the `wordku` MCP tools: read it with them before
 Every change you ask for is shown to the user, who allows or declines it; do not ask again for a change that was declined. \
 Do not use shell commands or edit files on disk. \
 When the user wants a presentation, slides or a PowerPoint file, make it with the `execute` tool's `presentation.create` command (`list_commands` with the query \"presentation\" gives its parameters), \
-without a `path`: the user is then given the file in the pane, with buttons to save and open it. \
+without a `path`: the user is then given it in the pane, to look through, show over the whole screen, and save as PowerPoint or as a PDF of the same slides. \
 Write short points, not sentences copied from the source, put figures in a table where that reads better, and put what the speaker should say in the notes. \
 When the request needs facts that are not in the document, you may search the web and read web pages (WebSearch, WebFetch): \
 the user is asked to allow each search and each page, and a declined one is not to be asked for again. \
@@ -376,7 +378,7 @@ pub enum Entry {
 }
 
 /// A presentation the agent made ([`make_presentation`]).
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub struct Made {
     /// Its number, which the pane's commands name it by.
     pub id: u64,
@@ -386,8 +388,20 @@ pub struct Made {
     /// The file itself. In memory, not in a folder: nothing is left behind when it is not
     /// saved, and two WordKu windows cannot take each other's.
     bytes: std::sync::Arc<Vec<u8>>,
-    /// Where the user saved it last.
+    /// The same slides drawn, for the pane, the slide show and a PDF.
+    drawn: std::sync::Arc<wordcraft_engine::slides::Slides>,
+    /// The slide the pane shows, from 0.
+    pub at: usize,
+    /// Where the user saved it last, and its PDF.
     pub saved: Option<PathBuf>,
+    pub saved_pdf: Option<PathBuf>,
+}
+
+/// The file and its drawing are made once, under the number.
+impl PartialEq for Made {
+    fn eq(&self, other: &Made) -> bool {
+        (self.id, self.at, &self.saved, &self.saved_pdf) == (other.id, other.at, &other.saved, &other.saved_pdf)
+    }
 }
 
 impl std::fmt::Debug for Made {
@@ -653,6 +667,10 @@ pub struct Agent {
     /// The number of the last file the agent made. It goes on over conversations: a save dialog
     /// left open from an earlier one names no file of this one.
     made: u64,
+    /// The presentations' slides as the pane shows them, by the presentation's number.
+    small: std::collections::HashMap<u64, show::Small>,
+    /// The slide show under way in this window.
+    show: Option<show::Show>,
     /// The model the next request asks for ([`MODELS`]); empty: Claude Code's own choice.
     model: String,
     /// The attached pictures as the pane shows them, by their copy's path (`None`: no picture
@@ -868,6 +886,7 @@ pub enum Action {
         id: u64,
         path: PathBuf,
         open: bool,
+        pdf: bool,
     },
     /// Open the file the agent made with this number, where it was saved.
     OpenMade(u64),
@@ -1266,6 +1285,10 @@ fn make_presentation(app: &mut WordApp, params: &Value) -> Value {
         Ok(made) => made,
         Err(e) => return json!({"ok": false, "error": e.to_string()}),
     };
+    let drawn = match wordcraft_engine::cmd::presentation::slides(params) {
+        Ok(drawn) => std::sync::Arc::new(drawn),
+        Err(e) => return json!({"ok": false, "error": e.to_string()}),
+    };
     // The title as a file name: without what a file name cannot hold on one system or another.
     let title: String = params
         .get("title")
@@ -1280,20 +1303,30 @@ fn make_presentation(app: &mut WordApp, params: &Value) -> Value {
     let name = format!("{}.pptx", if title.is_empty() { "Presentation" } else { title });
     let id = app.agent.made.saturating_add(1);
     app.agent.made = id;
-    app.agent.say(Entry::File(Made { id, name: name.clone(), slides, bytes: std::sync::Arc::new(bytes), saved: None }));
+    app.agent.say(Entry::File(Made {
+        id,
+        name: name.clone(),
+        slides,
+        bytes: std::sync::Arc::new(bytes),
+        drawn,
+        at: 0,
+        saved: None,
+        saved_pdf: None,
+    }));
     // The pane is where it is given.
     app.agent.open = true;
-    json!({"ok": true, "result": {"name": name, "slides": slides, "given": "The user has the file in the pane, with buttons to save and open it. It is not saved yet; do not save it yourself."}})
+    json!({"ok": true, "result": {"name": name, "slides": slides, "given": "The user has the file in the pane, with its slides to look through and buttons to show it, open it, and save it as PowerPoint or PDF. It is not saved yet; do not save it yourself."}})
 }
 
 /// Save the file the agent made with number `id` at `path` (the user's choice), then open it if
-/// `open`.
-fn keep(app: &mut WordApp, id: u64, path: &Path, open: bool) -> Result<(), String> {
-    let bytes = made(app, id).map(|m| m.bytes.clone()).ok_or("That file is no longer in the conversation.")?;
+/// `open`; with `pdf`, a PDF of its slides.
+fn keep(app: &mut WordApp, id: u64, path: &Path, open: bool, pdf: bool) -> Result<(), String> {
+    let file = made(app, id).ok_or("That file is no longer in the conversation.")?;
+    let (bytes, ext) = if pdf { (std::sync::Arc::new(file.drawn.pdf()?), "pdf") } else { (file.bytes.clone(), "pptx") };
     let mut path = path.to_path_buf();
-    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pptx")) {
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
         let mut name = path.file_name().map(std::ffi::OsStr::to_os_string).ok_or("That is not a file name.")?;
-        name.push(".pptx");
+        name.push(format!(".{ext}"));
         path.set_file_name(name);
         // The dialog asked about the name as it was typed, not about this one.
         if path.exists() {
@@ -1305,7 +1338,11 @@ fn keep(app: &mut WordApp, id: u64, path: &Path, open: bool) -> Result<(), Strin
         if let Entry::File(m) = entry
             && m.id == id
         {
-            m.saved = Some(path.clone());
+            if pdf {
+                m.saved_pdf = Some(path.clone());
+            } else {
+                m.saved = Some(path.clone());
+            }
         }
     }
     if open { open_made(app, id) } else { Ok(()) }
@@ -1319,10 +1356,13 @@ fn open_made(app: &WordApp, id: u64) -> Result<(), String> {
 }
 
 /// Ask where to save the file the agent made with number `id`.
-fn ask_where(app: &mut WordApp, id: u64, open: bool) -> Result<(), String> {
-    let name = made(app, id).map(|m| m.name.clone()).ok_or("That file is no longer in the conversation.")?;
+fn ask_where(app: &mut WordApp, id: u64, open: bool, pdf: bool) -> Result<(), String> {
+    let mut name = made(app, id).map(|m| m.name.clone()).ok_or("That file is no longer in the conversation.")?;
+    if pdf {
+        name = format!("{}.pdf", name.strip_suffix(".pptx").unwrap_or(&name));
+    }
     let request = crate::file_dialogs::FileDialogRequest::Save { name, dir: None };
-    let _ = app.ask_file(request, crate::file_dialogs::AfterPick::AgentResult { id, open });
+    let _ = app.ask_file(request, crate::file_dialogs::AfterPick::AgentResult { id, open, pdf });
     Ok(())
 }
 
@@ -1424,7 +1464,7 @@ pub(crate) fn drain(app: &mut WordApp, ctx: &egui::Context) {
                 detach(app, index);
                 Ok(())
             }
-            Action::Keep { id, path, open } => keep(app, id, &path, open),
+            Action::Keep { id, path, open, pdf } => keep(app, id, &path, open, pdf),
             Action::OpenMade(id) => open_made(app, id),
             Action::SignIn => sign_in(app),
             Action::SignOut => {
@@ -1936,16 +1976,35 @@ fn file_card(app: &mut WordApp, ui: &mut Ui, t: &Tokens, file: &Made) {
         ui.add(egui::Label::new(egui::RichText::new(&file.name).strong()).wrap());
         let slides = crate::i18n::tn(file.slides as u64, "PowerPoint presentation, {n} slide", "PowerPoint presentation, {n} slides");
         ui.label(egui::RichText::new(slides).size(11.5).color(t.text_dim));
+        if show::preview(app, ui, file) {
+            let _ = app.run("ui.agentSlideShow", json!({"id": file.id}));
+        }
         ui.horizontal_wrapped(|ui| {
-            if ui.button(tl!("Save As…")).clicked() {
+            // Slides count from 1 in the commands.
+            if ui.add_enabled(file.at > 0, egui::Button::new("‹")).on_hover_text(tl!("Previous slide")).clicked() {
+                let _ = app.run("ui.agentSlide", json!({"id": file.id, "slide": file.at}));
+            }
+            ui.label(egui::RichText::new(format!("{} / {}", file.at + 1, file.slides)).size(11.5));
+            if ui.add_enabled(file.at + 1 < file.slides, egui::Button::new("›")).on_hover_text(tl!("Next slide")).clicked() {
+                let _ = app.run("ui.agentSlide", json!({"id": file.id, "slide": file.at + 2}));
+            }
+            if ui.button(tl!("Slide Show")).clicked() {
+                let _ = app.run("ui.agentSlideShow", json!({"id": file.id}));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tl!("Save As…")).on_hover_text(tl!("Save it as a PowerPoint file.")).clicked() {
                 let _ = app.run("ui.agentSaveFile", json!({"id": file.id}));
+            }
+            if ui.button(tl!("Save as PDF…")).clicked() {
+                let _ = app.run("ui.agentSaveFile", json!({"id": file.id, "format": "pdf"}));
             }
             let hint = if file.saved.is_some() { tl!("Open it in your presentation program.") } else { tl!("Asks where to save it, then opens it.") };
             if ui.button(tl!("Open")).on_hover_text(hint).clicked() {
                 let _ = app.run("ui.agentOpenFile", json!({"id": file.id}));
             }
         });
-        if let Some(path) = &file.saved {
+        for path in file.saved.iter().chain(&file.saved_pdf) {
             let line = crate::i18n::fmt(tl!("Saved to {path}"), &[("path", &crate::i18n::isolate_path(&path.to_string_lossy()))]);
             ui.add(egui::Label::new(egui::RichText::new(line).size(11.0).color(t.text_dim)).wrap());
         }
@@ -2002,9 +2061,10 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
         // A file the agent made: saved at `path`, or where the user says (the file dialog).
         "ui.agentSaveFile" => {
             let id = p.get("id").and_then(Value::as_u64).unwrap_or(0);
+            let pdf = p.get("format").and_then(Value::as_str) == Some("pdf");
             if let Some(path) = p.get("path").and_then(Value::as_str) {
-                app.agent.act(Action::Keep { id, path: PathBuf::from(path), open: false });
-            } else if let Err(e) = ask_where(app, id, false) {
+                app.agent.act(Action::Keep { id, path: PathBuf::from(path), open: false, pdf });
+            } else if let Err(e) = ask_where(app, id, false, pdf) {
                 return Some(Err(e));
             }
             Value::Null
@@ -2015,10 +2075,40 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
             let id = p.get("id").and_then(Value::as_u64).unwrap_or(0);
             if made(app, id).is_some_and(|m| m.saved.as_ref().is_some_and(|path| path.is_file())) {
                 app.agent.act(Action::OpenMade(id));
-            } else if let Err(e) = ask_where(app, id, true) {
+            } else if let Err(e) = ask_where(app, id, true, false) {
                 return Some(Err(e));
             }
             Value::Null
+        }
+        // The slide of a presentation the pane shows (from 1).
+        "ui.agentSlide" => {
+            let id = p.get("id").and_then(Value::as_u64).unwrap_or(0);
+            let slide = slide_of(p).unwrap_or(0);
+            let found = app.agent.entries.iter_mut().find_map(|e| match e {
+                Entry::File(m) if m.id == id => Some(m),
+                _ => None,
+            });
+            let Some(m) = found else { return Some(Err("That file is no longer in the conversation.".into())) };
+            m.at = slide.min(m.slides.saturating_sub(1));
+            json!({"slide": m.at + 1})
+        }
+        // The slides over the whole screen: of the presentation made last unless `id` names
+        // one, from the slide the pane shows unless `slide` does (from 1). `end` ends the show.
+        "ui.agentSlideShow" => {
+            if p.get("end").and_then(Value::as_bool) == Some(true) {
+                show::end(app);
+                return Some(Ok(json!({"showing": false})));
+            }
+            let named = p.get("id").and_then(Value::as_u64);
+            let found = match named {
+                Some(id) => made(app, id),
+                None => show::last(app),
+            };
+            let Some((slides, at)) = found.map(|m| (m.drawn.clone(), slide_of(p).unwrap_or(m.at))) else {
+                return Some(Err("There is no presentation to show.".into()));
+            };
+            show::start(app, slides, at);
+            json!({"showing": true})
         }
         "ui.agentStop" => {
             app.agent.act(Action::Stop);
@@ -2065,6 +2155,12 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
         _ => return None,
     };
     Some(Ok(done))
+}
+
+/// A command's `slide`, which counts from 1, as an index.
+fn slide_of(p: &Value) -> Option<usize> {
+    let slide = p.get("slide").and_then(Value::as_u64)?;
+    Some(usize::try_from(slide).unwrap_or(usize::MAX).saturating_sub(1))
 }
 
 /// Where Anthropic says how to install Claude Code.

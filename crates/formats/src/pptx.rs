@@ -12,7 +12,7 @@
 //! What fits is estimated from average letter widths, not from a font: the program that opens
 //! the file picks the font, so there is none to measure.
 
-mod fit;
+pub mod fit;
 mod read;
 mod write;
 
@@ -39,6 +39,31 @@ pub const MAX_CELL: usize = 200;
 pub const MAX_NOTES: usize = 10_000;
 /// The deepest level of a point (0 is the first).
 pub const MAX_LEVEL: u8 = 2;
+
+/// The theme's colours, for the file and for drawing the same slides elsewhere (red, green, blue).
+pub mod colour {
+    /// Text on a slide.
+    pub const INK: (u8, u8, u8) = (0x1B, 0x24, 0x30);
+    pub const PAPER: (u8, u8, u8) = (0xFF, 0xFF, 0xFF);
+    /// The cover, titles, a table's header and the band at a slide's edge.
+    pub const MAIN: (u8, u8, u8) = (0x0F, 0x4C, 0x5C);
+    /// The cover's second line.
+    pub const PALE: (u8, u8, u8) = (0xEE, 0xF3, 0xF4);
+    /// The points' bullets.
+    pub const BULLET: (u8, u8, u8) = (0xD9, 0x68, 0x2E);
+    /// The slide's number.
+    pub const QUIET: (u8, u8, u8) = (0x5B, 0x67, 0x70);
+    /// The lines between a table's rows.
+    pub const RULE: (u8, u8, u8) = (0xC9, 0xD3, 0xD6);
+
+    /// As the file writes one.
+    pub(super) fn hex((r, g, b): (u8, u8, u8)) -> String {
+        format!("{r:02X}{g:02X}{b:02X}")
+    }
+}
+
+/// The theme's font: on Windows and macOS, and replaced by its metric twin on Linux.
+pub const FONT: &str = "Arial";
 
 /// What a presentation holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -67,6 +92,17 @@ pub struct Point {
     pub text: String,
     /// 0 for a point, 1 and 2 for points under one.
     pub level: u8,
+}
+
+/// The slides `deck` comes to after its cover, laid out: what [`write`] writes, for drawing them
+/// elsewhere. The error says what in the deck is wrong.
+pub fn plan(deck: &Deck) -> Result<Vec<fit::Page>, String> {
+    deck.check()?;
+    let mut set = Vec::new();
+    for (i, s) in deck.slides.iter().enumerate() {
+        set.extend(fit::pages(s).map_err(|e| format!("slide {}: {e}", i + 1))?);
+    }
+    Ok(set)
 }
 
 impl Deck {

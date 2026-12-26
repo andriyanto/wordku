@@ -116,12 +116,12 @@ impl WordApp {
 
     /// Carry View › Full Screen (`view.fullScreen`, F11), Focus and Full Screen View (#1678) to
     /// the window, and follow the window when the system takes it in or out of full screen (the
-    /// macOS title bar button, the window manager): in is Full Screen, out ends all three. Leaving
+    /// macOS title bar button, the window manager): in is Full Screen, out ends all three, and a slide show ([`crate::agent::show`]). Leaving
     /// full screen gives the window back its earlier size and place: the system keeps them, and
     /// [`window_geometry`] never saves a full-screen size (#980).
     pub(crate) fn sync_full_screen(&mut self, ctx: &egui::Context) {
         let v = &self.session.view;
-        let want = v.full_screen || v.focus_mode || v.full_screen_view;
+        let want = v.full_screen || v.focus_mode || v.full_screen_view || crate::agent::show::presenting(self);
         let seen = ctx.input(|i| i.viewport().fullscreen);
         if seen != self.seen_full_screen {
             self.seen_full_screen = seen;
@@ -133,12 +133,14 @@ impl WordApp {
                 if !on {
                     v.focus_mode = false;
                     v.full_screen_view = false;
+                    // A slide show is over with it.
+                    crate::agent::show::end(self);
                 }
                 self.sent_full_screen = on;
             }
         }
         let v = &self.session.view;
-        let want = v.full_screen || v.focus_mode || v.full_screen_view;
+        let want = v.full_screen || v.focus_mode || v.full_screen_view || crate::agent::show::presenting(self);
         if want != self.sent_full_screen {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(want));
             self.sent_full_screen = want;

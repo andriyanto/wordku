@@ -10,7 +10,7 @@ impl Exporter<'_> {
     /// Nested clips and turns are pushed and popped around their child items. Shape and path
     /// outlines set their own dash and cap state, then clear their fill and stroke; ink retains
     /// round caps independently of the optional shape-outline setting.
-    pub(super) fn draw(&mut self, s: &mut Surface, d: &Draw) {
+    pub(crate) fn draw(&mut self, s: &mut Surface, d: &Draw) {
         match d {
             Draw::Figure { draws, .. } => {
                 for d in draws {

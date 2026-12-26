@@ -1016,6 +1016,12 @@ fn a_presentation_is_given_to_the_user_to_save_and_open() {
     assert_eq!(std::fs::read_to_string(&saved).unwrap(), "changed in the other program");
     assert!(app.run("ui.agentSaveFile", json!({"id": 99})).is_err());
 
+    // The same slides as a PDF, beside it.
+    app.run("ui.agentSaveFile", json!({"id": id, "path": dir.join("slides"), "format": "pdf"})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!((file(&app).saved.as_ref(), file(&app).saved_pdf), (Some(&saved), Some(dir.join("slides.pdf"))));
+    assert!(std::fs::read(dir.join("slides.pdf")).unwrap().starts_with(b"%PDF-"));
+
     // A path of the agent's own choosing is a file written outside: it waits for the user.
     let mut elsewhere = deck;
     elsewhere["path"] = json!(dir.join("agent.pptx"));
@@ -1051,6 +1057,15 @@ fn the_pane_shows_a_file_the_agent_made() {
         .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
         .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
     h.run_steps(3);
+    // Its slides can be looked through.
+    assert!(h.query_by_label("Slide 1 of 3").is_some() && h.query_by_label("1 / 3").is_some());
+    h.get_by_label("›").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Slide 2 of 3").is_some());
+    h.get_by_label("Slide Show").click();
+    h.run_steps(2);
+    assert!(show::presenting(h.state()));
+    show::end(h.state_mut());
     assert!(h.query_by_label("Laporan Kesehatan.pptx").is_some());
     assert!(h.query_by_label("PowerPoint presentation, 3 slides").is_some());
     assert!(h.query_by_label("Save As…").is_some());
@@ -1064,4 +1079,66 @@ fn the_pane_shows_a_file_the_agent_made() {
     }
     h.run_steps(3);
     assert!(h.query_by_label_contains("Saved to").is_some());
+}
+
+/// The status bar's Slide Show is there once the window's agent has made a presentation. The
+/// show takes the whole window, from the slide the pane shows; keys and clicks go through it to
+/// a black end and out, and the document has the window again as it was.
+// One show from the button to its end: the steps depend on each other.
+#[allow(clippy::cognitive_complexity)]
+#[test]
+fn a_presentation_is_shown_over_the_whole_screen() {
+    use egui_kittest::kittest::Queryable;
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("Body")), crate::Services::default());
+    app.ui.language = "en".into();
+    assert!(app.run("ui.agentSlideShow", json!({})).is_err(), "nothing to show yet");
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(5);
+    assert!(h.query_by_label("Focus").is_some() && h.query_by_label("Slide Show").is_none());
+    let deck = json!({"title": "Laporan", "slides": [{"title": "Satu", "points": ["a"]}, {"title": "Dua"}]});
+    assert_eq!(make_presentation(h.state_mut(), &deck)["ok"], true);
+    h.state_mut().agent.open = false;
+    h.run_steps(3);
+    let before = h.state().session.rev();
+    h.get_by_label("Slide Show").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Slide 1 of 3").is_some());
+    assert!(h.query_by_label("Focus").is_none(), "only the slide");
+    let press = |h: &mut egui_kittest::Harness<'static, WordApp>, key: egui::Key| {
+        for pressed in [true, false] {
+            h.event(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+        }
+        h.run_steps(3);
+    };
+    for (key, slide) in [
+        (egui::Key::ArrowRight, 2),
+        (egui::Key::Space, 3),
+        (egui::Key::ArrowLeft, 2),
+        (egui::Key::End, 3),
+        (egui::Key::Home, 1),
+        (egui::Key::Backspace, 1),
+    ] {
+        press(&mut h, key);
+        assert!(h.query_by_label(&format!("Slide {slide} of 3")).is_some(), "{key:?}");
+    }
+    // Past the last slide the screen is black, and then the document is back.
+    press(&mut h, egui::Key::End);
+    press(&mut h, egui::Key::Enter);
+    assert!(show::presenting(h.state()));
+    press(&mut h, egui::Key::Enter);
+    assert!(!show::presenting(h.state()) && h.query_by_label("Focus").is_some());
+    // Escape ends it wherever it is, and none of the keys reached the document.
+    h.state_mut().run("ui.agentSlideShow", json!({"slide": 2})).unwrap();
+    h.run_steps(2);
+    assert!(h.query_by_label("Slide 2 of 3").is_some());
+    press(&mut h, egui::Key::Escape);
+    assert!(!show::presenting(h.state()));
+    assert_eq!(h.state().session.rev(), before);
 }

@@ -1412,6 +1412,13 @@ fn paint_view_and_tables(pen: &Pen, name: &str) -> bool {
         "chevronDown" => pen.line(&[(4.0, 7.0), (10.0, 13.0), (16.0, 7.0)]),
         // Read Aloud player
         "mediaPlay" => pen.fill(&[(6.0, 4.0), (16.0, 10.0), (6.0, 16.0)], c),
+        // A screen on its stand, with the sign for play on it.
+        "slideShow" => {
+            pen.line(&[(2.5, 3.5), (17.5, 3.5), (17.5, 13.5), (2.5, 13.5), (2.5, 3.5)]);
+            pen.line(&[(6.5, 17.0), (13.5, 17.0)]);
+            pen.line(&[(10.0, 13.5), (10.0, 17.0)]);
+            pen.fill(&[(8.2, 5.8), (12.8, 8.5), (8.2, 11.2)], c);
+        }
         "mediaPause" => {
             pen.frect(5.5, 4.0, 8.5, 16.0, c);
             pen.frect(11.5, 4.0, 14.5, 16.0, c);

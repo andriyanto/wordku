@@ -3,7 +3,7 @@ use super::metadata::metadata;
 use super::options::{PdfError, PdfOptions};
 use super::paint::{clamp_side, ok, rect_path};
 use super::{
-    DocLayout, Document, FillRule, HashMap, HashSet, KrillaError, LayoutCache, Page, PageSettings, Rect, Size, Transform, WriteError, Writer,
+    DocLayout, Document, Draw, FillRule, HashMap, HashSet, KrillaError, LayoutCache, Page, PageSettings, Rect, Size, Transform, WriteError, Writer,
     imposition, krilla, layout, write,
 };
 
@@ -22,8 +22,25 @@ pub fn export_layout(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Resu
     write::guard(|| export_layout_inner(doc, lay, opts))
 }
 
+/// Write pages that were drawn without a document's layout, each its width and height in points
+/// and what is on it, as PDF: the slides of a presentation. The text can be selected and
+/// searched; there is no structure tree.
+pub fn export_drawn(pages: &[(f32, f32, Vec<Draw>)], title: &str) -> Result<Vec<u8>, PdfError> {
+    write::guard(|| {
+        let doc = Document::new();
+        let opts = PdfOptions { title: Some(title.to_string()), tagged: false, ..PdfOptions::default() };
+        let blank = pages.iter().map(|(w, h, _)| Page { w: *w, h: *h, ..Page::default() }).collect();
+        export_with(&doc, &DocLayout { pages: blank, ..DocLayout::default() }, &opts, pages)
+    })
+}
+
 /// Validate selected pages and retry embedding failures with outlined fonts.
 fn export_layout_inner(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
+    export_with(doc, lay, opts, &[])
+}
+
+/// [`export_layout_inner`], with what is drawn on each page besides its layout's items.
+fn export_with(doc: &Document, lay: &DocLayout, opts: &PdfOptions, drawn: &[(f32, f32, Vec<Draw>)]) -> Result<Vec<u8>, PdfError> {
     let mut adjusted = opts.clone();
     adjusted.tagged &= adjusted.sheet_copies <= 1;
     let opts = &adjusted;
@@ -43,7 +60,7 @@ fn export_layout_inner(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Re
     // the whole export. Draw that font's glyphs as outlines instead and write the document again.
     let mut outlined = HashSet::new();
     loop {
-        match write_attempt(doc, lay, opts, &pages, &outlined)? {
+        match write_attempt((doc, lay), opts, (&pages, drawn), &outlined)? {
             Attempt::Done(bytes) => return Ok(bytes),
             Attempt::BadFont(id, msg) if outlined.len() < MAX_OUTLINED_FONTS && outlined.insert(id) => {
                 log::warn!("PDF: {msg}; its text is drawn as outlines");
@@ -64,7 +81,12 @@ enum Attempt {
 }
 
 /// Serialize physical sheet sides while mapping link and outline destinations onto their cells.
-fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], outlined: &HashSet<u32>) -> Result<Attempt, PdfError> {
+fn write_attempt(
+    (doc, lay): (&Document, &DocLayout),
+    opts: &PdfOptions,
+    (pages, drawn): (&[usize], &[(f32, f32, Vec<Draw>)]),
+    outlined: &HashSet<u32>,
+) -> Result<Attempt, PdfError> {
     let one_copy = opts.sheet_reverse.apply(opts.imposition.sheets(lay, pages, opts.paper)?);
     let copies = opts.sheet_copies.clamp(1, 999) as usize;
     if (opts.imposition != imposition::Imposition::Single || copies > 1) && one_copy.len().checked_mul(copies).is_none_or(|n| n > 5000) {
@@ -124,6 +146,9 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
             }
             surface.push_transform(&Transform::from_row(fit.k, 0.0, 0.0, fit.k, fit.dx, fit.dy));
             ex.page(&mut surface, page, clamp_side(fit.page_w), clamp_side(page.h));
+            for d in drawn.get(slot.page).map(|(_, _, d)| d.as_slice()).unwrap_or_default() {
+                ex.draw(&mut surface, d);
+            }
             surface.pop();
             if clip.is_some() {
                 surface.pop();
