@@ -1,6 +1,6 @@
 //! Transcribes an audio file with a model on disk, and says how long each part took.
 //!
-//! `cargo run --release -p wordcraft-transcribe --example transcribe -- <model folder> <audio file> [language] [skip seconds] [seconds]`
+//! `cargo run --release -p warkah-transcribe --example transcribe -- <model folder> <audio file> [language] [skip seconds] [seconds]`
 //!
 //! The model folder holds `config.json`, `tokenizer.json` and `model.safetensors` of an
 //! `openai/whisper-…` repository. The language is Whisper's code (`id`, `en`, `ms`) or `auto`.
@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use wordcraft_transcribe::{Model, Options, RATE, audio::Stream, transcribe_stream};
+use warkah_transcribe::{Model, Options, RATE, audio::Stream, transcribe_stream};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();

@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-engine"
+name = "warkah-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,16 +15,16 @@ workspace = true
 test-support = []
 
 [dependencies]
-wordcraft-geom = { workspace = true, features = ["image"] }
-wordcraft-doc = { workspace = true }
-wordcraft-fonts = { workspace = true }
-wordcraft-layout = { workspace = true }
-wordcraft-render = { workspace = true }
-wordcraft-proof = { workspace = true }
-wordcraft-docx = { workspace = true }
-wordcraft-docbin = { workspace = true }
-wordcraft-pdf = { workspace = true }
-wordcraft-formats = { workspace = true }
+warkah-geom = { workspace = true, features = ["image"] }
+warkah-doc = { workspace = true }
+warkah-fonts = { workspace = true }
+warkah-layout = { workspace = true }
+warkah-render = { workspace = true }
+warkah-proof = { workspace = true }
+warkah-docx = { workspace = true }
+warkah-docbin = { workspace = true }
+warkah-pdf = { workspace = true }
+warkah-formats = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -45,7 +45,7 @@ craft-font-catalog = { workspace = true }
 libc = { workspace = true }
 
 [dev-dependencies]
-wordcraft-doc = { workspace = true, features = ["test-support"] }
+warkah-doc = { workspace = true, features = ["test-support"] }
 encoding_rs = { workspace = true }
 zip = { workspace = true }
 cfb = { workspace = true }

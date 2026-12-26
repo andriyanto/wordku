@@ -64,13 +64,13 @@ fn share(preset: Option<&PresetGeom>, i: u8) -> f32 {
 /// the bottom-right (flips and the turn are the frame's). `None` for other kinds.
 pub fn connector_path(kind: ShapeKind, preset: Option<&PresetGeom>, w: f32, h: f32) -> Option<Vec<PathSeg>> {
     use PathSeg::{Cubic, Line, Move};
-    let (w, h) = (wordcraft_geom::finite(w), wordcraft_geom::finite(h));
+    let (w, h) = (warkah_geom::finite(w), warkah_geom::finite(h));
     if kind == ShapeKind::StraightConnector {
         return Some(vec![Move(0.0, 0.0), Line(w, h)]);
     }
     let preset = of_family(kind, preset);
     let (curved, n) = family(kind, preset)?;
-    let fin = wordcraft_geom::finite;
+    let fin = warkah_geom::finite;
     // The runs in between: x of the first upright one, y of the level one after it, x of the
     // second upright one.
     let (x1, y2, x3) = (fin(w * share(preset, 1)), fin(h * share(preset, 2)), fin(w * share(preset, 3)));
@@ -239,7 +239,7 @@ fn adjust(zone: Zone, side: f32, old: Option<(f32, f32)>) -> i32 {
 /// start's way out (a free start: along the end's; both free: as `was` did), going around when
 /// an end faces away from the other, and its last run is along the end's way out.
 pub fn route_connector(kind: ShapeKind, start: RouteEnd, end: RouteEnd, was: Was) -> Routed {
-    let fin = wordcraft_geom::finite;
+    let fin = warkah_geom::finite;
     let (s, e) = ((fin(start.at.0), fin(start.at.1)), (fin(end.at.0), fin(end.at.1)));
     let stem = match kind {
         ShapeKind::ElbowConnector => "bentConnector",
@@ -345,7 +345,7 @@ pub fn route_around(kind: ShapeKind, start: RouteEnd, end: RouteEnd, was: Was, a
     if around.start.is_none() && around.end.is_none() && around.others.is_empty() {
         return base;
     }
-    let fin = wordcraft_geom::finite;
+    let fin = warkah_geom::finite;
     let s = (fin(start.at.0), fin(start.at.1));
     let (f, upright) = (base.frame, base.rot != 0.0);
     let (w, h) = (f.w, f.h);
@@ -473,9 +473,9 @@ pub struct BendHandle {
 pub fn bend_handles(kind: ShapeKind, preset: Option<&PresetGeom>, w: f32, h: f32) -> Vec<BendHandle> {
     let preset = of_family(kind, preset);
     let Some((_, n)) = family(kind, preset) else { return Vec::new() };
-    let (w, h) = (wordcraft_geom::finite(w), wordcraft_geom::finite(h));
+    let (w, h) = (warkah_geom::finite(w), warkah_geom::finite(h));
     let (x1, y2, x3) = (w * share(preset, 1), h * share(preset, 2), w * share(preset, 3));
-    let at = |adjust: u8, x: f32, y: f32, along_x: bool| BendHandle { adjust, at: (wordcraft_geom::finite(x), wordcraft_geom::finite(y)), along_x };
+    let at = |adjust: u8, x: f32, y: f32, along_x: bool| BendHandle { adjust, at: (warkah_geom::finite(x), warkah_geom::finite(y)), along_x };
     match n {
         3 => vec![at(1, x1, h / 2.0, true)],
         4 => vec![at(1, x1, y2 / 2.0, true), at(2, (x1 + w) / 2.0, y2, false)],
@@ -492,8 +492,8 @@ pub fn bend_to(kind: ShapeKind, preset: Option<&PresetGeom>, w: f32, h: f32, adj
     let handle = bend_handles(kind, preset, w, h).into_iter().find(|b| b.adjust == adjust)?;
     let (curved, n) = family(kind, preset)?;
     let (at, side) = if handle.along_x { (to.0, w) } else { (to.1, h) };
-    let side = wordcraft_geom::finite(side).max(MIN_SIDE);
-    let value = (wordcraft_geom::finite(at) / side * FULL).clamp(-MAX_ADJUST, MAX_ADJUST).round() as i32;
+    let side = warkah_geom::finite(side).max(MIN_SIDE);
+    let value = (warkah_geom::finite(at) / side * FULL).clamp(-MAX_ADJUST, MAX_ADJUST).round() as i32;
     let values: Vec<(String, i32)> =
         (1..n.saturating_sub(1)).map(|i| (format!("adj{i}"), if i == adjust { value } else { (share(preset, i) * FULL).round() as i32 })).collect();
     if n == 3 && value == 50_000 {
@@ -506,7 +506,7 @@ pub fn bend_to(kind: ShapeKind, preset: Option<&PresetGeom>, w: f32, h: f32, adj
 mod tests {
     use super::*;
     use crate::connector::ends_spun;
-    use wordcraft_geom::Spin;
+    use warkah_geom::Spin;
 
     const UP: (f32, f32) = (0.0, -1.0);
     const DOWN: (f32, f32) = (0.0, 1.0);

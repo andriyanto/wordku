@@ -1,8 +1,8 @@
 //! A long unbroken word after a tab.
 
 use crate::*;
-use wordcraft_doc::props::{TabAlign, TabStop};
-use wordcraft_doc::{Pos, StoryRef};
+use warkah_doc::props::{TabAlign, TabStop};
+use warkah_doc::{Pos, StoryRef};
 
 fn lines_of(text: &str) -> Vec<(usize, usize)> {
     crate::test_fonts();

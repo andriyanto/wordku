@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-zotero"
+name = "warkah-zotero"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,13 +9,13 @@ description = "WordCraft Zotero integration: Zotero's word-processor wire protoc
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-engine = { workspace = true }
-wordcraft-formats = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-engine = { workspace = true }
+warkah-formats = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
-wordcraft-docx = { workspace = true }
+warkah-docx = { workspace = true }
 proptest = { workspace = true }

@@ -5,7 +5,7 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    for doc in [wordcraft_docx::read(data), wordcraft_docx::read_xml(data)].into_iter().flatten() {
-        let _ = wordcraft_docx::write(&doc);
+    for doc in [warkah_docx::read(data), warkah_docx::read_xml(data)].into_iter().flatten() {
+        let _ = warkah_docx::write(&doc);
     }
 });

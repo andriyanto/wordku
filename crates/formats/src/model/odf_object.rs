@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use wordcraft_doc::Document;
-use wordcraft_doc::graphic::{Embedded, EmbeddedRef};
+use warkah_doc::Document;
+use warkah_doc::graphic::{Embedded, EmbeddedRef};
 
 use super::types::OdfObject;
 

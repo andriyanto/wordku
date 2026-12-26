@@ -8,9 +8,9 @@
 //! folder (desktop); without one it lasts for the session (the web shell stores it itself).
 
 use serde_json::{Value, json};
-use wordcraft_doc::Document;
-use wordcraft_fonts::{FontDb, UserFont};
-use wordcraft_layout::DocLayout;
+use warkah_doc::Document;
+use warkah_fonts::{FontDb, UserFont};
+use warkah_layout::DocLayout;
 
 use crate::cmd::insert::base64_decode;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -46,7 +46,7 @@ fn font_json(f: &UserFont) -> Value {
 /// Read a font file named by the user, refusing one larger than the cap before reading it.
 fn read_font_file(path: &str) -> Result<Vec<u8>, CmdError> {
     // Through `io`, which keeps automation inside its read root (#769).
-    crate::io::read_file_capped(path, wordcraft_fonts::MAX_FONT_FILE_BYTES as u64, "font file").map_err(CmdError::Failed)
+    crate::io::read_file_capped(path, warkah_fonts::MAX_FONT_FILE_BYTES as u64, "font file").map_err(CmdError::Failed)
 }
 
 /// Adding or removing a font writes to the user font folder: automation confined to a write root
@@ -66,8 +66,8 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
     }
     let (name, bytes) = if let Some(d) = p::str(v, "data") {
         // Base64 is a third larger than the file: refuse before decoding an oversized one.
-        if d.len() / 4 * 3 > wordcraft_fonts::MAX_FONT_FILE_BYTES + 3 {
-            return Err(CmdError::Failed(format!("the font file is larger than {} MB", wordcraft_fonts::MAX_FONT_FILE_BYTES >> 20)));
+        if d.len() / 4 * 3 > warkah_fonts::MAX_FONT_FILE_BYTES + 3 {
+            return Err(CmdError::Failed(format!("the font file is larger than {} MB", warkah_fonts::MAX_FONT_FILE_BYTES >> 20)));
         }
         let bytes = base64_decode(d).ok_or_else(|| CmdError::Params("bad base64 data".into()))?;
         (p::str(v, "name").unwrap_or("font").to_string(), bytes)
@@ -132,13 +132,13 @@ pub struct MissingFont {
 /// The family text set in `font` is drawn in when `font` isn't installed (None when it is), as
 /// layout picks it for `doc`.
 pub fn shown_as(doc: &Document, font: &str) -> Option<String> {
-    wordcraft_layout::para::substitute_face(doc, font).map(|f| f.get().family.clone())
+    warkah_layout::para::substitute_face(doc, font).map(|f| f.get().family.clone())
 }
 
 /// The family Chinese, Japanese and Korean text is drawn in when its East Asian font `font_ea`
 /// isn't installed (None when it is), the run's font being `font`, as layout picks it for `doc`.
 pub fn east_asian_shown_as(doc: &Document, font_ea: &str, font: &str) -> Option<String> {
-    wordcraft_layout::para::east_asian_substitute_face(doc, font_ea, font).map(|f| f.get().family.clone())
+    warkah_layout::para::east_asian_substitute_face(doc, font_ea, font).map(|f| f.get().family.clone())
 }
 
 /// Whether text in `font` drawn in `substitute` is worth a warning: the substitute measures
@@ -146,7 +146,7 @@ pub fn east_asian_shown_as(doc: &Document, font_ea: &str, font: &str) -> Option<
 /// Unicode equivalents on purpose, which layout leaves out of [`missing_fonts`] too). Decides
 /// [`MissingFont::metric_compatible`], which the font box and the status bar both read.
 pub fn warns(font: &str, substitute: &str) -> bool {
-    !wordcraft_doc::symbol_fonts::is_symbol_font(font) && !wordcraft_fonts::word::metric_compatible(font, substitute)
+    !warkah_doc::symbol_fonts::is_symbol_font(font) && !warkah_fonts::word::metric_compatible(font, substitute)
 }
 
 /// The fonts `doc`'s laid-out text asks for that aren't installed, from what layout drew
@@ -176,7 +176,7 @@ pub fn missing_fonts(doc: &Document, layout: &DocLayout) -> Vec<MissingFont> {
 /// A font name as [`missing_fonts`] lists it: as layout records it (at most 256 characters),
 /// trimmed.
 fn shown_name(font: &str) -> &str {
-    wordcraft_layout::para::reported_font_name(font).trim()
+    warkah_layout::para::reported_font_name(font).trim()
 }
 
 /// The key a font name is listed under in [`missing_fonts`]: two names with the same key are

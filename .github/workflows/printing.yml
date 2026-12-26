@@ -14,7 +14,7 @@ on:
     paths:
       - 'Cargo*'
       - 'wordku-support.rev'
-      - 'apps/wordcraft/**'
+      - 'apps/warkah/**'
       - 'crates/ui-egui/**'
       - '.github/workflows/printing.yml'
   push:
@@ -22,7 +22,7 @@ on:
     paths:
       - 'Cargo*'
       - 'wordku-support.rev'
-      - 'apps/wordcraft/**'
+      - 'apps/warkah/**'
       - 'crates/ui-egui/**'
       - '.github/workflows/printing.yml'
   workflow_dispatch:
@@ -107,7 +107,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Native app and UI Clippy
-        run: cargo clippy -p wordcraft -p wordcraft-ui-egui --all-targets --locked -- -D warnings
+        run: cargo clippy -p warkah -p warkah-ui-egui --all-targets --locked -- -D warnings
 
       - name: Native app and UI tests
-        run: cargo test -p wordcraft -p wordcraft-ui-egui --locked
+        run: cargo test -p warkah -p warkah-ui-egui --locked

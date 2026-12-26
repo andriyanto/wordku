@@ -78,7 +78,7 @@ quotes); they are translated as written and still act on English text.
 
 ## Verification and remaining scope
 
-`cargo test -p wordcraft-ui-egui --lib i18n::tests` covers Swedish locale tags (`sv`, `sv-SE`,
+`cargo test -p warkah-ui-egui --lib i18n::tests` covers Swedish locale tags (`sv`, `sv-SE`,
 `sv_SE.UTF-8`, `SV-se`, `sv-FI`) and preference order, saving and restoring `sv`, unchanged document
 content and the glyphs `ÅÄÖåäöÉé` plus every other accented letter the catalog uses in the bundled
 Inter (Regular, Medium, SemiBold) and JetBrains Mono. The shared checks (catalog validation and the missing-translation report, `cargo xtask i18n-report`)

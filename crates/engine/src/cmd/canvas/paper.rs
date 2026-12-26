@@ -6,8 +6,8 @@
 //! Shapes drawn on the paper go where they are drawn, on the grid when it snaps.
 
 use serde_json::{Value, json};
-use wordcraft_doc::para::{CanvasGrid, CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
-use wordcraft_doc::{Pos, StoryRef};
+use warkah_doc::para::{CanvasGrid, CanvasStyle, Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN};
+use warkah_doc::{Pos, StoryRef};
 
 use super::{MAX_SIDE, MIN_SIDE, edit_canvas, selected_canvas};
 use crate::cmd::{delete_selection, sel_result, split_para};
@@ -80,7 +80,7 @@ pub(super) fn insert(s: &mut Session, v: &Value) -> CmdResult {
     crate::cmd::references::caption(s, &json!({"label": label}))?;
     let cap = s.sel.focus.clone();
     if let Ok(para) = s.doc.para_mut(cap.story, &cap.path) {
-        para.props.align = Some(wordcraft_doc::props::Align::Center);
+        para.props.align = Some(warkah_doc::props::Align::Center);
         para.touch();
     }
     // At the end of the document, a plain paragraph after the caption to go on writing in.
@@ -198,11 +198,11 @@ pub struct CanvasEntry {
 }
 
 /// The text of paragraph `p` as it shows: its fields' results in place of the fields.
-fn shown_text(p: &wordcraft_doc::Paragraph) -> String {
+fn shown_text(p: &warkah_doc::Paragraph) -> String {
     let mut out = String::new();
     let mut objects = p.objects_with_offsets().peekable();
     for (i, c) in p.text.char_indices() {
-        if c == wordcraft_doc::para::OBJ {
+        if c == warkah_doc::para::OBJ {
             if let Some((_, InlineObject::Field { result, .. })) = objects.find(|(o, _)| *o == i) {
                 out.push_str(result);
             }
@@ -218,16 +218,16 @@ pub fn canvases(s: &Session) -> Vec<CanvasEntry> {
     let body = &s.doc.body;
     let mut out = Vec::new();
     for (i, block) in body.iter().enumerate() {
-        let wordcraft_doc::Block::Para(p) = &**block else { continue };
+        let warkah_doc::Block::Para(p) = &**block else { continue };
         for (off, o) in p.objects_with_offsets() {
             if o.canvas_grid().is_none() {
                 continue;
             }
             let caption = body.get(i + 1).and_then(|b| match &**b {
-                wordcraft_doc::Block::Para(c) if c.props.style.as_deref() == Some("Caption") => Some(shown_text(c)),
+                warkah_doc::Block::Para(c) if c.props.style.as_deref() == Some("Caption") => Some(shown_text(c)),
                 _ => None,
             });
-            out.push(CanvasEntry { at: Pos { story: StoryRef::Body, path: wordcraft_doc::Path::top(i), off }, name: caption.unwrap_or_default() });
+            out.push(CanvasEntry { at: Pos { story: StoryRef::Body, path: warkah_doc::Path::top(i), off }, name: caption.unwrap_or_default() });
         }
     }
     out
@@ -240,7 +240,7 @@ pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
     let at = usize::try_from(n).ok().and_then(|n| list.get(n)).map(|e| e.at.clone()).ok_or_else(|| CmdError::Params(format!("no canvas {n}")))?;
     s.math = None;
     s.member = None;
-    let end = Pos { off: at.off + wordcraft_doc::para::OBJ.len_utf8(), ..at.clone() };
+    let end = Pos { off: at.off + warkah_doc::para::OBJ.len_utf8(), ..at.clone() };
     s.sel = Selection { anchor: at, focus: end };
     sel_result(s)
 }
@@ -248,10 +248,10 @@ pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wordcraft_doc::{Block, Path};
+    use warkah_doc::{Block, Path};
 
     fn session() -> Session {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("file.options", &json!({"region": "id-ID"})).unwrap();
         s
     }
@@ -262,7 +262,7 @@ mod tests {
         let mut out = String::new();
         let mut objects = p.objects_with_offsets().peekable();
         for (i, c) in p.text.char_indices() {
-            if c == wordcraft_doc::para::OBJ {
+            if c == warkah_doc::para::OBJ {
                 if let Some((_, InlineObject::Field { result, .. })) = objects.find(|(o, _)| *o == i) {
                     out.push_str(result);
                 }
@@ -288,12 +288,12 @@ mod tests {
         assert_eq!(grid, CanvasGrid::default());
         let text_w = s.doc.sections()[0].1.text_width();
         let (w, h, f) = canvas.frame().unwrap();
-        assert_eq!((w, h, f.wrap), (text_w, mm(60.0), wordcraft_doc::para::Wrap::Inline));
+        assert_eq!((w, h, f.wrap), (text_w, mm(60.0), warkah_doc::para::Wrap::Inline));
         assert_eq!(pos.path, Path::top(1), "alone in its paragraph, after the text before the caret");
         assert_eq!(s.doc.para(StoryRef::Body, &Path::top(0)).unwrap().text, "Before ");
         let caption = s.doc.para(StoryRef::Body, &Path::top(2)).unwrap();
         assert_eq!(caption.props.style.as_deref(), Some("Caption"));
-        assert_eq!(caption.props.align, Some(wordcraft_doc::props::Align::Center));
+        assert_eq!(caption.props.align, Some(warkah_doc::props::Align::Center));
         assert_eq!(shown(&s, &Path::top(2)), "Gambar 1");
         assert_eq!(s.doc.para(StoryRef::Body, &Path::top(3)).unwrap().text, "after");
         // One more before it: the numbers follow the document's order.
@@ -334,7 +334,7 @@ mod tests {
     /// Elsewhere than Indonesia the label is Figure.
     #[test]
     fn the_label_follows_the_region() {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("file.options", &json!({"region": "en-US"})).unwrap();
         s.run("insert.canvasBlock", &json!({})).unwrap();
         let cap = (0..s.doc.body.len())

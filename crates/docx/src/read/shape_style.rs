@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use wordcraft_doc::fill::{Fill, Gradient, GradientFlip, GradientKind, PathShape};
-use wordcraft_doc::para::ShapeKind;
-use wordcraft_doc::props::Rgb;
-use wordcraft_doc::wordart::{GradStop, MAX_STOPS};
+use warkah_doc::fill::{Fill, Gradient, GradientFlip, GradientKind, PathShape};
+use warkah_doc::para::ShapeKind;
+use warkah_doc::props::Rgb;
+use warkah_doc::wordart::{GradStop, MAX_STOPS};
 
 use super::drawing_color::{color, color_alpha, fill as read_fill, fill_colour};
 use crate::units::{int, measure};
@@ -85,11 +85,11 @@ pub(crate) fn kept_preset(
     prst: &str,
     adjust: impl IntoIterator<Item = (String, i32)>,
     kind: ShapeKind,
-) -> Option<Arc<wordcraft_doc::connector::PresetGeom>> {
+) -> Option<Arc<warkah_doc::connector::PresetGeom>> {
     if kind == ShapeKind::Freeform || (kind == ShapeKind::RoundedRectangle && prst == "roundRect") {
         return None;
     }
-    let geom = wordcraft_doc::connector::PresetGeom::new(prst, adjust)?;
+    let geom = warkah_doc::connector::PresetGeom::new(prst, adjust)?;
     (geom.name != kind_preset(kind) || !geom.adjust.is_empty()).then(|| Arc::new(geom))
 }
 
@@ -108,18 +108,18 @@ pub(crate) fn label_of(name: &str) -> Option<u32> {
 pub(crate) const SHAPE_LABEL_NAME: &str = "Shape Label ";
 
 /// The shape a text box named `name` labels, and where.
-pub(crate) fn shape_label_of(name: &str) -> Option<(u32, wordcraft_doc::connector::LabelPos)> {
+pub(crate) fn shape_label_of(name: &str) -> Option<(u32, warkah_doc::connector::LabelPos)> {
     let (id, pos) = name.strip_prefix(SHAPE_LABEL_NAME)?.split_once(' ')?;
     let id = id.parse::<u32>().ok().filter(|id| *id != 0)?;
-    Some((id, wordcraft_doc::connector::LabelPos::parse(pos)?))
+    Some((id, warkah_doc::connector::LabelPos::parse(pos)?))
 }
 
 /// What a dimension line (Canvas › Dimension) is named, before its ends: "Dimension tick".
 pub(crate) const DIMENSION_NAME: &str = "Dimension ";
 
 /// The ends of the dimension line named `name`.
-pub(crate) fn dimension_of(name: &str) -> Option<wordcraft_doc::connector::DimEnd> {
-    wordcraft_doc::connector::DimEnd::parse(name.strip_prefix(DIMENSION_NAME)?)
+pub(crate) fn dimension_of(name: &str) -> Option<warkah_doc::connector::DimEnd> {
+    warkah_doc::connector::DimEnd::parse(name.strip_prefix(DIMENSION_NAME)?)
 }
 
 /// What a civil-engineering symbol (Canvas › Civil Engineering) is named, before its code:
@@ -127,15 +127,15 @@ pub(crate) fn dimension_of(name: &str) -> Option<wordcraft_doc::connector::DimEn
 pub(crate) const SYMBOL_NAME: &str = "Symbol ";
 
 /// The symbol named `name`, and its sizes ("Symbol section.i t1=1.2 t2=1.8").
-pub(crate) fn symbol_of(name: &str) -> Option<(wordcraft_doc::connector::SymbolKind, wordcraft_doc::connector::SymbolParams)> {
+pub(crate) fn symbol_of(name: &str) -> Option<(warkah_doc::connector::SymbolKind, warkah_doc::connector::SymbolParams)> {
     let rest = name.strip_prefix(SYMBOL_NAME)?;
     let (code, words) = rest.split_once(' ').unwrap_or((rest, ""));
-    Some((wordcraft_doc::connector::SymbolKind::parse(code)?, wordcraft_doc::connector::SymbolParams::parse(words)))
+    Some((warkah_doc::connector::SymbolKind::parse(code)?, warkah_doc::connector::SymbolParams::parse(words)))
 }
 
 /// The name a label text box, a dimension line or a symbol is written with, if it is one: a
 /// connector's or a shape's label names its shape, a dimension line its ends, a symbol its code.
-pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option<String> {
+pub(crate) fn label_name(extra: &warkah_doc::connector::ShapeExtra) -> Option<String> {
     if let Some(kind) = extra.symbol {
         let words = extra.params().words();
         return Some(if words.is_empty() { format!("{SYMBOL_NAME}{}", kind.code()) } else { format!("{SYMBOL_NAME}{} {words}", kind.code()) });
@@ -154,8 +154,8 @@ pub(crate) fn label_name(extra: &wordcraft_doc::connector::ShapeExtra) -> Option
 /// nothing draws the preset itself, and the preset to keep with it so it is saved as itself (none
 /// where the kind says it all). `None` for a name that can't stand in a file. What reading a
 /// shape with that preset gives, for a shape made here (the shape gallery).
-pub fn preset_shape(prst: &str) -> Option<(ShapeKind, Option<Arc<wordcraft_doc::connector::PresetGeom>>)> {
-    wordcraft_doc::connector::PresetGeom::valid_name(prst).then(|| {
+pub fn preset_shape(prst: &str) -> Option<(ShapeKind, Option<Arc<warkah_doc::connector::PresetGeom>>)> {
+    warkah_doc::connector::PresetGeom::valid_name(prst).then(|| {
         let kind = preset_kind(prst);
         (kind, kept_preset(prst, [], kind))
     })
@@ -164,8 +164,8 @@ pub fn preset_shape(prst: &str) -> Option<(ShapeKind, Option<Arc<wordcraft_doc::
 /// Whether a shape of `kind` can be saved as the kept preset `geom`: the preset is one WordCraft
 /// draws as that kind (a text box takes any: it is a shape with text in it), and its names can
 /// stand in a file. A preset left on a shape that was since made another kind is not saved.
-pub(crate) fn preset_fits(geom: &wordcraft_doc::connector::PresetGeom, kind: ShapeKind) -> bool {
-    use wordcraft_doc::connector::PresetGeom;
+pub(crate) fn preset_fits(geom: &warkah_doc::connector::PresetGeom, kind: ShapeKind) -> bool {
+    use warkah_doc::connector::PresetGeom;
     PresetGeom::valid_name(&geom.name)
         && geom.adjust.len() <= PresetGeom::MAX_ADJUST
         && geom.adjust.iter().all(|(n, _)| PresetGeom::valid_name(n))
@@ -410,8 +410,8 @@ pub(crate) fn vml_fraction(v: &str) -> Option<f32> {
 }
 
 /// Explicit DrawingML dash stops override the solid default.
-pub(crate) fn line_dash(ln: Option<&El>) -> wordcraft_doc::line_dash::LineDash {
-    use wordcraft_doc::line_dash::{LineDash, MAX_DASH_STOPS};
+pub(crate) fn line_dash(ln: Option<&El>) -> warkah_doc::line_dash::LineDash {
+    use warkah_doc::line_dash::{LineDash, MAX_DASH_STOPS};
     let Some(ln) = ln else { return LineDash::Solid };
     if let Some(custom) = ln.child("a:custDash") {
         let stops: Vec<_> =
@@ -471,7 +471,7 @@ pub(crate) fn vml_color(v: &str) -> Option<Rgb> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wordcraft_doc::THEME_COLORS;
+    use warkah_doc::THEME_COLORS;
 
     fn el(xml: &str) -> El {
         let ns = r#"xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;

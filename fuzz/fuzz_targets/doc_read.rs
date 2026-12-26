@@ -4,7 +4,7 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    if let Ok(doc) = wordcraft_docbin::read(data) {
-        let _ = wordcraft_docx::write(&doc);
+    if let Ok(doc) = warkah_docbin::read(data) {
+        let _ = warkah_docx::write(&doc);
     }
 });

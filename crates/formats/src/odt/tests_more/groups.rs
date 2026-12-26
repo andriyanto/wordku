@@ -4,8 +4,8 @@
 
 use crate::odt::tests::{NS_T, content_of, package};
 use crate::odt::{export, import};
-use wordcraft_doc::Document;
-use wordcraft_doc::para::{InlineObject, ShapeKind, Wrap};
+use warkah_doc::Document;
+use warkah_doc::para::{InlineObject, ShapeKind, Wrap};
 
 const NS_D: &str =
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
@@ -80,7 +80,7 @@ fn a_group_opens_as_one_object_with_its_members_in_place() {
         ]
     );
     // The members' text isn't the paragraph's.
-    assert_eq!(d.body[0].as_para().unwrap().text.replace(wordcraft_doc::para::OBJ, "#"), "Before# after.");
+    assert_eq!(d.body[0].as_para().unwrap().text.replace(warkah_doc::para::OBJ, "#"), "Before# after.");
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn hostile_groups_do_not_panic() {
         let content = format!(r#"<office:document-content {NS_T} {NS_D}><office:body><office:text><text:p>x{inner}</text:p></office:text></office:body></office:document-content>"#);
         let d = import(&package(&content, None)).unwrap();
         for g in groups(&d) {
-            assert!(g.0.0.is_finite() && g.0.1.is_finite() && g.3.len() <= wordcraft_doc::para::MAX_GROUP_CHILDREN, "{g:?}");
+            assert!(g.0.0.is_finite() && g.0.1.is_finite() && g.3.len() <= warkah_doc::para::MAX_GROUP_CHILDREN, "{g:?}");
         }
         let _ = export(&d).unwrap();
     }
@@ -115,8 +115,8 @@ fn hostile_groups_do_not_panic() {
 fn a_diagram_is_saved_as_a_group_of_its_drawing() {
     // A SmartArt diagram (ODF has none): saved as a group of its shapes and its text in text
     // boxes, so every reader draws it; WordCraft opens it back as a group.
-    use wordcraft_doc::graphic::{Graphic, GraphicItem, GraphicKind, TextAlign};
-    use wordcraft_doc::props::Rgb;
+    use warkah_doc::graphic::{Graphic, GraphicItem, GraphicKind, TextAlign};
+    use warkah_doc::props::Rgb;
     let blue = Rgb(0x15, 0x60, 0x82);
     let graphic = Graphic {
         kind: GraphicKind::Diagram,
@@ -138,10 +138,10 @@ fn a_diagram_is_saved_as_a_group_of_its_drawing() {
         ..Graphic::default()
     };
     let mut d = Document::new();
-    let mut p = wordcraft_doc::Paragraph::new();
+    let mut p = warkah_doc::Paragraph::new();
     let obj = InlineObject::Graphic { w: 216.0, h: 72.0, alt: "Steps".into(), float: Default::default(), graphic: std::sync::Arc::new(graphic) };
     p.insert_object(0, obj, &Default::default()).unwrap();
-    d.body = vec![wordcraft_doc::para_block(p)];
+    d.body = vec![warkah_doc::para_block(p)];
     let saved = export(&d).unwrap();
     assert!(content_of(&saved).contains("<draw:g"), "{}", content_of(&saved));
     let g = groups(&import(&saved).unwrap());

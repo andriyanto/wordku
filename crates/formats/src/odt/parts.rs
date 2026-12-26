@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use wordcraft_doc::Document;
+use warkah_doc::Document;
 
 /// `Document::passthrough` key prefix of a kept part (its path follows), and the key of the list
 /// of kept paths with their media types (`path\tmedia type` lines; directories end in `/`).

@@ -11,10 +11,10 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use wordcraft_doc::connector::{LabelPos, ShapeExtra, SymbolKind, SymbolParams};
-use wordcraft_doc::freeform::{FreePath, Freeform};
-use wordcraft_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
-use wordcraft_doc::props::Rgb;
+use warkah_doc::connector::{LabelPos, ShapeExtra, SymbolKind, SymbolParams};
+use warkah_doc::freeform::{FreePath, Freeform};
+use warkah_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
+use warkah_doc::props::Rgb;
 
 use super::paper::{mm, snap};
 use super::{CanvasMember, MAX_SIDE, edit_canvas, selected_paper};
@@ -548,7 +548,7 @@ pub(super) fn symbol_of(o: &InlineObject) -> Option<SymbolKind> {
 
 /// A symbol moved to (`x`, `y`) in its canvas: its anchor on the nearest snap point (mirrored
 /// with the symbol; a turned symbol snaps its frame as any shape does). `None`: not a symbol.
-pub(super) fn snapped_move(o: &InlineObject, g: &wordcraft_doc::para::CanvasGrid, x: f32, y: f32) -> Option<(f32, f32)> {
+pub(super) fn snapped_move(o: &InlineObject, g: &warkah_doc::para::CanvasGrid, x: f32, y: f32) -> Option<(f32, f32)> {
     let kind = symbol_of(o)?;
     let (w, h, f) = o.frame()?;
     if f.rot != 0.0 || !g.snap {
@@ -606,7 +606,7 @@ pub(super) fn symbol(s: &mut Session, v: &Value) -> CmdResult {
         kind: ShapeKind::Freeform,
         w,
         h,
-        fill: Some(wordcraft_doc::fill::Fill::solid(INK)),
+        fill: Some(warkah_doc::fill::Fill::solid(INK)),
         stroke: Some(INK),
         stroke_width: stroke_width(kind),
         float: Float::default(),
@@ -724,8 +724,8 @@ mod tests {
 
     const MM: f32 = 72.0 / 25.4;
 
-    fn canvas() -> (Session, wordcraft_geom::Rect) {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+    fn canvas() -> (Session, warkah_geom::Rect) {
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("insert.canvasBlock", &json!({"height": 190})).unwrap();
         let (pos, _, _) = selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;
@@ -925,9 +925,9 @@ mod tests {
         };
         assert_eq!(web(&s), 3.0);
         // Saved and read: the same sizes.
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         let params: Vec<SymbolParams> = children
             .iter()
@@ -973,9 +973,9 @@ mod tests {
         assert_eq!(surface(&s), (4.5, 35.5, 9.0));
         assert!(s.run("canvas.section", &json!({"water": -5})).is_err());
         // Saved and read back.
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         let InlineObject::Shape { extra, .. } = &children[0].obj else { panic!() };
         assert_eq!((extra.symbol, extra.params().water, extra.params().slope), (Some(SymbolKind::ChannelTrapezoid), Some(40.0), Some(0.5)));
@@ -1007,9 +1007,9 @@ mod tests {
     fn a_symbol_round_trips_through_docx() {
         let (mut s, f) = canvas();
         s.run("canvas.symbol", &json!({"kind": "support.roller", "x": f.x + 20.0 * MM, "y": f.y + 20.0 * MM, "page": 0})).unwrap();
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         assert_eq!(symbol_of(&children[0].obj), Some(SymbolKind::SupportRoller));
     }
@@ -1025,9 +1025,9 @@ mod tests {
         }
         let before = members(&s);
         assert_eq!(before.len(), electrical.len());
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(wordcraft_doc::StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(warkah_doc::StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!() };
         assert_eq!(children.len(), electrical.len());
         for ((kind, was), now) in electrical.iter().zip(&before).zip(&children) {

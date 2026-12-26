@@ -6,10 +6,10 @@
 //! is an ordinary text box named "Shape Label <id> <position>": Word shows it where it was.
 
 use serde_json::{Value, json};
-use wordcraft_doc::connector::{LabelPos, ShapeExtra};
-use wordcraft_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
-use wordcraft_doc::props::Align;
-use wordcraft_doc::{PartKind, Pos, StoryRef};
+use warkah_doc::connector::{LabelPos, ShapeExtra};
+use warkah_doc::para::{Float, GroupChild, InlineObject, MAX_GROUP_CHILDREN, ShapeKind};
+use warkah_doc::props::Align;
+use warkah_doc::{PartKind, Pos, StoryRef};
 
 use super::{edit_canvas, selected_member};
 use crate::{CmdError, CmdResult, Session, p};
@@ -85,7 +85,7 @@ pub(super) fn place_labels(children: &mut Vec<GroupChild>) -> Vec<u32> {
             let id = shape_id(c);
             let (w, h, f) = c.obj.frame()?;
             let centre = match super::symbol::symbol_of(&c.obj) {
-                Some(wordcraft_doc::connector::SymbolKind::AxisGrid) => Some(on_page(c.x, c.y, w, h, f, super::symbol::bubble(w))),
+                Some(warkah_doc::connector::SymbolKind::AxisGrid) => Some(on_page(c.x, c.y, w, h, f, super::symbol::bubble(w))),
                 _ => None,
             };
             (id != 0).then_some((id, [c.x, c.y, w, h], centre))
@@ -205,11 +205,11 @@ fn answer(s: &Session) -> Value {
 
 /// The label's text, one paragraph aligned for where it sits.
 fn set_text(s: &mut Session, story: u32, text: &str, pos: LabelPos) -> Result<(), CmdError> {
-    let mut para = wordcraft_doc::Paragraph::with_text(text, Default::default());
+    let mut para = warkah_doc::Paragraph::with_text(text, Default::default());
     para.props.align = Some(align_for(pos));
     para.props.space_after = Some(0.0);
     para.props.space_before = Some(0.0);
-    s.doc.set_story(StoryRef::Part(story), vec![wordcraft_doc::para_block(para)])?;
+    s.doc.set_story(StoryRef::Part(story), vec![warkah_doc::para_block(para)])?;
     Ok(())
 }
 
@@ -221,9 +221,9 @@ fn new_label(s: &mut Session, canvas_pos: &Pos, index: usize, text: &str, pos: L
         return Err(CmdError::Failed("the canvas is full".into()));
     }
     let next = s.doc.next_shape_id();
-    let story = s.doc.try_add_part(PartKind::TextBox, vec![wordcraft_doc::para_block(wordcraft_doc::Paragraph::new())])?;
+    let story = s.doc.try_add_part(PartKind::TextBox, vec![warkah_doc::para_block(warkah_doc::Paragraph::new())])?;
     if let Some(part) = s.doc.parts.get_mut(&story) {
-        part.body.anchor = wordcraft_doc::props::VAlign::Center;
+        part.body.anchor = warkah_doc::props::VAlign::Center;
         part.body.inset = Some([0; 4]);
     }
     set_text(s, story, text, pos)?;
@@ -261,7 +261,7 @@ mod tests {
 
     /// A canvas with a 40 × 20 mm rectangle at (20, 10) mm, picked.
     fn picked() -> Session {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("insert.canvasBlock", &json!({})).unwrap();
         let (pos, _, _) = crate::cmd::canvas::selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;
@@ -315,7 +315,7 @@ mod tests {
             let m = members(&s);
             assert!(near(frame(&m[1]), want(pos)), "{pos}: {:?}", frame(&m[1]));
             let InlineObject::Shape { story: Some(story), .. } = &m[1].obj else { panic!() };
-            let para = s.doc.para(StoryRef::Part(*story), &wordcraft_doc::Path::top(0)).unwrap();
+            let para = s.doc.para(StoryRef::Part(*story), &warkah_doc::Path::top(0)).unwrap();
             assert_eq!((para.text.as_str(), para.props.align), ("Balok B1", Some(align)), "{pos}");
         }
         assert_eq!(s.run("canvas.label", &json!({})).unwrap(), json!({"text": "Balok B1", "position": "right"}));
@@ -352,7 +352,7 @@ mod tests {
     fn a_label_round_trips_through_docx() {
         let mut s = picked();
         s.run("canvas.label", &json!({"text": "Kolom K1", "position": "left"})).unwrap();
-        let bytes = wordcraft_docx::write(&s.doc).unwrap();
+        let bytes = warkah_docx::write(&s.doc).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
         let mut xml = String::new();
         std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
@@ -361,8 +361,8 @@ mod tests {
             _ => panic!(),
         };
         assert!(xml.contains(&format!(r#"name="Shape Label {id} left""#)), "{xml}");
-        let doc = wordcraft_docx::read(&bytes).unwrap();
-        let canvas = doc.para(StoryRef::Body, &wordcraft_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
+        let doc = warkah_docx::read(&bytes).unwrap();
+        let canvas = doc.para(StoryRef::Body, &warkah_doc::Path::top(0)).and_then(|p| p.objects.first().cloned()).unwrap();
         let InlineObject::Group { children, .. } = canvas else { panic!("{canvas:?}") };
         let (shape, label) = (&children[0].obj, &children[1].obj);
         let (InlineObject::Shape { extra: se, .. }, InlineObject::Shape { extra: le, story: Some(story), .. }) = (shape, label) else { panic!() };

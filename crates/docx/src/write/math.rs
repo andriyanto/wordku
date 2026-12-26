@@ -1,10 +1,10 @@
-//! [`wordcraft_doc::math`] tree → Office Math (OMML).
+//! [`warkah_doc::math`] tree → Office Math (OMML).
 
-use wordcraft_doc::math::{
+use warkah_doc::math::{
     Arg, BrkBin, BrkBinSub, ColJc, FracKind, LimLoc, MAX_DEPTH, MAX_MATRIX_COLS, MAX_MATRIX_ROWS, MNode, MRun, MScr, MSty, Math, MathJc, MathProps,
     ScriptKind, parse_linear,
 };
-use wordcraft_doc::props::Rgb;
+use warkah_doc::props::Rgb;
 
 use crate::xml::W;
 
@@ -22,7 +22,7 @@ pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math, color
             m.nodes = parse_linear(linear);
         }
         if let Some(c) = color {
-            wordcraft_doc::math_edit::each_run_mut(&mut m.nodes, &mut |r| {
+            warkah_doc::math_edit::each_run_mut(&mut m.nodes, &mut |r| {
                 r.color.get_or_insert(c);
             });
         }
@@ -72,8 +72,8 @@ pub const FORMULA_BOOKMARK: &str = "_WordKuFormula";
 /// A formula's own result settings, after its bookmark's number: `_D2` for two decimals, `_NS`,
 /// `_NE` or `_NA` for scientific, engineering or automatic notation (`_WordKuFormula4_D2_NE`).
 /// Nothing when it follows the document.
-pub fn formula_format_suffix(f: &wordcraft_doc::math::FormulaFormat) -> String {
-    use wordcraft_doc::math::Notation;
+pub fn formula_format_suffix(f: &warkah_doc::math::FormulaFormat) -> String {
+    use warkah_doc::math::Notation;
     let mut out = String::new();
     if let Some(d) = f.digits {
         out.push_str(&format!("_D{}", d.min(15)));
@@ -90,9 +90,9 @@ pub fn formula_format_suffix(f: &wordcraft_doc::math::FormulaFormat) -> String {
 
 /// The settings [`formula_format_suffix`] wrote in a formula bookmark's name; what can't be read
 /// is left to the document.
-pub fn formula_format_of(name: &str) -> wordcraft_doc::math::FormulaFormat {
-    use wordcraft_doc::math::Notation;
-    let mut f = wordcraft_doc::math::FormulaFormat::default();
+pub fn formula_format_of(name: &str) -> warkah_doc::math::FormulaFormat {
+    use warkah_doc::math::Notation;
+    let mut f = warkah_doc::math::FormulaFormat::default();
     for part in name.trim().split('_').skip(2) {
         if let Some(d) = part.strip_prefix('D') {
             f.digits = d.parse::<u8>().ok().filter(|d| *d <= 15);
@@ -109,8 +109,8 @@ pub fn formula_format_of(name: &str) -> wordcraft_doc::math::FormulaFormat {
 }
 
 /// A formula's `m:jc` from its paragraph's alignment: left unless centred or right-aligned.
-pub fn formula_jc(align: wordcraft_doc::props::Align) -> MathJc {
-    use wordcraft_doc::props::Align;
+pub fn formula_jc(align: warkah_doc::props::Align) -> MathJc {
+    use warkah_doc::props::Align;
     match align {
         Align::Center => MathJc::Center,
         Align::Right => MathJc::Right,
@@ -128,7 +128,7 @@ pub fn resolve_numbers(math: &Math, display: bool, counter: &mut u32) -> Option<
     let mut out = rows.clone();
     let mut changed = false;
     for row in out.iter_mut() {
-        if !wordcraft_doc::math::has_number_mark(row) {
+        if !warkah_doc::math::has_number_mark(row) {
             continue;
         }
         *counter = counter.saturating_add(1);
@@ -192,7 +192,7 @@ pub fn math_pr(w: &mut W, m: &MathProps) {
     if m.wrap_right {
         w.empty("m:wrapRight", &[]);
     } else {
-        let indent = if m.wrap_indent.is_finite() { m.wrap_indent.clamp(0.0, 1584.0) } else { wordcraft_doc::math::DEFAULT_WRAP_INDENT };
+        let indent = if m.wrap_indent.is_finite() { m.wrap_indent.clamp(0.0, 1584.0) } else { warkah_doc::math::DEFAULT_WRAP_INDENT };
         val(w, "m:wrapIndent", &crate::units::twips(indent));
     }
     w.close("m:mathPr");
@@ -459,7 +459,7 @@ fn node(w: &mut W, n: &MNode, depth: usize) {
             w.open("m:eqArr", &[]);
             w.open("m:eqArrPr", &[]);
             // Numbered rows (`#`) stretch across the line so the number reaches the margin.
-            if rows.iter().any(|r| wordcraft_doc::math::has_number_mark(r)) {
+            if rows.iter().any(|r| warkah_doc::math::has_number_mark(r)) {
                 val(w, "m:maxDist", "1");
             }
             ctrl(w);
@@ -543,7 +543,7 @@ fn run(w: &mut W, r: &MRun) {
 #[cfg(test)]
 mod formula_format_tests {
     use super::*;
-    use wordcraft_doc::math::{FormulaFormat, Notation};
+    use warkah_doc::math::{FormulaFormat, Notation};
 
     #[test]
     fn a_formulas_settings_are_read_from_its_bookmarks_name() {

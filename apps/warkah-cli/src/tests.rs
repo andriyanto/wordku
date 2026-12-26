@@ -113,7 +113,7 @@ fn usage_lists_exactly_the_subcommands() {
 
 #[test]
 fn text_keeps_bullet_and_number_labels() {
-    let doc = wordcraft_engine::io::open_bytes("lists.md", b"- alpha\n- beta\n\n1. first\n2. second\n").unwrap();
+    let doc = warkah_engine::io::open_bytes("lists.md", b"- alpha\n- beta\n\n1. first\n2. second\n").unwrap();
     assert_eq!(listed_text(&doc).unwrap(), "\u{2022}\talpha\n\u{2022}\tbeta\n1.\tfirst\n2.\tsecond");
 }
 
@@ -121,7 +121,7 @@ fn text_keeps_bullet_and_number_labels() {
 fn author_flag_names_the_headless_session() {
     assert!(validate_options("run", &args(&["--author", "Claude (copyedit)", "--cmd", "edit.undo"]), RUN_OPTIONS).is_ok());
     assert!(validate_options("mcp", &args(&["--author", "Claude"]), MCP_OPTIONS).is_ok());
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     assert!(set_author(&mut s, " Claude (copyedit) ").is_ok());
     assert_eq!(s.author, "Claude (copyedit)");
     assert!(set_author(&mut s, "   ").is_err_and(|e| e.starts_with("--author:")));
@@ -132,7 +132,7 @@ fn author_flag_names_the_headless_session() {
     assert!(run(&args(&["mcp", "--connect", "127.0.0.1:notaport"])).is_err_and(|e| e.to_string().contains("numeric port")));
     assert!(run(&args(&["mcp", "--connect", "notaport"])).is_err_and(|e| e.to_string().contains("numeric port")));
     // The flag goes through the same protection check as the command.
-    let mut s = Session::new(wordcraft_doc::Document::new());
+    let mut s = Session::new(warkah_doc::Document::new());
     s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
     let before = s.author.clone();
     assert!(set_author(&mut s, "Claude").is_err());
@@ -142,9 +142,9 @@ fn author_flag_names_the_headless_session() {
 
 #[test]
 fn author_flag_cannot_claim_a_named_exception_after_protection() {
-    use wordcraft_doc::{CharProps, InlineObject, StoryRef};
+    use warkah_doc::{CharProps, InlineObject, StoryRef};
 
-    let mut s = Session::new(wordcraft_doc::Document::from_text("Named exception."));
+    let mut s = Session::new(warkah_doc::Document::from_text("Named exception."));
     let end = s.doc.end_of(StoryRef::Body);
     s.doc.insert_object(&end, InlineObject::PermEnd { id: 1 }, &CharProps::default()).unwrap();
     let start = s.doc.start_of(StoryRef::Body);
@@ -162,7 +162,7 @@ fn author_flag_cannot_claim_a_named_exception_after_protection() {
 /// `--allow-all-files` leaves it unconfined, and it doesn't combine with named roots.
 #[test]
 fn a_headless_mcp_server_is_confined_to_its_start_folder_by_default() {
-    use wordcraft_engine::file_access::Access;
+    use warkah_engine::file_access::Access;
     let base = std::env::temp_dir().join(format!("wc-cli-default-roots-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("work")).unwrap();
@@ -178,7 +178,7 @@ fn a_headless_mcp_server_is_confined_to_its_start_folder_by_default() {
     }
     assert!(headless_roots(None, true, &work).unwrap().is_none(), "--allow-all-files lifts it");
 
-    let named = wordcraft_engine::file_access::AutomationRoots::new(Some(&elsewhere), None).unwrap();
+    let named = warkah_engine::file_access::AutomationRoots::new(Some(&elsewhere), None).unwrap();
     let kept = headless_roots(named.clone(), false, &work).unwrap().unwrap();
     assert!(kept.check(&outside, Access::Read).is_ok() && kept.check(&inside, Access::Read).is_err(), "named roots are used as given");
     assert!(headless_roots(named, true, &work).is_err());
@@ -206,7 +206,7 @@ fn automation_root_flags_are_taken_out_of_the_mcp_arguments() {
     let (roots, _) = automation_roots("mcp", &args(&["--automation-read-root", &read])).unwrap();
     let roots = roots.unwrap();
     assert!(roots.write_root().is_none());
-    assert!(roots.check(&format!("{write}/x.docx"), wordcraft_engine::file_access::Access::Write).unwrap_err().contains("write authority is absent"));
+    assert!(roots.check(&format!("{write}/x.docx"), warkah_engine::file_access::Access::Write).unwrap_err().contains("write authority is absent"));
 
     // No flags: nothing is confined and the arguments pass through.
     let (roots, left) = automation_roots("mcp", &args(&["--connect", "127.0.0.1:9"])).unwrap();
@@ -649,7 +649,7 @@ fn transcribe_says_what_it_needs_and_fetches_nothing_unasked() {
 /// A transcript is written a segment a line, with its time when asked.
 #[test]
 fn transcribe_writes_a_segment_a_line() {
-    use wordcraft_transcribe::Segment;
+    use warkah_transcribe::Segment;
     let segments = [
         Segment { start: 0.0, end: 4.0, text: "Selamat pagi.".into() },
         Segment { start: 65.4, end: 70.0, text: "Kita mulai.".into() },

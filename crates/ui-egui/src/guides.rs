@@ -6,7 +6,7 @@
 //! The maths here is pure (points in, points out) so it's tested without egui; `objects.rs`
 //! gathers the candidates and draws the lines.
 
-use wordcraft_geom::Rect;
+use warkah_geom::Rect;
 
 /// How near (screen points) an edge or centre must come to a guide to snap to it.
 pub const SNAP_SCREEN: f32 = 6.0;

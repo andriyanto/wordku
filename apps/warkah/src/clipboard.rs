@@ -31,9 +31,9 @@
 //! On X11 arboard owns the selection and serves only its own targets, so a copy there carries text
 //! and HTML only; reading another program's RTF works on all four.
 
-use wordcraft_engine::cmd::paste::MAX_PASTE_BYTES;
-use wordcraft_ui_egui::RichCopy;
-use wordcraft_ui_egui::paste_picture::ClipboardPicture;
+use warkah_engine::cmd::paste::MAX_PASTE_BYTES;
+use warkah_ui_egui::RichCopy;
+use warkah_ui_egui::paste_picture::ClipboardPicture;
 
 fn open() -> Option<arboard::Clipboard> {
     arboard::Clipboard::new().map_err(|e| log::warn!("clipboard: {e}")).ok()
@@ -188,8 +188,8 @@ const PICTURE_MIMES: [&str; 6] = ["image/png", "image/jpeg", "image/gif", "image
 mod platform {
     use std::io::Read;
 
+    use warkah_ui_egui::paste_picture::ClipboardPicture;
     use wl_clipboard_rs::paste::{ClipboardType, MimeType, Seat, get_contents, get_mime_types_ordered};
-    use wordcraft_ui_egui::paste_picture::ClipboardPicture;
 
     fn wayland() -> bool {
         std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -288,7 +288,7 @@ mod platform {
         }
         let offered = formats();
         let mime = super::PICTURE_MIMES.into_iter().find(|m| offered.iter().any(|o| o == m))?;
-        read(mime, wordcraft_ui_egui::paste_picture::MAX_FILE_BYTES)
+        read(mime, warkah_ui_egui::paste_picture::MAX_FILE_BYTES)
     }
 
     /// Whether a property read of `len` bytes, with `bytes_after` left unread, is the whole value
@@ -398,8 +398,8 @@ mod platform {
         }
         let offered = formats();
         let mime = super::PICTURE_MIMES.into_iter().find(|m| offered.iter().any(|o| o == m))?;
-        Some(match read(mime, wordcraft_ui_egui::paste_picture::MAX_FILE_BYTES) {
-            Some(bytes) => wordcraft_ui_egui::paste_picture::encoded_picture(bytes),
+        Some(match read(mime, warkah_ui_egui::paste_picture::MAX_FILE_BYTES) {
+            Some(bytes) => warkah_ui_egui::paste_picture::encoded_picture(bytes),
             None => ClipboardPicture::Unreadable("the clipboard picture is larger than 200 MB, or couldn't be read".into()),
         })
     }
@@ -430,7 +430,7 @@ mod platform {
 #[cfg(target_os = "windows")]
 mod platform {
     use clipboard_win::{Clipboard, EnumFormats, raw};
-    use wordcraft_ui_egui::paste_picture::{self, ClipboardPicture};
+    use warkah_ui_egui::paste_picture::{self, ClipboardPicture};
 
     pub fn formats() -> Vec<String> {
         let Ok(_open) = Clipboard::new_attempts(10) else { return Vec::new() };

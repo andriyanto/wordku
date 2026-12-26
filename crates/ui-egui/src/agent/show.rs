@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use egui::{Color32, Key, Ui, vec2};
-use wordcraft_engine::slides::{HEIGHT, Slides, WIDTH};
+use warkah_engine::slides::{HEIGHT, Slides, WIDTH};
 
 use super::{Entry, Made};
 use crate::WordApp;

@@ -4,11 +4,11 @@
 //! caret). Picture adjustments re-encode the bitmap (originals are kept for Reset Picture).
 
 use serde_json::{Value, json};
-use wordcraft_doc::graphic::GraphicKind;
-use wordcraft_doc::para::{Float, InlineObject, Wrap, WrapText};
-use wordcraft_doc::props::{Rgb, TextVert, VAlign};
-use wordcraft_doc::{Pos, StoryRef, TextBody};
-use wordcraft_geom::Spin;
+use warkah_doc::graphic::GraphicKind;
+use warkah_doc::para::{Float, InlineObject, Wrap, WrapText};
+use warkah_doc::props::{Rgb, TextVert, VAlign};
+use warkah_doc::{Pos, StoryRef, TextBody};
+use warkah_geom::Spin;
 
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};

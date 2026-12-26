@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-mcp"
+name = "warkah-mcp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,9 +9,9 @@ description = "WordCraft MCP server: every command as a tool, headless or bridge
 workspace = true
 
 [dependencies]
-wordcraft-doc = { workspace = true }
-wordcraft-engine = { workspace = true }
-wordcraft-render = { workspace = true }
-wordcraft-control-key = { workspace = true }
+warkah-doc = { workspace = true }
+warkah-engine = { workspace = true }
+warkah-render = { workspace = true }
+warkah-control-key = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }

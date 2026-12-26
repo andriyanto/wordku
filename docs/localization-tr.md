@@ -45,7 +45,7 @@ still work. Other interface languages and document search are unchanged.
 
 ## Verification and remaining scope
 
-`cargo test -p wordcraft-ui-egui --lib i18n::tests` covers Turkish locale tags and preference order,
+`cargo test -p warkah-ui-egui --lib i18n::tests` covers Turkish locale tags and preference order,
 saving and restoring `tr`, unknown preferences, unchanged document content and the glyphs
 `ÇçĞğİıÖöŞşÜü` in the bundled Inter (Regular, Medium, SemiBold) and JetBrains Mono. A command-search
 test checks dotted and dotless I under Turkish casing with fixture labels, and that English labels

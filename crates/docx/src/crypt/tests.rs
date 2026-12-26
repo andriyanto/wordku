@@ -67,7 +67,7 @@ const KNOWN_LEGACY_SHA1: &str = "pEWelKoH6SVpvMmyPAJ8bHA/g/s=";
 use super::*;
 
 fn zip_package() -> Vec<u8> {
-    let mut doc = wordcraft_doc::Document::from_text("Top secret plans\nSecond paragraph");
+    let mut doc = warkah_doc::Document::from_text("Top secret plans\nSecond paragraph");
     doc.core.title = "Secret".into();
     crate::write(&doc).unwrap()
 }
@@ -83,7 +83,7 @@ fn round_trip_with_a_password() {
     assert!(comp.is_stream("/\u{6}DataSpaces/TransformInfo/StrongEncryptionTransform/\u{6}Primary"));
     assert_eq!(decrypt(&enc, Some("pässwörd 🔑")).unwrap(), pkg);
     let doc = crate::read_with_password(&enc, Some("pässwörd 🔑")).unwrap();
-    assert!(doc.plain_text(wordcraft_doc::StoryRef::Body).contains("Top secret plans"));
+    assert!(doc.plain_text(warkah_doc::StoryRef::Body).contains("Top secret plans"));
     assert_eq!(doc.core.title, "Secret");
     // Without a password, or with the wrong one, it says so instead of opening blank.
     assert_eq!(crate::read(&enc), Err(DocxError::PasswordRequired));
@@ -247,7 +247,7 @@ fn standard_encryption_round_trips() {
     }
     let enc = encrypt_standard_for_tests(&pkg, "pw", 128).unwrap();
     let doc = crate::read_with_password(&enc, Some("pw")).unwrap();
-    assert!(doc.plain_text(wordcraft_doc::StoryRef::Body).contains("Top secret plans"));
+    assert!(doc.plain_text(warkah_doc::StoryRef::Body).contains("Top secret plans"));
     // Sizes on and off the block boundary, and empty.
     for n in [0usize, 1, 15, 16, 17, SEGMENT + 3] {
         let data: Vec<u8> = (0..n).map(|i| (i * 7) as u8).collect();

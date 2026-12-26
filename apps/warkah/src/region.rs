@@ -4,16 +4,16 @@
 //! - Windows: the preferred language with the home location from Settings › Time & language ›
 //!   Region (`GlobalizationPreferences.HomeGeographicRegion`, a safe Windows Runtime API), since
 //!   the language list alone says `en-US` for an English interface in Poland.
-//! - Elsewhere: the locale the UI crate reads ([`wordcraft_ui_egui::i18n::system_region`]).
+//! - Elsewhere: the locale the UI crate reads ([`warkah_ui_egui::i18n::system_region`]).
 
 /// The system region.
-pub fn system() -> wordcraft_engine::Region {
+pub fn system() -> warkah_engine::Region {
     // Runs without preferences (agents' and screenshot runs) behave the same on every machine:
     // en-US unless `WORDCRAFT_REGION` says otherwise.
     if std::env::var_os("WORDCRAFT_NO_PREFS").is_some() && std::env::var_os("WORDCRAFT_REGION").is_none() {
-        return wordcraft_engine::Region::default();
+        return warkah_engine::Region::default();
     }
-    let region = wordcraft_ui_egui::i18n::system_region();
+    let region = warkah_ui_egui::i18n::system_region();
     #[cfg(target_os = "windows")]
     {
         if std::env::var_os("WORDCRAFT_REGION").is_none() {

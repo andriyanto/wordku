@@ -5,8 +5,8 @@
 
 use crate::odt::tests::{NS_T, content_of, package};
 use crate::odt::{export, import};
-use wordcraft_doc::Document;
-use wordcraft_doc::RevisionKind;
+use warkah_doc::Document;
+use warkah_doc::RevisionKind;
 
 const NS_DC: &str = r#"xmlns:dc="http://purl.org/dc/elements/1.1/""#;
 

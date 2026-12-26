@@ -76,9 +76,9 @@ changed by this migration. The app remains `Session`-driven; egui remains a thin
 `Cargo.toml` declares one workspace, `members = ["crates/*", "apps/*", "xtask"]`, with no nested
 workspace and no vendor directory. `cargo metadata --no-deps` lists these packages:
 
-- application: `wordcraft` (`apps/wordcraft`, native eframe app), `wordcraft-web`
-  (`apps/wordcraft-web`, wasm eframe app), `wordcraft-cli` (no egui dependency).
-- UI: `wordcraft-ui-egui` (`crates/ui-egui`, the only direct egui/eframe consumer in the
+- application: `wordcraft` (`apps/warkah`, native eframe app), `wordcraft-web`
+  (`apps/warkah-web`, wasm eframe app), `warkah-cli` (no egui dependency).
+- UI: `warkah-ui-egui` (`crates/ui-egui`, the only direct egui/eframe consumer in the
   workspace). It also depends on `craft-ui` for print-page controls and on `egui_kittest` as a
   dev-dependency.
 - lower layers and stand-alone crates: `wordcraft-{geom,doc,fonts,layout,docx,docbin,formats,
@@ -92,8 +92,8 @@ Direct egui-family declarations are only:
 |---|---|---|
 | root `Cargo.toml` | `egui = "0.36"`, `egui_extras = { version = "0.36", default-features = false }`, `eframe = { version = "0.36", default-features = false }`, `egui_kittest = "0.36"` | `egui_extras` is currently unused by source; remove it or pin it deliberately. |
 | `crates/ui-egui/Cargo.toml` | `egui = { workspace = true }`; dev: `egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }` | `egui` is not given `default_fonts` here; production gets it from the app roots' eframe feature, while the UI test root must declare egui's font features itself because kittest's own dev-dependencies do not propagate. |
-| `apps/wordcraft/Cargo.toml` | `eframe` with `default_fonts`, `wgpu`, `accesskit`, `wayland`, `x11`, `links`; `egui`; Linux/BSD `winit = "0.30"` with `x11` | `eframe` is the native renderer; S1 adds `clipboard` to preserve 0.36’s integration-forced OS text clipboard. |
-| `apps/wordcraft-web/Cargo.toml` | `egui`; wasm `eframe` with `default_fonts`, `wgpu`, `accesskit` | web runner and browser download/inbox shell. |
+| `apps/warkah/Cargo.toml` | `eframe` with `default_fonts`, `wgpu`, `accesskit`, `wayland`, `x11`, `links`; `egui`; Linux/BSD `winit = "0.30"` with `x11` | `eframe` is the native renderer; S1 adds `clipboard` to preserve 0.36’s integration-forced OS text clipboard. |
+| `apps/warkah-web/Cargo.toml` | `egui`; wasm `eframe` with `default_fonts`, `wgpu`, `accesskit` | web runner and browser download/inbox shell. |
 
 `craft-libs` is pinned in two places: `craft-ui` and `craft-print` at
 `d27646a5f7c8b4fc85d9dd3213b8c88b58e0088d`, and `craft-pdf` at
@@ -103,11 +103,11 @@ strings look uniform.
 
 ### 2.2 Entry points and examples
 
-- Native: `apps/wordcraft/src/main.rs`. `impl eframe::App for App` at `main.rs:44` implements
+- Native: `apps/warkah/src/main.rs`. `impl eframe::App for App` at `main.rs:44` implements
   `logic`, `raw_input_hook`, `ui` and `on_exit` (`main.rs:45-120`). `NativeOptions` and the
   winit/platform setup are at `main.rs:376-420`; Windows wgpu backend/probe code is
-  `apps/wordcraft/src/graphics.rs:26-180`.
-- Web: `apps/wordcraft-web/src/web.rs`. `WebShell` implements `eframe::App` at `web.rs:117`;
+  `apps/warkah/src/graphics.rs:26-180`.
+- Web: `apps/warkah-web/src/web.rs`. `WebShell` implements `eframe::App` at `web.rs:117`;
   `logic` drains browser drops/messages and calls `WordApp::logic`, `ui` calls `WordApp::ui`;
   `WebOptions`/WebGPU-WebGL2 selection is at `web.rs:35-65`.
 - UI library: `WordApp::logic` at `crates/ui-egui/src/lib.rs:2087`, `WordApp::ui` at
@@ -127,7 +127,7 @@ Relevant cfgs are all in the UI/app boundary, not in lower layers:
 
 - `cfg(target_os = "linux")`: `zbus = "=5.19.0"` in `crates/ui-egui/Cargo.toml`;
   `desktop_theme.rs` reads the desktop portal. `system_clipboard.rs` and
-  `apps/wordcraft/src/clipboard.rs` use `wl-clipboard-rs` for the **regular** Wayland
+  `apps/warkah/src/clipboard.rs` use `wl-clipboard-rs` for the **regular** Wayland
   clipboard (formats/text/pictures); they do not read or write PRIMARY
   (`ClipboardType::Regular` only, `clipboard.rs:135-160`). Middle-click on the canvas is
   WordCraft's autoscroll, not a PRIMARY paste (`autoscroll.rs:1-10`).
@@ -135,9 +135,9 @@ Relevant cfgs are all in the UI/app boundary, not in lower layers:
   `main.rs:404-413`.
 - `cfg(target_os = "macos")`: `fmv-macos-events`, `objc2-app-kit`, `dispatch2`; termination
   workaround `schedule_macos_terminate` at `main.rs:121-160`; AppKit pasteboard additions in
-  `apps/wordcraft/src/clipboard.rs`.
+  `apps/warkah/src/clipboard.rs`.
 - `cfg(target_os = "windows")`: `open`, `windows` 0.62, `clipboard-win`; wgpu DX12/FXC and
-  backend probe in `apps/wordcraft/src/graphics.rs`.
+  backend probe in `apps/warkah/src/graphics.rs`.
 - `cfg(target_arch = "wasm32")`: `js-sys`, `web-sys`, browser inbox, `font_store.rs`, browser
   downloads; `sys-locale` with `js`.
 
@@ -220,7 +220,7 @@ all with the intended `git+...#<sha>` source and no `path` source.
 - **craft-libs #192 / print types** already landed on the path to PR 199: `craft-ui::printing::Printer`
   gains `label`; `craft-print::Printer` gains `description`. WordCraft must adapt when it moves
   its `craft-ui`/`craft-print` pin:
-  - `apps/wordcraft/src/print.rs:8` builds `printing::Printer` from
+  - `apps/warkah/src/print.rs:8` builds `printing::Printer` from
     `craft_print::printers()`; add `label: printer.description`.
   - `crates/ui-egui/src/lib.rs:6038` (test) constructs `Printer { name, default }`; add
     `label: String::new()` or `..Default::default()`.
@@ -285,7 +285,7 @@ Proposed checks, to run through the managed `task.py` workflow after the plans l
    that is not reachable from the approved fork ref. This turns the manual checks into a
    regression.
 5. Feature-identity checks, not just version metadata: `cargo tree -e features --target
-   wasm32-unknown-unknown -p wordcraft-web` and the native `-p wordcraft` tree must show the
+   wasm32-unknown-unknown -p wordcraft-web` and the native `-p warkah` tree must show the
    expected `egui/default_fonts`, `egui-winit/clipboard` (required on native, with arboard resolved),
    `accesskit`, `wgpu` and no `system_fonts` resolution for the app root. Record the exact
    feature sets in the lock/evidence manifest.
@@ -504,7 +504,7 @@ wrong and would force an unintended fallback reorder.
 Concrete fix:
 
 - Keep eframe's `default_fonts` feature in both app manifests.
-- Make `wordcraft-ui-egui` test features explicit with `egui` dev-dependency features
+- Make `warkah-ui-egui` test features explicit with `egui` dev-dependency features
   `default_fonts` and `monochrome_emoji_fonts`; these are egui features, not kittest features.
   Do not rely on kittest's private dev-dependencies: without this explicit declaration the
   test root is font-empty apart from WordCraft's own assets. Do not enable
@@ -571,7 +571,7 @@ egui 0.36:
   text itself, then right-aligns RTL rows.
 - `crates/ui-egui/src/keys.rs:352-390` handles `ImeEvent::Preedit/Commit/DeleteSurrounding`
   (char counts) and `keys.rs:626-680` implements `delete_surrounding` and `type_text`.
-- `apps/wordcraft/src/clipboard.rs` and `crates/ui-egui/src/a11y.rs` use logical text at the
+- `apps/warkah/src/clipboard.rs` and `crates/ui-egui/src/a11y.rs` use logical text at the
   OS/accessibility boundary; they must stay logical.
 
 With the fork's E5/E12/E16, egui shapes RTL runs and places rows in visual order. Keeping
@@ -672,7 +672,7 @@ WordCraft uses wgpu 30 on native and WebGPU/WebGL2 on web; `graphics.rs` configu
 DX12/FXC and the Intel-Mac indirect-validation skip. wgpu and winit versions do not change, so
 those APIs should compile; revalidate anyway under the new eframe/egui-wgpu:
 
-- `apps/wordcraft/src/graphics.rs:26-120` still reaches `WgpuSetup::CreateNew` and
+- `apps/warkah/src/graphics.rs:26-120` still reaches `WgpuSetup::CreateNew` and
   `InstanceDescriptor`; confirm with `cargo check` on Windows.
 - E2/E3 surface fit fixes should remove a class of large-window configure errors. Add a window
   size/DPI test near the surface limit if hardware permits; otherwise record the unresolved
@@ -686,7 +686,7 @@ those APIs should compile; revalidate anyway under the new eframe/egui-wgpu:
 
 ### 4.13 Clipboard and PRIMARY
 
-The app's clipboard is host-owned (`apps/wordcraft/src/clipboard.rs`, `system_clipboard.rs`) and
+The app's clipboard is host-owned (`apps/warkah/src/clipboard.rs`, `system_clipboard.rs`) and
 supports text, HTML, RTF, MathML, pictures and format names. It uses `wl-clipboard-rs`
 `ClipboardType::Regular` only; there is no application PRIMARY read/write, and middle-click on
 the canvas is autoscroll, not paste. S1 enables native `eframe/clipboard` to preserve the
@@ -703,7 +703,7 @@ ownership. Do not route `Event::PasteImage` into a new app-level paste path. Ver
   then copy back to the other process; an in-process fallback must fail this regression;
 - no double clipboard owner or last-writer race on X11/Wayland when both egui and the app write;
 - macOS/Windows native pasteboard formats (HTML, MathML, RTF) unchanged;
-- browser paste picture path in `apps/wordcraft-web/src/web.rs:160-220` still receives events;
+- browser paste picture path in `apps/warkah-web/src/web.rs:160-220` still receives events;
 - a regression that middle-click on the canvas starts autoscroll and never pastes PRIMARY.
 
 ## 5. Lifecycle, root `Ui`, hidden windows and repeated passes
@@ -734,7 +734,7 @@ because they `take`/`recv`. The audit must prove, not assume:
 - **Dropped files are stale in hidden/forced logic passes.** `lib.rs:2208-2230` reads
   `ctx.input(|i| i.raw.dropped_files.clone())` without taking. A hidden `run_logic` frame or a
   forced hidden full pass can see the last shown frame's drops and open/insert them again.
-  The browser shell already takes the vector in `apps/wordcraft-web/src/web.rs:119`; native
+  The browser shell already takes the vector in `apps/warkah-web/src/web.rs:119`; native
   `WordApp::logic` still clones it. Change `WordApp::logic` to
   `ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files))` and handle the drained vector.
   Apply the same rule to any future input-derived queue read in `logic`; never poll a
@@ -835,7 +835,7 @@ The engine and command registry are not migrated. Tests must still prove the UI 
 
 ### 6.2 UI geometry and screenshots
 
-Fixtures: `wordcraft_engine::sample::sample_document()`, a large synthetic table
+Fixtures: `warkah_engine::sample::sample_document()`, a large synthetic table
 (`tests::perf::big_table_doc`), and a durable evidence `.docx` with Latin/Arabic/Hebrew/CJK/
 Vietnamese/emoji/comments/headers. Fixtures and fonts are licensed and pinned: use
 `CRAFT_FONTS_DIR` at `b076417b5880bd4154bd22f00695b1d28c6bea83` for the app's CI text faces,
@@ -955,18 +955,18 @@ Proposed `task.py run` command bodies (the parent supplies task/job/evidence):
 - `cargo check --workspace --all-targets --locked`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- `cargo test -p wordcraft-ui-egui --locked`
-- `cargo test -p wordcraft-engine tests::typing --locked`
-- `cargo test -p wordcraft-ui-egui --release big_table_scroll_bench -- --ignored --nocapture`
-- `cargo run --release -p wordcraft-ui-egui --example perf_probe -- <fixture.docx>`
-- `cargo run --release -p wordcraft-ui-egui --example ui_shot -- <script.jsonl>`
+- `cargo test -p warkah-ui-egui --locked`
+- `cargo test -p warkah-engine tests::typing --locked`
+- `cargo test -p warkah-ui-egui --release big_table_scroll_bench -- --ignored --nocapture`
+- `cargo run --release -p warkah-ui-egui --example perf_probe -- <fixture.docx>`
+- `cargo run --release -p warkah-ui-egui --example ui_shot -- <script.jsonl>`
 - `cargo check -p wordcraft-web --target wasm32-unknown-unknown --locked`
-- `cargo build --release -p wordcraft --locked`
+- `cargo build --release -p warkah --locked`
 - `cargo xtask ci` (fmt, clippy, tests, assets, layers, wasm)
 - `cargo xtask parity`, `cargo xtask assets`, `cargo xtask layers`
 - `cargo xtask deps` (proposed new gate) and its negative tests
 
-`cargo xtask wasm` does not include `apps/wordcraft-web`; the separate
+`cargo xtask wasm` does not include `apps/warkah-web`; the separate
 `printing.yml` browser check (`cargo check -p wordcraft-web --target wasm32-unknown-unknown
 --locked`) is mandatory. A real browser run uses `packaging/web/package.sh` (trunk) or a local
 `dist/web` server, with WebGPU and `?webgl` fallback, and the control/inbox workflows.
@@ -985,7 +985,7 @@ geometry. `ui.key`/kittest injection is not a substitute for OS layout or IME ev
 ### 7.3 Windows
 
 Use a uniquely named `craft-windows` clone, unused SSH/VNC ports, its own source checkout and
-target. Build with `cargo build --release -p wordcraft --locked` (or the repo's documented
+target. Build with `cargo build --release -p warkah --locked` (or the repo's documented
 build/test commands), launch through `Launch-CraftDesktop.ps1`/`guest-exec.py`, and perform a
 visible typed/edited/saved/reopened workflow plus print settings. Observe DX12/FXC startup and
 the screenshot path. Do not claim macOS/Metal or physical audio from Windows software rendering.

@@ -9,13 +9,13 @@
 //! - Linux and the BSDs: the full name in the account's `/etc/passwd` entry, otherwise the login
 //!   name (`USER`, `LOGNAME`).
 
-use wordcraft_engine::Session;
+use warkah_engine::Session;
 
 /// The signed-in person's name, cleaned like a name typed in File › Options; `None` when the
 /// system doesn't say.
 pub fn system() -> Option<String> {
     let name = full_name().or_else(login)?;
-    wordcraft_engine::cmd::file::normalize_author(&name).ok()
+    warkah_engine::cmd::file::normalize_author(&name).ok()
 }
 
 /// Replaces WordKu's built-in user name with the system's. A name of the person's own (typed in

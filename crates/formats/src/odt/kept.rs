@@ -1,4 +1,4 @@
-//! Markup kept from the file an ODT document was opened from (see `wordcraft_doc::kept`): the
+//! Markup kept from the file an ODT document was opened from (see `warkah_doc::kept`): the
 //! definitions kept paragraphs refer to, read here, and written back with them.
 //!
 //! A kept paragraph names its automatic styles (`P12`, `T5`), and through them common styles,

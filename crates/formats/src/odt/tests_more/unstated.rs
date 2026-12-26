@@ -3,8 +3,8 @@
 
 use crate::odt::import;
 use crate::odt::tests::NS_T;
-use wordcraft_doc::para::InlineObject;
-use wordcraft_doc::props::Rgb;
+use warkah_doc::para::InlineObject;
+use warkah_doc::props::Rgb;
 
 const NS_D: &str =
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;

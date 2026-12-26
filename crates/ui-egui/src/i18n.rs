@@ -21,7 +21,7 @@
 //!
 //! # Adding a language
 //! 1. craft-i18n gets `locales/<code>/wordcraft.tsv` and the language's `@id language.name` row.
-//! 2. Add one row to [`LANGUAGES`]. Set its `editing_lang` only when `wordcraft-proof` can proof
+//! 2. Add one row to [`LANGUAGES`]. Set its `editing_lang` only when `warkah-proof` can proof
 //!    the language (Polish: `pl-PL`): new documents are then written in it.
 //!
 //! The Options dropdown and the system-language match pick it up from there.
@@ -104,7 +104,7 @@ pub static LANGUAGES: [LangInfo; 28] = [
     LangInfo { code: "ru", prefer_hans: false, editing_lang: None },
     LangInfo { code: "tr", prefer_hans: false, editing_lang: Some("tr-TR") },
     // Italian; `it-IT`, `it-CH` and `it-*` resolve here. New documents are written in
-    // Italian: `wordcraft-proof` checks it (`ProofLang::It`).
+    // Italian: `warkah-proof` checks it (`ProofLang::It`).
     LangInfo { code: "it", prefer_hans: false, editing_lang: Some("it-IT") },
     // Hungarian; `hu`, `hu-HU` and `hu_HU.UTF-8` resolve here.
     LangInfo { code: "hu", prefer_hans: false, editing_lang: None },
@@ -235,7 +235,7 @@ impl Lang {
             .filter(|l| l.prefers_hant())
             .flat_map(Lang::catalog_texts)
             .flat_map(str::chars)
-            .filter(|c| wordcraft_fonts::is_cjk(*c))
+            .filter(|c| warkah_fonts::is_cjk(*c))
             .collect();
         chars.into_iter().collect()
     }
@@ -325,13 +325,13 @@ fn detect_system_lang() -> Lang {
 /// The system region (#838): it picks the paper File › New starts on, the default measurement
 /// unit and the decimal separator, independently of the interface language (an English
 /// interface in Germany still gets A4 and centimetres). `en-US` in tests.
-pub fn system_region() -> wordcraft_engine::Region {
+pub fn system_region() -> warkah_engine::Region {
     if cfg!(test) {
-        return wordcraft_engine::Region::default();
+        return warkah_engine::Region::default();
     }
     // The environment's locale variables (Unix), else the platform's first preferred locale (on
     // macOS it carries the region, as in `en-PL`; on the web it is the browser's language).
-    wordcraft_engine::Region::from_locale_vars(|name| std::env::var(name).ok(), sys_locale::get_locale)
+    warkah_engine::Region::from_locale_vars(|name| std::env::var(name).ok(), sys_locale::get_locale)
 }
 
 thread_local! {
@@ -529,7 +529,7 @@ pub fn isolate_path(path: &str) -> String {
 /// A style's name as the interface shows it: built-in styles (`Normal`, `Heading 2`, `TOC 3`) in
 /// the current language, styles the author made exactly as named. Display only: the document,
 /// commands and saved files keep the English name.
-pub fn style_name(style: &wordcraft_doc::Style) -> String {
+pub fn style_name(style: &warkah_doc::Style) -> String {
     if style.builtin { builtin_style_name(&style.name) } else { style.name.clone() }
 }
 

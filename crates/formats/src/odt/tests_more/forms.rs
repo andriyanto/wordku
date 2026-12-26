@@ -4,7 +4,7 @@
 use crate::model::Inline;
 use crate::odt::tests::{NS_T, entry, package, paras};
 use crate::odt::{export, import, parse};
-use wordcraft_doc::control::{ControlKind, ListItem};
+use warkah_doc::control::{ControlKind, ListItem};
 
 const NS_F: &str = r#"xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
 
@@ -131,7 +131,7 @@ fn buttons_are_kept() {
     );
     assert!(c.contains(r#"svg:width="72pt" svg:height="21.6pt" draw:control="control1""#), "{c}");
     // Made a check box, it is saved as one.
-    let mut c = wordcraft_doc::control::ContentControl::new(ControlKind::Text { multi_line: false });
+    let mut c = warkah_doc::control::ContentControl::new(ControlKind::Text { multi_line: false });
     c.form_xml = "<form:button form:name=\"Go\"></form:button>".into();
     let kept = crate::odt::forms::form_xml(&c, "Go", "control1", 1).unwrap().0;
     assert!(kept.starts_with(r#"<form:button xml:id="control1" form:id="control1" form:name="Go">"#), "{kept}");
@@ -211,7 +211,7 @@ fn controls_keep_their_place_on_the_line_and_a_text_area_its_lines() {
         .iter()
         .filter_map(|b| b.as_para())
         .flat_map(|p| p.objects.iter())
-        .filter_map(|o| if let wordcraft_doc::para::InlineObject::ControlStart { control } = o { Some(control.form_raise) } else { None })
+        .filter_map(|o| if let warkah_doc::para::InlineObject::ControlStart { control } = o { Some(control.form_raise) } else { None })
         .collect();
     assert!(!raises.is_empty() && raises.iter().all(|r| r.is_some_and(|v| (v + 14.4).abs() < 0.01)), "{raises:?}");
     let out = entry(&export(&doc).unwrap(), "content.xml");

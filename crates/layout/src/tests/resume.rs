@@ -85,8 +85,8 @@ fn paragraphs_added_and_removed_are_laid_out_from_the_mark_before_them() {
 #[test]
 fn what_a_pass_is_given_besides_the_body_must_be_the_same_to_start_from_a_mark() {
     let mut d = long_doc();
-    let id = d.add_part(wordcraft_doc::PartKind::Footnote, vec![Arc::new(Block::Para(Paragraph::with_text("A note", Default::default())))]);
-    let note = InlineObject::NoteRef { kind: wordcraft_doc::para::NoteKind::Footnote, id, custom: String::new() };
+    let id = d.add_part(warkah_doc::PartKind::Footnote, vec![Arc::new(Block::Para(Paragraph::with_text("A note", Default::default())))]);
+    let note = InlineObject::NoteRef { kind: warkah_doc::para::NoteKind::Footnote, id, custom: String::new() };
     d.insert_object(&Pos::body(390, 3), note, &Default::default()).unwrap();
     let (mut cache, mut opts) = (LayoutCache::new(), LayoutOptions::default());
     relay(&d, &mut cache, &opts);
@@ -136,13 +136,13 @@ fn the_paragraph_the_typed_word_was_in_is_laid_out_again() {
 #[test]
 fn sections_page_breaks_and_tables_before_the_edit_are_kept() {
     let mut d = long_doc();
-    let cols = SectionProps { columns: wordcraft_doc::section::Columns { count: 2, ..Default::default() }, ..Default::default() };
+    let cols = SectionProps { columns: warkah_doc::section::Columns { count: 2, ..Default::default() }, ..Default::default() };
     d.para_mut(StoryRef::Body, &Path::top(60)).unwrap().section = Some(Box::new(SectionProps::default()));
     d.para_mut(StoryRef::Body, &Path::top(140)).unwrap().section = Some(Box::new(cols));
-    d.last_section.start = wordcraft_doc::section::SectionStart::Continuous;
+    d.last_section.start = warkah_doc::section::SectionStart::Continuous;
     d.para_mut(StoryRef::Body, &Path::top(180)).unwrap().props.page_break_before = Some(true);
     d.para_mut(StoryRef::Body, &Path::top(181)).unwrap().props.keep_next = Some(true);
-    d.insert_block(StoryRef::Body, &Path::top(220), Block::Table(wordcraft_doc::Table::new(30, 3, 400.0))).unwrap();
+    d.insert_block(StoryRef::Body, &Path::top(220), Block::Table(warkah_doc::Table::new(30, 3, 400.0))).unwrap();
     let (mut cache, opts) = (LayoutCache::new(), LayoutOptions::default());
     relay(&d, &mut cache, &opts);
     for block in [400, 399, 300, 230, 219, 182, 150, 100, 61, 59, 400] {
@@ -160,7 +160,7 @@ fn sections_page_breaks_and_tables_before_the_edit_are_kept() {
 /// after it, are unchanged.
 #[test]
 fn a_mark_does_not_hold_when_a_paragraph_it_looked_ahead_at_changes() {
-    let chr = |size: f32| wordcraft_doc::CharProps { size: Some(size), font: Some(WRAP_TEST_FONT.into()), ..Default::default() };
+    let chr = |size: f32| warkah_doc::CharProps { size: Some(size), font: Some(WRAP_TEST_FONT.into()), ..Default::default() };
     let build = |filler: usize, last: f32| {
         let mut d = pagination_fixture_document(&vec!["Filler line"; filler].join("\n"));
         for name in ["Heading one", "Heading two", "Heading three"] {
@@ -247,7 +247,7 @@ fn d_with(d: &mut Document, block: usize, text: &str) -> Document {
 #[test]
 fn a_walk_goes_on_while_its_state_is_not_what_it_was() {
     let mut d = long_doc();
-    let num = wordcraft_doc::props::NumRef { num: Arc::make_mut(&mut d.numbering).add_list(wordcraft_doc::ListKind::Numbered), level: 0 };
+    let num = warkah_doc::props::NumRef { num: Arc::make_mut(&mut d.numbering).add_list(warkah_doc::ListKind::Numbered), level: 0 };
     for block in [300, 350, 399] {
         d.para_mut(StoryRef::Body, &Path::top(block)).unwrap().props.numbering = Some(num);
     }

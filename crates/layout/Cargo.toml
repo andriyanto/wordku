@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-layout"
+name = "warkah-layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,11 +9,11 @@ description = "WordCraft layout: shaping, line breaking, tabs, lists, tables, pa
 workspace = true
 
 [dependencies]
-wordcraft-geom = { workspace = true, features = ["image"] }
-wordcraft-doc = { workspace = true }
-wordcraft-fonts = { workspace = true }
-wordcraft-proof = { workspace = true }
-wordcraft-metafile = { workspace = true }
+warkah-geom = { workspace = true, features = ["image"] }
+warkah-doc = { workspace = true }
+warkah-fonts = { workspace = true }
+warkah-proof = { workspace = true }
+warkah-metafile = { workspace = true }
 kurbo = { workspace = true }
 unicode-bidi = { workspace = true }
 unicode-linebreak = { workspace = true }
@@ -24,8 +24,8 @@ image = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
-wordcraft-doc = { workspace = true, features = ["test-support"] }
-wordcraft-fonts = { workspace = true, features = ["test-support"] }
+warkah-doc = { workspace = true, features = ["test-support"] }
+warkah-fonts = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 # The browser clock (`SystemTime::now()`/`Instant::now()` panic on wasm32-unknown-unknown).

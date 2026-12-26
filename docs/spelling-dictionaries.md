@@ -180,7 +180,7 @@ from the LibreOffice repository (for example `it_IT/it_IT.aff`; the Spanish ones
 - From the command line:
 
   ```sh
-  wordcraft-cli run --cmd 'text.insert={"text":"Vou impramir o documento."}' --cmd select.all --cmd 'review.language={"lang":"pt-BR"}' --cmd review.issues --print
+  warkah-cli run --cmd 'text.insert={"text":"Vou impramir o documento."}' --cmd select.all --cmd 'review.language={"lang":"pt-BR"}' --cmd review.issues --print
   ```
 
   The `review.issues` line lists `impramir` as a spelling issue with its suggestions.

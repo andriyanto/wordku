@@ -7,7 +7,7 @@
 
 use egui::{Pos2, Rect, Stroke, Ui, pos2};
 use serde_json::{Value, json};
-use wordcraft_layout::DocLayout;
+use warkah_layout::DocLayout;
 
 use crate::WordApp;
 use crate::theme::Tokens;
@@ -251,10 +251,10 @@ pub(crate) fn upright(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wordcraft_doc::para::{InlineObject, ShapeKind, Wrap};
+    use warkah_doc::para::{InlineObject, ShapeKind, Wrap};
 
     fn app() -> WordApp {
-        WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default())
+        WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default())
     }
 
     fn shapes(a: &WordApp) -> Vec<InlineObject> {
@@ -375,7 +375,7 @@ mod tests {
         };
         // A box around the upper two.
         drag(&mut h, (90.0, 90.0), (350.0, 210.0));
-        assert_eq!(wordcraft_engine::cmd::objects::picked_objects(&h.state().session).len(), 2, "the two inside the box");
+        assert_eq!(warkah_engine::cmd::objects::picked_objects(&h.state().session).len(), 2, "the two inside the box");
         assert!(h.state().canvas.shape_tool.is_none(), "the tool is put down");
         let frames = |h: &mut egui_kittest::Harness<'_, WordApp>| {
             let layout = h.state_mut().session.layout();
@@ -386,7 +386,7 @@ mod tests {
                     pg.items
                         .iter()
                         .filter_map(|it| match it {
-                            wordcraft_layout::Placed::Object { rect, .. } => Some((rect.x.round() as i32, rect.y.round() as i32)),
+                            warkah_layout::Placed::Object { rect, .. } => Some((rect.x.round() as i32, rect.y.round() as i32)),
                             _ => None,
                         })
                         .collect()
@@ -402,7 +402,7 @@ mod tests {
         h.state_mut().ui.alignment_guides = false;
         drag(&mut h, (280.0, 160.0), (340.0, 190.0));
         assert_eq!(frames(&mut h), vec![(100, 420), (160, 130), (310, 170)]);
-        assert_eq!(wordcraft_engine::cmd::objects::picked_objects(&h.state().session).len(), 2, "still selected together");
+        assert_eq!(warkah_engine::cmd::objects::picked_objects(&h.state().session).len(), 2, "still selected together");
         // One undo puts both back.
         h.state_mut().run("edit.undo", json!({})).unwrap();
         assert_eq!(frames(&mut h), vec![(100, 100), (100, 420), (250, 140)]);

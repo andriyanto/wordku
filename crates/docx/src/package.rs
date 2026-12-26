@@ -65,7 +65,7 @@ pub const GLOSSARY_BEHAVIORS: [&str; 3] = ["content", "p", "pg"];
 
 /// A fingerprint of `glossary` (FNV-1a over its debug form): stable across runs and builds that
 /// keep the model's shape, and cheap (nothing is allocated).
-pub fn glossary_fingerprint(glossary: &[wordcraft_doc::BuildingBlock]) -> String {
+pub fn glossary_fingerprint(glossary: &[warkah_doc::BuildingBlock]) -> String {
     struct Fnv(u64);
     impl std::fmt::Write for Fnv {
         fn write_str(&mut self, s: &str) -> std::fmt::Result {
@@ -91,7 +91,7 @@ pub const VBA_RELATED: &str = "wordcraft:vbaProject.related";
 pub const MAX_VBA_RELATED: usize = 64;
 
 /// `Document::passthrough` key listing the parts that objects read from a file refer to (charts,
-/// SmartArt diagrams, OLE objects: see `wordcraft_doc::graphic::Embedded`), with their content
+/// SmartArt diagrams, OLE objects: see `warkah_doc::graphic::Embedded`), with their content
 /// types and own relationships, as [`EmbeddedManifest`] lines. Each part's bytes are kept under its
 /// part name. Not a package part: WordCraft's own bookkeeping.
 pub const EMBEDDED_PARTS: &str = "wordcraft:embedded.parts";
@@ -214,7 +214,7 @@ impl Package {
 
     pub fn open_limited(bytes: &[u8], max_part: u64, max_total: u64) -> Result<Package, DocxError> {
         // Before `zip` parses every entry the end record declares (#3660).
-        wordcraft_doc::zip_guard::check(bytes, MAX_ENTRIES as u64).map_err(DocxError::Limit)?;
+        warkah_doc::zip_guard::check(bytes, MAX_ENTRIES as u64).map_err(DocxError::Limit)?;
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| DocxError::Zip(e.to_string()))?;
         if zip.len() > MAX_ENTRIES {
             return Err(DocxError::Limit(format!("{} zip entries", zip.len())));
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn a_package_declaring_too_many_entries_is_refused_before_zip_reads_them() {
         // #3660: a ZIP64 end record declaring more than MAX_ENTRIES.
-        let bomb = wordcraft_doc::zip_guard::zip64_entry_count_sample(MAX_ENTRIES as u64 + 1);
+        let bomb = warkah_doc::zip_guard::zip64_entry_count_sample(MAX_ENTRIES as u64 + 1);
         assert!(matches!(Package::open(&bomb), Err(DocxError::Limit(e)) if e.contains("declares")));
         assert_eq!(crate::package_title(std::io::Cursor::new(bomb), 1 << 20), None);
         // A real package still opens, and its title still reads.

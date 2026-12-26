@@ -3,8 +3,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use wordcraft_transcribe::models::{self, Tier};
-use wordcraft_transcribe::{Model, Options, Progress, Segment};
+use warkah_transcribe::models::{self, Tier};
+use warkah_transcribe::{Model, Options, Progress, Segment};
 
 use super::{Failure, OptionArg, OptionSpec, escape_text, find_option_arg, positionals, validate_options, write_stdout};
 
@@ -40,13 +40,13 @@ fn megabytes(bytes: u64) -> String {
 /// Fetches the model's files with the update crate's download: resumed where it stopped,
 /// through the system's proxy, and checked against the pinned SHA-256 before it is kept.
 fn download(spec: &models::Spec, root: &Path) -> Result<PathBuf, String> {
-    let http = wordcraft_update::Http::new(&format!("WordKu/{}", env!("CARGO_PKG_VERSION")))?;
-    let stop = wordcraft_update::http::Stop::default();
+    let http = warkah_update::Http::new(&format!("WordKu/{}", env!("CARGO_PKG_VERSION")))?;
+    let stop = warkah_update::http::Stop::default();
     eprintln!("Downloading {} ({}) from huggingface.co/{} …", spec.name, megabytes(spec.size()), spec.repository);
     let mut shown = u64::MAX;
     models::install(spec, root, &mut |url, dest, fetching| {
         http.download(url, dest, fetching.file.size, fetching.file.sha256, &stop, &mut |t| {
-            let (wordcraft_update::http::Transfer::Bytes { done, .. } | wordcraft_update::http::Transfer::Reconnecting { done, .. }) = t;
+            let (warkah_update::http::Transfer::Bytes { done, .. } | warkah_update::http::Transfer::Reconnecting { done, .. }) = t;
             let percent = (fetching.before + done).saturating_mul(100) / fetching.total.max(1);
             if percent != shown {
                 shown = percent;
@@ -113,7 +113,7 @@ pub(super) fn run(rest: &[String], file: Option<&Path>) -> Result<(), Failure> {
         }
         let _ = std::io::stderr().flush();
     };
-    let transcript = wordcraft_transcribe::transcribe(&mut model, &audio, &options, &mut progress).map_err(|e| {
+    let transcript = warkah_transcribe::transcribe(&mut model, &audio, &options, &mut progress).map_err(|e| {
         eprintln!();
         escape_text(&e.to_string(), false)
     })?;

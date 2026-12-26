@@ -130,8 +130,8 @@ Perlu Rust versi terbaru (stable).
 ```sh
 git clone https://github.com/andriyanto/wordku
 cd wordku
-cargo run --release -p wordcraft -- --sample        # aplikasi desktop dengan dokumen contoh
-cargo run --release -p wordcraft -- laporan.docx    # membuka dokumen
+cargo run --release -p warkah -- --sample        # aplikasi desktop dengan dokumen contoh
+cargo run --release -p warkah -- laporan.docx    # membuka dokumen
 ```
 
 Font bawaan, terjemahan antarmuka, serta data ejaan dan pemenggalan kata berasal dari
@@ -142,7 +142,7 @@ Font bawaan, terjemahan antarmuka, serta data ejaan dan pemenggalan kata berasal
 git clone https://github.com/andriyanto/wordku-support ../wordku-support
 git -C ../wordku-support checkout "$(cat wordku-support.rev)"
 export CRAFT_I18N_DIR="$PWD/../wordku-support" CRAFT_FONTS_DIR="$PWD/../wordku-support"
-cargo run --release -p wordcraft -- --sample
+cargo run --release -p warkah -- --sample
 ```
 
 Paket dan pustaka di dalam kode masih bernama `wordcraft` dan `wordcraft-*`, begitu juga variabel

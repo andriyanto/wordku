@@ -27,16 +27,16 @@
 
 use egui::{Color32, Painter, Pos2, Rect, Ui};
 use serde_json::json;
-use wordcraft_doc::para::{InlineObject, OBJ, Wrap};
-use wordcraft_doc::{PartKind, Pos, StoryRef};
-use wordcraft_layout::DocLayout;
-use wordcraft_layout::hit::ObjectHit;
+use warkah_doc::para::{InlineObject, OBJ, Wrap};
+use warkah_doc::{PartKind, Pos, StoryRef};
+use warkah_layout::DocLayout;
+use warkah_layout::hit::ObjectHit;
 
 use crate::WordApp;
 use crate::frame::{self, Drag, Grab};
 use crate::guides;
 use crate::theme::Tokens;
-use wordcraft_engine::cmd::objects::Together;
+use warkah_engine::cmd::objects::Together;
 
 /// The band along a text box's border that grabs the box rather than its text, screen points.
 const EDGE: f32 = 5.0;
@@ -91,7 +91,7 @@ fn connector_ends(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, (f32,
     }
     let o = layout.object(&pos, app.session.page_hint)?;
     // The frame may be turned a quarter (a connector that leaves upwards or downwards).
-    let (a, b) = wordcraft_doc::connector::ends_spun([o.rect.x, o.rect.y, o.rect.w, o.rect.h], o.spin);
+    let (a, b) = warkah_doc::connector::ends_spun([o.rect.x, o.rect.y, o.rect.w, o.rect.h], o.spin);
     Some((o, a, b))
 }
 
@@ -109,7 +109,7 @@ fn connector_bends(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, Vec<
         return None;
     }
     let o = layout.object(&pos, app.session.page_hint)?;
-    let handles = wordcraft_doc::connector::bend_handles(*kind, extra.preset.as_deref(), o.rect.w, o.rect.h);
+    let handles = warkah_doc::connector::bend_handles(*kind, extra.preset.as_deref(), o.rect.w, o.rect.h);
     let on_page = handles.into_iter().map(|b| (b.adjust, frame_point_on_page(&o, b.at))).collect();
     Some((o, on_page))
 }
@@ -127,7 +127,7 @@ fn shape_adjusts(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, Vec<(u
         return None;
     }
     let InlineObject::Shape { kind, extra, .. } = hit_object(app, &o)? else { return None };
-    let at = wordcraft_doc::preset::shape_handles(*kind, extra.preset.as_deref(), extra.corner, o.rect.w, o.rect.h);
+    let at = warkah_doc::preset::shape_handles(*kind, extra.preset.as_deref(), extra.corner, o.rect.w, o.rect.h);
     if at.is_empty() {
         return None;
     }
@@ -232,7 +232,7 @@ fn own_point(o: &ObjectHit, at: (f32, f32)) -> (f32, f32) {
 /// The selected object: the selection is exactly one picture, shape or text box, in the body
 /// or in a header/footer.
 pub fn selected(app: &WordApp) -> Option<(Pos, &InlineObject)> {
-    wordcraft_engine::cmd::objects::object_selection(&app.session).filter(|(p, _)| selectable_story(app, p.story))
+    warkah_engine::cmd::objects::object_selection(&app.session).filter(|(p, _)| selectable_story(app, p.story))
 }
 
 /// Whether objects of `story` can be selected and dragged on the canvas: the body and
@@ -289,8 +289,8 @@ fn snap_on_paper(app: &WordApp, layout: &DocLayout, d: &mut ObjectDrag) {
     let Some(canvas) = layout.object(&pos, d.drag.page) else { return };
     let (cx, cy) = (canvas.rect.x, canvas.rect.y);
     let (s, r) = (d.drag.start, d.drag.rect);
-    let [x, y, w, h] = wordcraft_engine::cmd::canvas::snap_frame(&grid, [s.x - cx, s.y - cy, s.w, s.h], [r.x - cx, r.y - cy, r.w, r.h], d.min);
-    d.drag.rect = wordcraft_geom::Rect::new(x + cx, y + cy, w, h);
+    let [x, y, w, h] = warkah_engine::cmd::canvas::snap_frame(&grid, [s.x - cx, s.y - cy, s.w, s.h], [r.x - cx, r.y - cy, r.w, r.h], d.min);
+    d.drag.rect = warkah_geom::Rect::new(x + cx, y + cy, w, h);
 }
 
 /// The one handle of a canvas on millimetre paper: the middle of its bottom edge.
@@ -328,13 +328,13 @@ fn pickable_canvas<'a>(app: &'a WordApp, canvas: &ObjectHit) -> Option<&'a Inlin
 /// already worked out.
 fn member_with_frame(app: &WordApp, canvas: &ObjectHit, o: &InlineObject, index: usize, [x, y, w, h]: [f32; 4]) -> Option<ObjectHit> {
     let InlineObject::Group { children, .. } = o else { return None };
-    let member = children.get(index).filter(|c| wordcraft_engine::cmd::canvas::pickable(c))?;
+    let member = children.get(index).filter(|c| warkah_engine::cmd::canvas::pickable(c))?;
     let text_box = match &member.obj {
         InlineObject::Shape { story: Some(id), .. } if app.session.doc.parts.get(id).is_some_and(|p| p.kind == PartKind::TextBox) => Some(*id),
         _ => None,
     };
     Some(ObjectHit {
-        rect: wordcraft_geom::Rect::new(x, y, w, h),
+        rect: warkah_geom::Rect::new(x, y, w, h),
         spin: member.obj.frame().map(|(_, _, f)| f.spin()).unwrap_or_default(),
         text_box,
         // Placed by the canvas, not the text: dragging any handle may move its top-left.
@@ -350,7 +350,7 @@ fn member_with_frame(app: &WordApp, canvas: &ObjectHit, o: &InlineObject, index:
 fn member_at(app: &WordApp, canvas: &ObjectHit, x: f32, y: f32, edge: f32) -> Option<ObjectHit> {
     let (o, r) = (pickable_canvas(app, canvas)?, canvas.rect);
     // Members are drawn clipped to the canvas: only what shows is grabbed.
-    if !r.contains(wordcraft_geom::Point::new(x, y)) {
+    if !r.contains(warkah_geom::Point::new(x, y)) {
         return None;
     }
     o.member_rects(r.x, r.y, r.w, r.h)
@@ -367,7 +367,7 @@ fn in_text(m: &ObjectHit, x: f32, y: f32, edge: f32) -> bool {
 
 /// The story of the selected text box (a picked canvas member too).
 fn selected_text_box(app: &WordApp) -> Option<u32> {
-    if let Some((_, _, InlineObject::Shape { story: Some(id), .. })) = wordcraft_engine::cmd::canvas::selected_member(&app.session) {
+    if let Some((_, _, InlineObject::Shape { story: Some(id), .. })) = warkah_engine::cmd::canvas::selected_member(&app.session) {
         return app.session.doc.parts.get(id).is_some_and(|p| p.kind == PartKind::TextBox).then_some(*id);
     }
     match selected(app)? {
@@ -381,7 +381,7 @@ pub fn active(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, bool)> {
     let hint = app.session.page_hint;
     if let Some((pos, _)) = selected(app) {
         let canvas = layout.object(&pos, hint)?;
-        if let Some((_, i, _)) = wordcraft_engine::cmd::canvas::selected_member(&app.session) {
+        if let Some((_, i, _)) = warkah_engine::cmd::canvas::selected_member(&app.session) {
             return member_hit(app, &canvas, i).or(Some(canvas)).map(|o| (o, false));
         }
         return Some((canvas, false));
@@ -392,7 +392,7 @@ pub fn active(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, bool)> {
     }
 }
 
-fn screen(pages: &[Rect], scale: f32, page: usize, r: wordcraft_geom::Rect) -> Option<Rect> {
+fn screen(pages: &[Rect], scale: f32, page: usize, r: warkah_geom::Rect) -> Option<Rect> {
     pages.get(page).map(|p| frame::to_screen(*p, scale, r))
 }
 
@@ -512,7 +512,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     let grabbed = front.or_else(|| pressed.then(|| behind_drag_at(app, layout, pages, scale, at)).flatten());
     let Some((object, grab)) = grabbed else { return false };
     // Double-click a SmartArt graphic (selected by the first click) to edit its text.
-    if resp.double_clicked() && wordcraft_engine::cmd::smart_art::selected_smart_art(&app.session).is_some() {
+    if resp.double_clicked() && warkah_engine::cmd::smart_art::selected_smart_art(&app.session).is_some() {
         let _ = app.run("smartArt.textPane", json!({"value": true}));
         return true;
     }
@@ -534,8 +534,8 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     // Shift+click on another member of the canvas whose member is picked: picks it too (or takes
     // it out), for Canvas › Arrange.
     if let Some(index) = object.member.filter(|_| pressed && adding && grab == Grab::Move)
-        && !wordcraft_engine::cmd::canvas::picked_members(&app.session).is_empty()
-        && wordcraft_engine::cmd::canvas::selected_canvas(&app.session).is_some_and(|(p, _)| p == object.pos())
+        && !warkah_engine::cmd::canvas::picked_members(&app.session).is_empty()
+        && warkah_engine::cmd::canvas::selected_canvas(&app.session).is_some_and(|(p, _)| p == object.pos())
     {
         let _ = app.run("select.member", json!({"index": index, "add": true}));
         return true;
@@ -552,7 +552,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     // Ctrl+Shift for an aligned copy. Shift alone keeps its additive-selection behavior.
     let again = selected(app).is_some_and(|(p, _)| p == object.pos())
         || (ui.input(|i| i.modifiers.command && i.modifiers.shift)
-            && wordcraft_engine::cmd::objects::picked_objects(&app.session).contains(&object.pos()));
+            && warkah_engine::cmd::objects::picked_objects(&app.session).contains(&object.pos()));
     let shift_only = ui.input(|i| i.modifiers.shift && !i.modifiers.command);
     if pressed && adding && grab == Grab::Move && selected(app).is_some() && (shift_only || !again) {
         let _ = app.run("select.addObject", json!({"pos": object.pos()}));
@@ -560,7 +560,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     }
     if pressed && grab == Grab::Move && object.behind() && behind_draggable(app, &object) {
         let (min, picture) = match app.session.doc.para_at(&object.pos()).and_then(|p| p.object_at(object.pos().off)) {
-            Some(o) => (wordcraft_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
+            Some(o) => (warkah_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
             None => return false,
         };
         app.canvas.obj_drag = Some(ObjectDrag {
@@ -585,16 +585,16 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         let pos = object.pos();
         // One of several selected, pressed to move, resize or turn them: they stay selected, and
         // change together.
-        let picked = wordcraft_engine::cmd::objects::picked_objects(&app.session);
+        let picked = warkah_engine::cmd::objects::picked_objects(&app.session);
         // (Ctrl starts a copy of the one pressed instead.)
         let together = picked.len() > 1 && picked.contains(&pos) && object.floating() && !ui.input(|i| i.modifiers.command);
-        let pivot = (together && grab == Grab::Rotate).then(|| wordcraft_engine::cmd::objects::together_pivot(&app.session, layout)).flatten();
+        let pivot = (together && grab == Grab::Rotate).then(|| warkah_engine::cmd::objects::together_pivot(&app.session, layout)).flatten();
         if !together {
             let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
             let _ = app.run("select.range", json!({"anchor": pos, "focus": end}));
         }
         let (min, picture) = match hit_object(app, &object) {
-            Some(o) => (wordcraft_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
+            Some(o) => (warkah_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
             None => return true,
         };
         // Objects in table cells can be selected and resized, not moved; charts neither.
@@ -646,7 +646,7 @@ fn press_member(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f3
         return true;
     }
     let Some(o) = hit_object(app, &object) else { return true };
-    let (min, picture) = (wordcraft_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. }));
+    let (min, picture) = (warkah_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. }));
     app.canvas.obj_drag = Some(ObjectDrag {
         drag: Drag::new(grab, object.page, object.rect, object.spin.deg, at),
         press_origin: pages.get(object.page).map_or(at, |p| p.min),
@@ -707,13 +707,13 @@ fn snap_move(layout: &DocLayout, d: &mut ObjectDrag, scale: f32, locked_axis: Op
 }
 
 /// The page's own width, without the comment balloons' markup area.
-fn paper_width(pg: &wordcraft_layout::Page) -> f32 {
+fn paper_width(pg: &warkah_layout::Page) -> f32 {
     (pg.w - pg.markup).max(0.0)
 }
 
 /// The bounds of the floating objects on `pg` that `me` can snap to: all but itself and, for a
 /// text box, the objects in its text (they move with it).
-fn snap_targets(pg: &wordcraft_layout::Page, me: &ObjectHit) -> Vec<wordcraft_geom::Rect> {
+fn snap_targets(pg: &warkah_layout::Page, me: &ObjectHit) -> Vec<warkah_geom::Rect> {
     let pos = me.pos();
     let own = me.text_box.map(StoryRef::Part);
     pg.items
@@ -721,7 +721,7 @@ fn snap_targets(pg: &wordcraft_layout::Page, me: &ObjectHit) -> Vec<wordcraft_ge
         .chain(&pg.header)
         .chain(&pg.footer)
         .filter_map(|it| match it {
-            wordcraft_layout::Placed::Object { rect, spin, story, path, off, wrap, .. }
+            warkah_layout::Placed::Object { rect, spin, story, path, off, wrap, .. }
                 if *wrap != Wrap::Inline && !(*story == pos.story && *path == pos.path && *off == pos.off) && Some(*story) != own =>
             {
                 Some(spin.bounds(*rect))
@@ -753,7 +753,7 @@ fn link_click(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f32,
         return;
     }
     let target = crate::canvas::page_at(pages, layout, scale, at).and_then(|(page, x, y)| {
-        layout.find_object(page, |o| o.page == page && o.text_box.is_some() && o.rect.contains(wordcraft_geom::Point::new(x, y)))
+        layout.find_object(page, |o| o.page == page && o.text_box.is_some() && o.rect.contains(warkah_geom::Point::new(x, y)))
     });
     let Some(target) = target else {
         app.status(tl!("Not linked: click a text box"));
@@ -775,7 +775,7 @@ pub fn select_at(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f
     let Some((object, _)) = grab_at(app, layout, pages, scale, at) else { return false };
     let pos = object.pos();
     // Already selected (alone or among several picked for Group): keep the selection.
-    if !wordcraft_engine::cmd::objects::picked_objects(&app.session).contains(&pos) {
+    if !warkah_engine::cmd::objects::picked_objects(&app.session).contains(&pos) {
         let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
         let _ = app.run("select.range", json!({"anchor": pos, "focus": end}));
     }
@@ -891,7 +891,7 @@ fn shows_pixels(d: &ObjectDrag) -> bool {
 /// The pixels-per-page-point for a `w` x `h` preview, lowered so neither side exceeds the GPU's
 /// `max_side` (the texture is painted into the object's rect, so a smaller one is only stretched).
 fn preview_scale(px: f32, w: f32, h: f32, max_side: usize) -> f32 {
-    let room = (max_side.min(wordcraft_render::MAX_SIDE as usize).max(2) - 1) as f32;
+    let room = (max_side.min(warkah_render::MAX_SIDE as usize).max(2) - 1) as f32;
     let px = if px.is_finite() { px } else { 1.0 };
     px.min(room / w.max(h).max(1.0))
 }
@@ -903,11 +903,11 @@ fn preview(app: &WordApp, ctx: &egui::Context, layout: &DocLayout, o: &ObjectHit
     let page = layout.pages.get(o.page)?;
     let mut opts = crate::canvas::screen_render_options();
     opts.dark = crate::canvas::dark_page(app);
-    let items = wordcraft_layout::display::object_display(&app.session.doc, page, obj, o.rect, o.text_box, &opts.display);
+    let items = warkah_layout::display::object_display(&app.session.doc, page, obj, o.rect, o.text_box, &opts.display);
     let b = o.bounds();
     let max_side = ctx.input(|i| i.max_texture_side);
     let px = preview_scale(scale * ctx.pixels_per_point(), b.w, b.h, max_side);
-    let img = wordcraft_render::render_items(&app.session.doc, &items, wordcraft_geom::Rect::new(b.x, b.y, b.w, b.h), px, &opts);
+    let img = warkah_render::render_items(&app.session.doc, &items, warkah_geom::Rect::new(b.x, b.y, b.w, b.h), px, &opts);
     // A texture over the device limit panics wgpu outside `Session::run`; fall back to the outline.
     if img.width as usize > max_side || img.height as usize > max_side {
         return None;
@@ -984,7 +984,7 @@ fn together_change(d: &ObjectDrag) -> Option<Together> {
     let (r, start) = (d.drag.rect, d.drag.start);
     match d.drag.grab {
         Grab::Rotate => {
-            let by = wordcraft_geom::normalize_degrees(d.drag.deg - d.object.spin.deg);
+            let by = warkah_geom::normalize_degrees(d.drag.deg - d.object.spin.deg);
             Some(Together::Turn { by: if by > 180.0 { by - 360.0 } else { by } })
         }
         Grab::Resize(h) if start.w > 0.0 && start.h > 0.0 => {
@@ -999,7 +999,7 @@ fn together_change(d: &ObjectDrag) -> Option<Together> {
 /// while turning, the angle beside the dragged one.
 fn paint_together(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens, layout: &DocLayout, pages: &[Rect], scale: f32) {
     let Some(how) = together_change(d) else { return };
-    for (pos, frame, spin) in wordcraft_engine::cmd::objects::together_frames(&app.session, layout, how) {
+    for (pos, frame, spin) in warkah_engine::cmd::objects::together_frames(&app.session, layout, how) {
         let Some(f) = screen(pages, scale, d.drag.page, frame) else { continue };
         if pos == d.object.pos() && d.drag.grab == Grab::Rotate {
             frame::paint_turning(painter, t, f, spin.deg);
@@ -1056,7 +1056,7 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
                 let mut mesh = egui::Mesh::with_texture(tex.id());
                 let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                 mesh.add_rect_with_uv(bounds, uv, Color32::from_white_alpha(PREVIEW_OPACITY));
-                let delta = wordcraft_geom::normalize_degrees(d.drag.deg - d.object.spin.deg);
+                let delta = warkah_geom::normalize_degrees(d.drag.deg - d.object.spin.deg);
                 mesh.rotate(egui::emath::Rot2::from_angle(delta.to_radians()), to.center());
                 painter.add(egui::Shape::mesh(mesh));
             }
@@ -1070,7 +1070,7 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
             // A turned object's pixels fill its rotated bounds, which move with it.
             let r = d.object.bounds();
             let (dx, dy) = (d.drag.rect.x - d.drag.start.x, d.drag.rect.y - d.drag.start.y);
-            let moved = wordcraft_geom::Rect::new(r.x + dx, r.y + dy, r.w, r.h);
+            let moved = warkah_geom::Rect::new(r.x + dx, r.y + dy, r.w, r.h);
             let to = if d.object.spin.is_identity() { to } else { screen(pages, scale, d.drag.to_page, moved).unwrap_or(to) };
             let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             painter.image(tex.id(), to, uv, Color32::from_white_alpha(PREVIEW_OPACITY));
@@ -1079,9 +1079,9 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
         if d.together {
             // The others selected with it, where they will be.
             let (dx, dy) = (d.drag.rect.x - d.drag.start.x, d.drag.rect.y - d.drag.start.y);
-            for p in wordcraft_engine::cmd::objects::picked_objects(&app.session).iter().filter(|p| **p != d.object.pos()) {
+            for p in warkah_engine::cmd::objects::picked_objects(&app.session).iter().filter(|p| **p != d.object.pos()) {
                 if let Some(o) = layout.object(p, d.drag.page)
-                    && let Some(f) = screen(pages, scale, d.drag.to_page, wordcraft_geom::Rect::new(o.rect.x + dx, o.rect.y + dy, o.rect.w, o.rect.h))
+                    && let Some(f) = screen(pages, scale, d.drag.to_page, warkah_geom::Rect::new(o.rect.x + dx, o.rect.y + dy, o.rect.w, o.rect.h))
                 {
                     frame::paint_outline(painter, t, f, o.spin.deg);
                 }
@@ -1113,9 +1113,9 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
             let canvas = app.session.doc.para_at(&o.pos()).and_then(|p| p.object_at(o.pos().off));
             if let Some(canvas) = canvas {
                 let rects = canvas.member_rects(c.rect.x, c.rect.y, c.rect.w, c.rect.h);
-                for i in wordcraft_engine::cmd::canvas::picked_members(&app.session).into_iter().skip(1) {
+                for i in warkah_engine::cmd::canvas::picked_members(&app.session).into_iter().skip(1) {
                     if let Some((_, [x, y, w, h])) = rects.iter().find(|(k, _)| *k == i)
-                        && let Some(mf) = screen(pages, scale, c.page, wordcraft_geom::Rect::new(*x, *y, *w, *h))
+                        && let Some(mf) = screen(pages, scale, c.page, warkah_geom::Rect::new(*x, *y, *w, *h))
                     {
                         frame::paint(painter, t, mf, 0.0, false, false, false);
                     }
@@ -1147,7 +1147,7 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
 fn paint_drop_caret(d: &ObjectDrag, painter: &Painter, layout: &DocLayout, pages: &[Rect], scale: f32) {
     let Some((pos, color)) = &d.drop_at else { return };
     let Some(c) = layout.caret_on(pos, d.drag.to_page) else { return };
-    let Some(r) = screen(pages, scale, c.page, wordcraft_geom::Rect::new(c.x, c.top, 0.0, c.height)) else { return };
+    let Some(r) = screen(pages, scale, c.page, warkah_geom::Rect::new(c.x, c.top, 0.0, c.height)) else { return };
     painter.line_segment([r.left_top(), r.left_bottom()], egui::Stroke::new(3.0, *color));
 }
 
@@ -1160,8 +1160,8 @@ fn paint_bend_handle(painter: &Painter, t: &Tokens, c: Pos2) {
 
 /// The path `segs` drawn as a line, each of its points put on the screen by `on_screen` (a point
 /// with no place there breaks the line).
-fn paint_path(painter: &Painter, segs: &[wordcraft_doc::graphic::PathSeg], stroke: egui::Stroke, on_screen: impl Fn(f32, f32) -> Option<Pos2>) {
-    use wordcraft_doc::graphic::PathSeg;
+fn paint_path(painter: &Painter, segs: &[warkah_doc::graphic::PathSeg], stroke: egui::Stroke, on_screen: impl Fn(f32, f32) -> Option<Pos2>) {
+    use warkah_doc::graphic::PathSeg;
     let (mut last, mut start): (Option<Pos2>, Option<Pos2>) = (None, None);
     for seg in segs {
         let to = match *seg {
@@ -1202,14 +1202,14 @@ fn paint_following_connectors(app: &WordApp, d: &ObjectDrag, painter: &Painter, 
     if d.object.member.is_some() || d.copy {
         return;
     }
-    let spin = wordcraft_geom::Spin::new(d.drag.deg, d.object.spin.flip_h, d.object.spin.flip_v);
+    let spin = warkah_geom::Spin::new(d.drag.deg, d.object.spin.flip_h, d.object.spin.flip_v);
     let to = (d.drag.to_page, d.drag.rect, spin);
-    let routes = wordcraft_engine::cmd::connectors::follow_routes(&app.session, layout, &d.object.pos(), to);
+    let routes = warkah_engine::cmd::connectors::follow_routes(&app.session, layout, &d.object.pos(), to);
     for segs in routes {
         paint_path(painter, &segs, egui::Stroke::new(1.5, t.accent), |x, y| point_on_screen(pages, scale, d.drag.to_page, (x, y)));
     }
     // Their labels go with them: each one's frame on the middle of its connector's new path.
-    for label in wordcraft_engine::cmd::connectors::follow_labels(&app.session, layout, &d.object.pos(), to) {
+    for label in warkah_engine::cmd::connectors::follow_labels(&app.session, layout, &d.object.pos(), to) {
         if let Some(f) = screen(pages, scale, d.drag.to_page, label) {
             painter.rect_stroke(f, 0.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Middle);
         }
@@ -1227,11 +1227,11 @@ fn paint_bend_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens,
     let o = &d.object;
     let r = o.rect;
     let own = o.spin.unapply(r.x + r.w / 2.0, r.y + r.h / 2.0, at.0, at.1);
-    let Some(bent) = wordcraft_doc::connector::bend_to(*kind, extra.preset.as_deref(), r.w, r.h, run, (own.0 - r.x, own.1 - r.y)) else { return };
-    let Some(segs) = wordcraft_doc::connector::connector_path(*kind, bent.as_ref(), r.w, r.h) else { return };
+    let Some(bent) = warkah_doc::connector::bend_to(*kind, extra.preset.as_deref(), r.w, r.h, run, (own.0 - r.x, own.1 - r.y)) else { return };
+    let Some(segs) = warkah_doc::connector::connector_path(*kind, bent.as_ref(), r.w, r.h) else { return };
     let on_screen = |x: f32, y: f32| point_on_screen(pages, scale, o.page, frame_point_on_page(o, (x, y)));
     paint_path(painter, &segs, egui::Stroke::new(1.5, t.accent), on_screen);
-    let handle = wordcraft_doc::connector::bend_handles(*kind, bent.as_ref(), r.w, r.h).into_iter().find(|b| b.adjust == run);
+    let handle = warkah_doc::connector::bend_handles(*kind, bent.as_ref(), r.w, r.h).into_iter().find(|b| b.adjust == run);
     if let Some(c) = handle.and_then(|b| on_screen(b.at.0, b.at.1)) {
         paint_bend_handle(painter, t, c);
     }
@@ -1240,7 +1240,7 @@ fn paint_bend_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens,
 /// One of a shape's own handles being dragged to the page point `at`: the shape's outline as it
 /// would then be, and the handle where it would sit (it stops where the shape allows).
 fn paint_adjust_drag(app: &WordApp, d: &ObjectDrag, (number, at): (u8, (f32, f32)), painter: &Painter, t: &Tokens, pages: &[Rect], scale: f32) {
-    use wordcraft_doc::preset::{Adjusted, move_handle, shape_handles};
+    use warkah_doc::preset::{Adjusted, move_handle, shape_handles};
     let o = &d.object;
     let Some(InlineObject::Shape { kind, extra, .. }) = hit_object(app, o) else { return };
     let Some(index) = usize::from(number).checked_sub(1) else { return };
@@ -1252,10 +1252,10 @@ fn paint_adjust_drag(app: &WordApp, d: &ObjectDrag, (number, at): (u8, (f32, f32
     };
     let on_screen = |x: f32, y: f32| point_on_screen(pages, scale, o.page, frame_point_on_page(o, (x, y)));
     let stroke = egui::Stroke::new(1.5, t.accent);
-    if let Some(segs) = preset.and_then(|p| wordcraft_doc::preset::outline(p, r.w, r.h)) {
+    if let Some(segs) = preset.and_then(|p| warkah_doc::preset::outline(p, r.w, r.h)) {
         // The preset's own outline: a callout's tail too, which reaches outside the frame.
         paint_path(painter, &segs, stroke, on_screen);
-    } else if let Some(unit) = wordcraft_doc::wrap::shape_outline(*kind, r.w, r.h, corner) {
+    } else if let Some(unit) = warkah_doc::wrap::shape_outline(*kind, r.w, r.h, corner) {
         let points: Vec<Pos2> = unit.iter().filter_map(|(x, y)| on_screen(x * r.w, y * r.h)).collect();
         painter.add(egui::Shape::closed_line(points, stroke));
     }
@@ -1270,11 +1270,11 @@ fn paint_end_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens, 
     let Some((which, at)) = d.end.filter(|_| d.drag.moved) else { return };
     let Some((_, a, b)) = connector_ends(app, layout) else { return };
     let fixed = if which { a } else { b };
-    let snap = wordcraft_engine::cmd::connectors::SNAP;
+    let snap = warkah_engine::cmd::connectors::SNAP;
     let mut best: Option<((f32, f32), f32)> = None;
     if let Some(pg) = layout.pages.get(d.object.page) {
         for it in &pg.items {
-            let wordcraft_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
+            let warkah_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
             let pos = Pos { story: StoryRef::Body, path: path.clone(), off: *off };
             if pos == d.object.pos() {
                 continue;
@@ -1283,7 +1283,7 @@ fn paint_end_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens, 
             if at.0 < rect.x - 4.0 * snap || at.0 > rect.right() + 4.0 * snap || at.1 < rect.y - 4.0 * snap || at.1 > rect.bottom() + 4.0 * snap {
                 continue;
             }
-            for p in wordcraft_engine::cmd::connectors::sites_on_page(&app.session, &pos, (*rect, *spin)) {
+            for p in warkah_engine::cmd::connectors::sites_on_page(&app.session, &pos, (*rect, *spin)) {
                 let dist = ((p.0 - at.0).powi(2) + (p.1 - at.1).powi(2)).sqrt();
                 if let Some(c) = point_on_screen(pages, scale, d.object.page, p) {
                     painter.circle_stroke(c, 3.5, egui::Stroke::new(1.0, t.accent));

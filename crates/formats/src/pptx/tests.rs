@@ -196,7 +196,7 @@ fn limits_are_said() {
 fn hostile_files_never_panic() {
     assert!(read_text(b"").is_err());
     assert!(read_text(b"PK\x03\x04junk").is_err());
-    let bomb = wordcraft_doc::zip_guard::zip64_entry_count_sample(crate::MAX_ZIP_ENTRIES + 1);
+    let bomb = warkah_doc::zip_guard::zip64_entry_count_sample(crate::MAX_ZIP_ENTRIES + 1);
     assert!(read_text(&bomb).is_err());
     let (bytes, _) = write(&deck()).unwrap();
     for cut in (0..bytes.len()).step_by(97) {

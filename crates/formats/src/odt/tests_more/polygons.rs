@@ -5,8 +5,8 @@
 
 use crate::odt::tests::{NS_T, content_of, package};
 use crate::odt::{export, import};
-use wordcraft_doc::Document;
-use wordcraft_doc::para::{InlineObject, ShapeKind};
+use warkah_doc::Document;
+use warkah_doc::para::{InlineObject, ShapeKind};
 
 const NS_D: &str =
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
@@ -130,7 +130,7 @@ fn hostile_paths_do_not_panic() {
         let d = open(&el);
         for (_, _, paths) in drawn(&d) {
             for (pts, _) in paths {
-                assert!(pts.len() <= wordcraft_doc::freeform::MAX_POINTS && pts.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+                assert!(pts.len() <= warkah_doc::freeform::MAX_POINTS && pts.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
             }
         }
         let _ = export(&d).unwrap();
@@ -142,14 +142,14 @@ fn hostile_paths_do_not_panic() {
 /// the same. It was saved as the rectangle its kind is.
 #[test]
 fn a_preset_shape_is_saved_as_the_outline_it_has() {
-    use wordcraft_doc::connector::{PresetGeom, ShapeExtra};
-    use wordcraft_doc::para::{Float, Wrap};
+    use warkah_doc::connector::{PresetGeom, ShapeExtra};
+    use warkah_doc::para::{Float, Wrap};
     let shape = |name: &str| InlineObject::Shape {
         kind: ShapeKind::Rectangle,
         w: 120.0,
         h: 80.0,
-        fill: Some(wordcraft_doc::fill::Fill::solid(wordcraft_doc::Rgb(0x15, 0x60, 0x82))),
-        stroke: Some(wordcraft_doc::Rgb::BLACK),
+        fill: Some(warkah_doc::fill::Fill::solid(warkah_doc::Rgb(0x15, 0x60, 0x82))),
+        stroke: Some(warkah_doc::Rgb::BLACK),
         stroke_width: 1.0,
         float: Float { wrap: Wrap::InFrontOfText, ..Default::default() },
         story: None,
@@ -157,12 +157,12 @@ fn a_preset_shape_is_saved_as_the_outline_it_has() {
         effects: Default::default(),
         extra: ShapeExtra { preset: PresetGeom::new(name, []).map(std::sync::Arc::new), ..Default::default() },
     };
-    let mut p = wordcraft_doc::Paragraph::new();
+    let mut p = warkah_doc::Paragraph::new();
     for name in ["hexagon", "cube", "sun"] {
         p.insert_object(p.len(), shape(name), &Default::default()).unwrap();
     }
     let mut d = Document::new();
-    d.body = vec![wordcraft_doc::para_block(p)];
+    d.body = vec![warkah_doc::para_block(p)];
     let back = drawn(&import(&crate::odt::tests::export_model(&d).unwrap()).unwrap());
     let hexagon = vec![(0.0, 40.0), (20.0, 0.0), (100.0, 0.0), (120.0, 40.0), (100.0, 80.0), (20.0, 80.0)];
     assert_eq!(back[0], (ShapeKind::Freeform, (120.0, 80.0), vec![(hexagon, true)]));

@@ -8,7 +8,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use wordcraft_doc::connector::SymbolKind;
+use warkah_doc::connector::SymbolKind;
 
 use super::paper::mm;
 use super::symbol::Pen;

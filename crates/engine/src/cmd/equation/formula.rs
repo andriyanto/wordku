@@ -1,15 +1,15 @@
-//! Formulas (Insert › Formula): display equations WordKu calculates (`wordcraft_doc::math_calc`).
+//! Formulas (Insert › Formula): display equations WordKu calculates (`warkah_doc::math_calc`).
 //! A formula sits alone in a paragraph of the body (tables included; not headers, footers, text
 //! boxes or notes). Consecutive formula paragraphs in one container form a block: Enter in a
 //! formula starts the block's next line, Enter on an empty last line leaves the block (the empty
 //! line goes), and Down from the last line leaves it too.
 
 use serde_json::Value;
-use wordcraft_doc::math::{Arg, MNode, Math};
-use wordcraft_doc::math::{FormulaFormat, Notation};
-use wordcraft_doc::math_edit::{self as me, MathPos};
-use wordcraft_doc::para::OBJ;
-use wordcraft_doc::{InlineObject, Path, Pos, StoryRef};
+use warkah_doc::math::{Arg, MNode, Math};
+use warkah_doc::math::{FormulaFormat, Notation};
+use warkah_doc::math_edit::{self as me, MathPos};
+use warkah_doc::para::OBJ;
+use warkah_doc::{InlineObject, Path, Pos, StoryRef};
 
 use super::{apply_effect, current, delete_selection, result, sel_result, split_para, with_eq};
 use crate::{CmdError, CmdResult, ImeEditOutcome, MathEdit, Selection, Session};
@@ -37,7 +37,7 @@ pub(crate) fn formula_in(s: &Session, path: &Path) -> Option<Pos> {
 }
 
 /// Whether a paragraph is a formula line: nothing but one formula.
-fn is_formula_para(para: &wordcraft_doc::para::Paragraph) -> bool {
+fn is_formula_para(para: &warkah_doc::para::Paragraph) -> bool {
     para.text.len() == OBJ.len_utf8()
         && para.text.starts_with(OBJ)
         && matches!(para.objects.first(), Some(InlineObject::Equation { math, .. }) if math.formula)
@@ -76,7 +76,7 @@ pub(super) fn insert(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 /// Puts an empty formula at `at` (an empty paragraph) and starts editing it.
-fn new_formula(s: &mut Session, at: &Pos, props: &wordcraft_doc::props::CharProps) -> CmdResult {
+fn new_formula(s: &mut Session, at: &Pos, props: &warkah_doc::props::CharProps) -> CmdResult {
     let math = Math { formula: true, ..Default::default() };
     let obj = InlineObject::Equation { linear: String::new(), display: true, math };
     s.doc.insert_object(at, obj, props)?;
@@ -181,7 +181,7 @@ pub(super) fn leave_vertically(s: &mut Session, up: bool) -> Option<CmdResult> {
 
 fn nodes_at(s: &Session, at: &Pos) -> Option<Arg> {
     match s.doc.para_at(at)?.object_at(at.off)? {
-        InlineObject::Equation { math, linear, .. } if math.nodes.is_empty() && !linear.is_empty() => Some(wordcraft_doc::math::parse_linear(linear)),
+        InlineObject::Equation { math, linear, .. } if math.nodes.is_empty() && !linear.is_empty() => Some(warkah_doc::math::parse_linear(linear)),
         InlineObject::Equation { math, .. } => Some(math.nodes.clone()),
         _ => None,
     }
@@ -238,9 +238,9 @@ impl Session {
 
 /// Equation › Justification on a formula: a formula aligns with its paragraph, so this sets the
 /// paragraph's alignment. `None`: not a formula.
-pub(super) fn justify(s: &mut Session, at: &Pos, jc: wordcraft_doc::math::MathJc) -> Option<CmdResult> {
-    use wordcraft_doc::math::MathJc;
-    use wordcraft_doc::props::Align;
+pub(super) fn justify(s: &mut Session, at: &Pos, jc: warkah_doc::math::MathJc) -> Option<CmdResult> {
+    use warkah_doc::math::MathJc;
+    use warkah_doc::props::Align;
     if !is_formula(s, at) {
         return None;
     }
@@ -268,7 +268,7 @@ pub const MAX_FORMULAS: usize = 10_000;
 pub(crate) fn decimal(s: &Session) -> char {
     let r = s.region();
     let tag = if r.territory.is_empty() { r.language.clone() } else { format!("{}-{}", r.language, r.territory) };
-    wordcraft_doc::locale_number::decimal_separator(Some(&tag))
+    warkah_doc::locale_number::decimal_separator(Some(&tag))
 }
 
 /// The formula lines of the body (tables included), in document order.
@@ -295,13 +295,13 @@ pub struct FormulaLine {
     /// The variable the line defines, if it defines one.
     pub defines: Option<String>,
     /// The line's value, when it has one (not a function's definition).
-    pub value: Option<wordcraft_doc::math_calc::Value>,
+    pub value: Option<warkah_doc::math_calc::Value>,
     /// The variables the line reads.
     pub uses: Vec<String>,
     /// The line is an equation (`a ⩵ b`), which has no value of its own.
     pub equation: bool,
     /// The variables it reads that the equations above were solved for, with their values.
-    pub solved: Vec<(String, wordcraft_doc::math_calc::Value)>,
+    pub solved: Vec<(String, warkah_doc::math_calc::Value)>,
 }
 
 /// One entry of the function picker (shown beside the formula being edited): its category, what
@@ -400,7 +400,7 @@ pub(crate) fn argument_separator(s: &Session) -> char {
 pub(crate) fn argument_separators(nodes: Vec<MNode>, sep: char) -> Vec<MNode> {
     nodes
         .into_iter()
-        .map(|n| match wordcraft_doc::math_linear::map_args(n, &|a| argument_separators(a, sep)) {
+        .map(|n| match warkah_doc::math_linear::map_args(n, &|a| argument_separators(a, sep)) {
             MNode::Delim { beg, end, sep: Some('|'), grow, shp_match, elems } if elems.len() > 1 => {
                 MNode::Delim { beg, end, sep: Some(sep), grow, shp_match, elems }
             }
@@ -413,7 +413,7 @@ pub fn picker_template(s: &Session, template: &str) -> String {
     if decimal(s) == '.' { template.replace(';', ",") } else { template.to_string() }
 }
 
-fn issue_of(o: &wordcraft_doc::math_calc::Outcome) -> Option<FormulaIssue> {
+fn issue_of(o: &warkah_doc::math_calc::Outcome) -> Option<FormulaIssue> {
     match (&o.value, &o.warning) {
         (Err(e), _) => Some(FormulaIssue { warning: false, message: e.to_string() }),
         (Ok(_), Some(w)) => Some(FormulaIssue { warning: true, message: w.to_string() }),
@@ -457,7 +457,7 @@ fn calculate_with(s: &mut Session, write: bool) -> bool {
     let formulas: Vec<Arg> = lines.iter().map(|at| nodes_at(s, at).unwrap_or_default()).collect();
     let base = calc_options(s);
     let options: Vec<_> = lines.iter().map(|at| with_format(base, format_at(s, at))).collect();
-    let outcomes = wordcraft_doc::math_calc::calculate_each(&formulas, &options);
+    let outcomes = warkah_doc::math_calc::calculate_each(&formulas, &options);
     let mut changed = false;
     let mut issues = Vec::with_capacity(lines.len());
     for ((at, outcome), nodes) in lines.iter().zip(outcomes).zip(&formulas) {
@@ -499,7 +499,7 @@ pub(crate) fn editing(s: &Session) -> Option<Pos> {
 
 /// The formulas of a document, as their linear text in order: what a command must change for the
 /// formulas to be calculated again.
-pub(crate) fn formula_texts(doc: &wordcraft_doc::Document) -> Vec<String> {
+pub(crate) fn formula_texts(doc: &warkah_doc::Document) -> Vec<String> {
     doc.paras_with_objects(StoryRef::Body)
         .into_iter()
         .filter(|(_, p)| is_formula_para(p))
@@ -628,7 +628,7 @@ impl Session {
     /// decimals; a very large or small one as `1,5·10^9`).
     pub fn formula_number(&self, v: f64) -> String {
         let options = calc_options(self);
-        wordcraft_doc::math::to_linear(&wordcraft_doc::math_calc::format_value(&wordcraft_doc::math_calc::Value::plain(v), &options))
+        warkah_doc::math::to_linear(&warkah_doc::math_calc::format_value(&warkah_doc::math_calc::Value::plain(v), &options))
     }
 
     /// The document's formula blocks and variables (the Formula pane). Lines and blocks are as the
@@ -657,7 +657,7 @@ impl Session {
                 let definition = Definition {
                     block: block_of(i),
                     line: i,
-                    value: value.map(wordcraft_doc::math_calc::Value::shown),
+                    value: value.map(warkah_doc::math_calc::Value::shown),
                     unit: value.map(|v| v.unit.text()).unwrap_or_default(),
                     solved,
                 };
@@ -698,8 +698,8 @@ pub(super) fn goto(s: &mut Session, v: &Value) -> CmdResult {
     super::edit(s, &serde_json::json!({}))
 }
 
-/// The units the formula picker offers, by category (`wordcraft_doc::math_units`).
-pub use wordcraft_doc::math_units::PICKER_UNITS;
+/// The units the formula picker offers, by category (`warkah_doc::math_units`).
+pub use warkah_doc::math_units::PICKER_UNITS;
 
 /// The unit `text` as a unit run reads it: one of the picker's, or another unit expression of
 /// known units. `°` and `rad` are angles.
@@ -708,7 +708,7 @@ fn unit_text(text: &str) -> Result<String, CmdError> {
     if matches!(t, "°" | "rad") {
         return Ok(t.to_string());
     }
-    wordcraft_doc::math_units::Unit::parse(t).map(|u| u.text()).map_err(|_| CmdError::Params(format!("{t} is not a unit formulas know")))
+    warkah_doc::math_units::Unit::parse(t).map(|u| u.text()).map_err(|_| CmdError::Params(format!("{t} is not a unit formulas know")))
 }
 
 /// `formula.insertUnit`: a unit at the caret of the formula being edited (`{"unit": "kN/m"}`).
@@ -720,7 +720,7 @@ pub(super) fn insert_unit(s: &mut Session, v: &Value) -> CmdResult {
     }
     let mut pos = m.pos.clone();
     let (_, effect) = with_eq(s, &m.at, |math, _| {
-        pos = me::insert_nodes(&mut math.nodes, &pos, vec![wordcraft_doc::math_calc::unit_run(&text, false)]);
+        pos = me::insert_nodes(&mut math.nodes, &pos, vec![warkah_doc::math_calc::unit_run(&text, false)]);
     })?;
     if let Some(m) = s.math.as_mut() {
         m.pos = pos;
@@ -734,7 +734,7 @@ pub(super) fn insert_unit(s: &mut Session, v: &Value) -> CmdResult {
 fn result_start(nodes: &[MNode]) -> Option<(usize, usize)> {
     for (i, n) in nodes.iter().enumerate() {
         let MNode::Run(r) = n else { continue };
-        if r.nor || wordcraft_doc::math_calc::is_unit_run(r) {
+        if r.nor || warkah_doc::math_calc::is_unit_run(r) {
             continue;
         }
         let mut prev = None;
@@ -759,12 +759,12 @@ impl Session {
         let value = line.value.as_ref()?;
         let nodes = nodes_at(self, &at)?;
         let (node, _) = result_start(&nodes)?;
-        let written: Option<&wordcraft_doc::math::MRun> = nodes.iter().skip(node + 1).find_map(|n| match n {
-            MNode::Run(r) if wordcraft_doc::math_calc::is_unit_run(r) => Some(r),
+        let written: Option<&warkah_doc::math::MRun> = nodes.iter().skip(node + 1).find_map(|n| match n {
+            MNode::Run(r) if warkah_doc::math_calc::is_unit_run(r) => Some(r),
             _ => None,
         });
-        let chosen = written.is_some_and(|r| r.text.contains(wordcraft_doc::math_calc::CHOSEN_UNIT));
-        let shown = written.and_then(|r| wordcraft_doc::math_units::Unit::parse(&r.text).ok()).unwrap_or_else(|| value.unit.clone());
+        let chosen = written.is_some_and(|r| r.text.contains(warkah_doc::math_calc::CHOSEN_UNIT));
+        let shown = written.and_then(|r| warkah_doc::math_units::Unit::parse(&r.text).ok()).unwrap_or_else(|| value.unit.clone());
         let kind = shown.dim();
         if shown.is_none() {
             return None;
@@ -772,7 +772,7 @@ impl Session {
         let mut choices: Vec<String> = Vec::new();
         for (_, units) in PICKER_UNITS {
             for u in units.iter() {
-                if let Ok(unit) = wordcraft_doc::math_units::Unit::parse(u)
+                if let Ok(unit) = warkah_doc::math_units::Unit::parse(u)
                     && unit.dim() == kind
                     && !unit.is_scale()
                     && !choices.iter().any(|c| c == u)
@@ -825,7 +825,7 @@ pub(super) fn result_unit(s: &mut Session, v: &Value) -> CmdResult {
         kept.push(MNode::Run(r));
     }
     if let Some(u) = &chosen {
-        kept.push(wordcraft_doc::math_calc::unit_run(u, true));
+        kept.push(warkah_doc::math_calc::unit_run(u, true));
     }
     let end = MathPos { path: Vec::new(), off: me::units(&kept) };
     let (_, effect) = with_eq(s, &m.at, |math, _| math.nodes = kept)?;
@@ -907,13 +907,13 @@ impl Session {
 }
 
 /// How the document's formulas read and write numbers.
-fn calc_options(s: &Session) -> wordcraft_doc::math_calc::CalcOptions {
+fn calc_options(s: &Session) -> warkah_doc::math_calc::CalcOptions {
     let f = s.formula_settings();
-    wordcraft_doc::math_calc::CalcOptions { decimal: decimal(s), digits: f.digits, degrees: true, notation: f.notation, thousands: f.thousands }
+    warkah_doc::math_calc::CalcOptions { decimal: decimal(s), digits: f.digits, degrees: true, notation: f.notation, thousands: f.thousands }
 }
 
 /// `options` with a formula's own settings.
-fn with_format(mut options: wordcraft_doc::math_calc::CalcOptions, f: FormulaFormat) -> wordcraft_doc::math_calc::CalcOptions {
+fn with_format(mut options: warkah_doc::math_calc::CalcOptions, f: FormulaFormat) -> warkah_doc::math_calc::CalcOptions {
     if let Some(d) = f.digits {
         options.digits = d.min(15);
     }
@@ -947,7 +947,7 @@ pub(super) fn settings(s: &mut Session, v: &Value) -> CmdResult {
     let text = f.text();
     match s.doc.custom_props.iter_mut().find(|p| p.name == SETTINGS_PROPERTY) {
         Some(p) => p.value = text,
-        None => s.doc.custom_props.push(wordcraft_doc::CustomProp {
+        None => s.doc.custom_props.push(warkah_doc::CustomProp {
             name: SETTINGS_PROPERTY.into(),
             kind: "lpwstr".into(),
             value: text,

@@ -32,8 +32,8 @@ mod store;
 mod traffic_lights;
 mod user_name;
 
-use wordcraft_engine::Session;
-use wordcraft_ui_egui::{
+use warkah_engine::Session;
+use warkah_ui_egui::{
     Services, UiState, WordApp,
     window_geometry::{RawWindowState, WindowGeometry, reachable, take_rescue},
 };
@@ -238,7 +238,7 @@ fn schedule_macos_terminate(app: &mut WordApp, key_file: Option<&control_server:
 
 /// `ui.json` in the settings folder, which the MCP bridge also uses to find the control key.
 fn prefs_path() -> Option<std::path::PathBuf> {
-    wordcraft_control_key::settings_dir().map(|b| b.join("ui.json"))
+    warkah_control_key::settings_dir().map(|b| b.join("ui.json"))
 }
 
 /// Where the log files live: `logs` in the preferences folder (see `logging`).
@@ -248,7 +248,7 @@ fn log_dir() -> Option<std::path::PathBuf> {
 
 /// `custom-dictionary.txt` in the settings folder: the words Add to Dictionary kept (#40).
 fn user_dict_path() -> Option<std::path::PathBuf> {
-    wordcraft_control_key::settings_dir().map(|b| b.join(wordcraft_engine::Session::USER_DICT_FILE))
+    warkah_control_key::settings_dir().map(|b| b.join(warkah_engine::Session::USER_DICT_FILE))
 }
 
 fn load_user_dictionary(app: &mut WordApp) {
@@ -256,7 +256,7 @@ fn load_user_dictionary(app: &mut WordApp) {
         return;
     }
     if let Some(p) = user_dict_path() {
-        wordcraft_proof::load_user_dictionary(&p);
+        warkah_proof::load_user_dictionary(&p);
         app.session.user_dict_path = Some(p);
     }
 }
@@ -284,8 +284,8 @@ fn load_user_fonts() {
     if !prefs_enabled() {
         return;
     }
-    let Some(dir) = wordcraft_control_key::settings_dir().map(|d| d.join("fonts")) else { return };
-    let (loaded, skipped) = wordcraft_fonts::FontDb::global().load_user_fonts(&dir);
+    let Some(dir) = warkah_control_key::settings_dir().map(|d| d.join("fonts")) else { return };
+    let (loaded, skipped) = warkah_fonts::FontDb::global().load_user_fonts(&dir);
     if !loaded.is_empty() || !skipped.is_empty() {
         log::info!("user fonts: {} loaded, {} skipped from {}", loaded.len(), skipped.len(), dir.display());
     }
@@ -309,8 +309,8 @@ fn saved_ui() -> Option<UiState> {
 /// unforced winit picks Wayland when it's there and X11 otherwise, so a choice that isn't
 /// available falls back to the other instead of failing to start.
 #[cfg(all(unix, not(target_os = "macos")))]
-fn uses_x11(setting: wordcraft_ui_egui::DisplayServer, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> (bool, String) {
-    use wordcraft_ui_egui::DisplayServer;
+fn uses_x11(setting: warkah_ui_egui::DisplayServer, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> (bool, String) {
+    use warkah_ui_egui::DisplayServer;
     let set = |name: &str| env(name).is_some_and(|v| !v.is_empty());
     let (wanted, by) = match env("WORDCRAFT_WAYLAND") {
         Some(v) if matches!(v.to_string_lossy().trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off") => {
@@ -378,18 +378,18 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         clipboard_picture: Some(Box::new(clipboard::picture)),
         make_default_app: default_apps::hook(),
         // Personal templates live in `Templates` in the settings folder (#2852), made on first save.
-        templates_dir: wordcraft_control_key::settings_dir().map(|d| d.join("Templates")),
+        templates_dir: warkah_control_key::settings_dir().map(|d| d.join("Templates")),
         cover_dirs: covers::dirs(),
         // AI Agent: Claude Code reaches the document through `wordku-cli mcp --connect`, on a
         // control channel of its own, opened the first time something is sent.
         agent_channel: Some(Box::new(|ctx| {
-            let (port, requests) = control_server::start_agent(ctx.clone(), wordcraft_control_key::settings_dir().as_deref())?;
-            Some(wordcraft_ui_egui::agent::AgentChannel { port, requests })
+            let (port, requests) = control_server::start_agent(ctx.clone(), warkah_control_key::settings_dir().as_deref())?;
+            Some(warkah_ui_egui::agent::AgentChannel { port, requests })
         })),
         agent_cli: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(if cfg!(windows) { "wordku-cli.exe" } else { "wordku-cli" }))),
-        agent_dir: wordcraft_control_key::settings_dir().map(|d| d.join("agent")),
+        agent_dir: warkah_control_key::settings_dir().map(|d| d.join("agent")),
         agent_claude: None,
-        open_file: Some(Box::new(|path| wordcraft_update::process::open(path.as_os_str()))),
+        open_file: Some(Box::new(|path| warkah_update::process::open(path.as_os_str()))),
         animations_enabled: Some(animations::hook(ctx)),
         clipboard_text: Some(Box::new(clipboard::text)),
         clipboard_html: Some(Box::new(clipboard::html)),
@@ -475,11 +475,11 @@ fn without_launch_args(args: Vec<String>) -> Vec<String> {
 /// template starts a new document instead ([`WordApp::open_from_platform`]), which has no path.
 fn open_non_unicode(app: &mut WordApp, path: &std::path::Path) {
     let name = path.to_string_lossy();
-    let opened = wordcraft_engine::io::read_document(path)
-        .and_then(|bytes| app.open_from_platform(&name, Some(&wordcraft_engine::cmd::insert::base64_encode(&bytes))));
+    let opened = warkah_engine::io::read_document(path)
+        .and_then(|bytes| app.open_from_platform(&name, Some(&warkah_engine::cmd::insert::base64_encode(&bytes))));
     match opened {
         // Not when it waits for a password: that open names the document itself.
-        Ok(r) if r.get("pending").is_none() && !wordcraft_ui_egui::documents::is_word_template(&name) => app.session.path = Some(path.into()),
+        Ok(r) if r.get("pending").is_none() && !warkah_ui_egui::documents::is_word_template(&name) => app.session.path = Some(path.into()),
         Ok(_) => {}
         Err(e) => {
             app.report_open_failure(&name, &e);
@@ -619,15 +619,15 @@ fn main() -> eframe::Result {
     // default. Runs without preferences (agents' test runs) keep the bundled Inter, so their
     // screenshots look the same on every machine.
     if prefs_enabled() {
-        wordcraft_ui_egui::theme::allow_system_ui_font();
+        warkah_ui_egui::theme::allow_system_ui_font();
         // Page and interface text with ClearType's subpixel edges where Windows draws its own
         // text so. The interface needs a graphics device that blends each colour on its own;
         // without one its text keeps grey edges.
         let cleartype = cleartype::system_order();
-        wordcraft_ui_egui::canvas::set_subpixel_text(cleartype);
+        warkah_ui_egui::canvas::set_subpixel_text(cleartype);
         #[cfg(target_os = "windows")]
         if let Some(order) = cleartype {
-            use wordcraft_ui_egui::canvas::SubpixelOrder;
+            use warkah_ui_egui::canvas::SubpixelOrder;
             eframe::egui_wgpu::want_lcd_text(Some(match order {
                 SubpixelOrder::Rgb => eframe::egui::epaint::text::LcdOrder::Rgb,
                 SubpixelOrder::Bgr => eframe::egui::epaint::text::LcdOrder::Bgr,
@@ -666,7 +666,7 @@ fn main() -> eframe::Result {
             // The system region picks the new document's paper, the units and the decimal
             // separator (#838).
             let region = region::system();
-            let doc = if sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::blank_document(&region) };
+            let doc = if sample { warkah_engine::sample::sample_document() } else { warkah_engine::blank_document(&region) };
             let (file_dialog, dialogs) = file_dialogs::hook(&cc.egui_ctx);
             let mut session = Session::new(doc);
             session.system_region = region;
@@ -686,7 +686,7 @@ fn main() -> eframe::Result {
             }
             load_user_dictionary(&mut app);
             // Language packs from the suite's font store; an Install click is the person's own.
-            wordcraft_engine::packs::use_font_store(true);
+            warkah_engine::packs::use_font_store(true);
             // A region chosen in File › Options replaces the system's for the first blank
             // document too (#838).
             if !sample && app.session.prefs.region.is_some() {
@@ -695,7 +695,7 @@ fn main() -> eframe::Result {
             }
             app.watch_desktop_theme(&cc.egui_ctx);
             if prefs_enabled()
-                && let Some(dir) = wordcraft_control_key::settings_dir()
+                && let Some(dir) = warkah_control_key::settings_dir()
             {
                 let ctx = cc.egui_ctx.clone();
                 if let Err(e) = app.session.enable_recovery(dir.join("recovery"), std::sync::Arc::new(move || ctx.request_repaint())) {
@@ -703,8 +703,8 @@ fn main() -> eframe::Result {
                 }
                 // A file being read is named in a marker there, so a crash while reading it is
                 // reported on the next start: here, for an earlier run's crash.
-                wordcraft_engine::open_watch::enable(dir.join("opening"));
-                app.report_interrupted_opens(&wordcraft_engine::open_watch::interrupted());
+                warkah_engine::open_watch::enable(dir.join("opening"));
+                app.report_interrupted_opens(&warkah_engine::open_watch::interrupted());
             }
             app.ui.window = restored;
             app.set_window_builder(window_builder);
@@ -716,7 +716,7 @@ fn main() -> eframe::Result {
             }
             let mut key_file = None;
             if let Some(port) = control_port
-                && let Some((rx, file)) = control_server::start(port, cc.egui_ctx.clone(), wordcraft_control_key::settings_dir().as_deref())
+                && let Some((rx, file)) = control_server::start(port, cc.egui_ctx.clone(), warkah_control_key::settings_dir().as_deref())
             {
                 app = app.with_control(rx);
                 key_file = file;
@@ -764,9 +764,9 @@ mod tests {
         let path = dir.join(std::ffi::OsString::from_vec(b"caf\xe9.txt".to_vec()));
         std::fs::write(&path, "Bonjour").unwrap();
 
-        let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         open_non_unicode(&mut app, &path);
-        assert_eq!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "Bonjour");
+        assert_eq!(app.session.doc.plain_text(warkah_doc::StoryRef::Body).trim(), "Bonjour");
         assert_eq!(app.session.path.as_deref(), Some(path.as_path()));
 
         app.run("caret.docEnd", serde_json::json!({})).unwrap();
@@ -785,7 +785,7 @@ mod tests {
     /// server, and a choice that isn't available falls back to the other.
     #[test]
     fn the_display_server_follows_the_variable_then_the_setting() {
-        use wordcraft_ui_egui::DisplayServer::{Auto, Wayland, X11};
+        use warkah_ui_egui::DisplayServer::{Auto, Wayland, X11};
         let x11 = |setting, vars: &[(&str, &str)]| {
             uses_x11(setting, |name| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| std::ffi::OsString::from(v))).0
         };
@@ -829,14 +829,14 @@ mod tests {
             let _ = std::fs::OpenOptions::new().write(true).open(unblock);
         });
 
-        let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default());
+        let mut app = WordApp::new(Session::new(warkah_doc::Document::new()), Services::default());
         app.run("text.insert", serde_json::json!({"text": "kept"})).unwrap();
         for p in [&fifo, &zero] {
             let started = std::time::Instant::now();
             open_non_unicode(&mut app, p);
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{p:?} took {:?}", started.elapsed());
             assert_eq!(app.session.path, None, "{p:?}");
-            assert!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body).contains("kept"), "{p:?}");
+            assert!(app.session.doc.plain_text(warkah_doc::StoryRef::Body).contains("kept"), "{p:?}");
         }
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -845,7 +845,7 @@ mod tests {
 #[cfg(all(test, not(target_os = "macos")))]
 mod startup_tests {
     use super::{App, Services, Session, WordApp, file_dialogs};
-    use wordcraft_ui_egui::window_geometry::RawWindowState;
+    use warkah_ui_egui::window_geometry::RawWindowState;
 
     /// The window is cleared to the interface's background, not eframe's near-black default,
     /// which showed as a black window for a moment while it opened (Windows).
@@ -853,7 +853,7 @@ mod startup_tests {
     fn the_window_is_cleared_to_the_interface_background() {
         let ctx = egui::Context::default();
         let app = App(
-            WordApp::new(Session::new(wordcraft_doc::Document::new()), Services::default()),
+            WordApp::new(Session::new(warkah_doc::Document::new()), Services::default()),
             None,
             None,
             file_dialogs::hook(&ctx).1,

@@ -1,5 +1,5 @@
 [package]
-name = "wordcraft-metafile"
+name = "warkah-metafile"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

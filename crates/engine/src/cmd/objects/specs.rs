@@ -7,7 +7,7 @@ use super::select::{
 };
 use super::shape::{NO_TEXT_BOX, add_text, can_link, has_text_box, has_text_shape, link_text_box, set_text_body, shape_effects, text_box_target};
 use super::{CmdError, CommandSpec, InlineObject, Pos, Rgb, Selection, Spin, TextVert, VAlign, Wrap, WrapText, json, p, sel_result};
-use wordcraft_doc::picfx::PicFx;
+use warkah_doc::picfx::PicFx;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -132,10 +132,10 @@ pub fn specs() -> Vec<CommandSpec> {
             } else {
                 return Err(CmdError::Params("`path` or `data` required".into()));
             };
-            let (px_w, px_h) = wordcraft_geom::picture::probe(&bytes)
+            let (px_w, px_h) = warkah_geom::picture::probe(&bytes)
                 .map(|p| (p.width, p.height))
                 .map_err(|e| match e {
-                    wordcraft_geom::picture::Refusal::Unsupported(why) => CmdError::Failed(why.into()),
+                    warkah_geom::picture::Refusal::Unsupported(why) => CmdError::Failed(why.into()),
                     _ => CmdError::Failed("not a supported image".into()),
                 })?;
             let key = s.doc.add_media(bytes.clone(), crate::cmd::insert::image_ext(&bytes));
@@ -251,8 +251,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
                 }
-                f.h_rel = wordcraft_doc::para::Anchor::Margin;
-                f.v_rel = wordcraft_doc::para::Anchor::Margin;
+                f.h_rel = warkah_doc::para::Anchor::Margin;
+                f.v_rel = warkah_doc::para::Anchor::Margin;
                 (f.h_align, f.v_align) = (None, None);
                 let (tw, th) = (sect.text_width(), sect.text_height());
                 let col = if preset.ends_with("Left") { 0.0 } else if preset.ends_with("Right") { tw - size.0 } else { (tw - size.0) / 2.0 };
@@ -286,7 +286,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     if f.wrap == Wrap::Inline {
                         f.wrap = Wrap::Square;
                     }
-                    f.v_rel = wordcraft_doc::para::Anchor::Margin;
+                    f.v_rel = warkah_doc::para::Anchor::Margin;
                     f.v_align = None;
                     f.y = match h.as_str() {
                         "top" => 0.0,
@@ -301,7 +301,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
                 }
-                f.h_rel = wordcraft_doc::para::Anchor::Margin;
+                f.h_rel = warkah_doc::para::Anchor::Margin;
                 f.h_align = None;
                 f.x = match h.as_str() {
                     "left" => 0.0,
@@ -358,7 +358,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let n = p::u64(v, "index").unwrap_or(0) as usize;
             let list = all_objects(s);
             let (pos, _) = list.into_iter().nth(n).ok_or_else(|| CmdError::Failed("no such object".into()))?;
-            let end = Pos { off: pos.off + wordcraft_doc::para::OBJ.len_utf8(), ..pos.clone() };
+            let end = Pos { off: pos.off + warkah_doc::para::OBJ.len_utf8(), ..pos.clone() };
             s.sel = Selection { anchor: pos, focus: end };
             sel_result(s)
         })
@@ -444,8 +444,8 @@ pub fn specs() -> Vec<CommandSpec> {
 /// arrowheads.
 fn shape_outline(s: &mut crate::Session, v: &serde_json::Value) -> crate::CmdResult {
     use serde_json::Value;
-    use wordcraft_doc::connector::{ArrowKind, ArrowSize, LineCap};
-    use wordcraft_doc::line_dash::LineDash;
+    use warkah_doc::connector::{ArrowKind, ArrowSize, LineCap};
+    use warkah_doc::line_dash::LineDash;
     let dash = match p::str(v, "dash") {
         None => None,
         Some("solid") => Some(LineDash::Solid),

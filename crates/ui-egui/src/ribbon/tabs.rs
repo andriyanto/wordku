@@ -1,16 +1,16 @@
 use super::{Stroke, Tokens, Ui, WordApp, json, semibold};
 
-pub const TABS: [&str; 14] = wordcraft_engine::ribbon::TABS;
+pub const TABS: [&str; 14] = warkah_engine::ribbon::TABS;
 
 /// True when the caret/selection touches a picture (#147).
-pub fn has_picture_selected(s: &wordcraft_engine::Session) -> bool {
-    matches!(wordcraft_engine::cmd::objects::selected(s), Some((_, wordcraft_doc::para::InlineObject::Image { .. })))
+pub fn has_picture_selected(s: &warkah_engine::Session) -> bool {
+    matches!(warkah_engine::cmd::objects::selected(s), Some((_, warkah_doc::para::InlineObject::Image { .. })))
 }
 
 /// Whether the selection is a shape, text box or Drawing Canvas (so Shape Format is shown).
-pub fn has_shape_selected(s: &wordcraft_engine::Session) -> bool {
-    match wordcraft_engine::cmd::objects::selected(s) {
-        Some((_, o)) => matches!(o, wordcraft_doc::para::InlineObject::Shape { .. }) || o.is_canvas(),
+pub fn has_shape_selected(s: &warkah_engine::Session) -> bool {
+    match warkah_engine::cmd::objects::selected(s) {
+        Some((_, o)) => matches!(o, warkah_doc::para::InlineObject::Shape { .. }) || o.is_canvas(),
         None => false,
     }
 }
@@ -19,14 +19,14 @@ pub fn has_shape_selected(s: &wordcraft_engine::Session) -> bool {
 /// a picture, Shape Format for a shape, text box or Drawing Canvas. `None` when the caret only
 /// sits after an object (moving through the text with the arrow keys must not change the tab),
 /// and on a canvas from Insert › Canvas, which brings up its own tab.
-pub fn object_tab(s: &wordcraft_engine::Session) -> Option<(&'static str, wordcraft_doc::Pos)> {
-    if s.sel.is_collapsed() && wordcraft_engine::cmd::canvas::selected_member(s).is_none() {
+pub fn object_tab(s: &warkah_engine::Session) -> Option<(&'static str, warkah_doc::Pos)> {
+    if s.sel.is_collapsed() && warkah_engine::cmd::canvas::selected_member(s).is_none() {
         return None;
     }
     if super::canvas::canvas_selected(s) {
         return None;
     }
-    let (pos, _) = wordcraft_engine::cmd::objects::selected(s)?;
+    let (pos, _) = warkah_engine::cmd::objects::selected(s)?;
     if has_picture_selected(s) {
         Some(("Picture Format", pos))
     } else if has_shape_selected(s) {
@@ -88,7 +88,7 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                         }
                     });
                     ui.separator();
-                    use wordcraft_engine::cmd::view::ReadPageColor;
+                    use warkah_engine::cmd::view::ReadPageColor;
                     let colors = [
                         (ReadPageColor::None, tl!("None"), "none"),
                         (ReadPageColor::Sepia, tl!("Sepia"), "sepia"),
@@ -122,17 +122,17 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
 }
 
 /// Whether the selection is a SmartArt graphic WordCraft can edit (so SmartArt Design is shown).
-pub fn has_smart_art_selected(s: &wordcraft_engine::Session) -> bool {
-    wordcraft_engine::cmd::smart_art::selected_smart_art(s).is_some()
+pub fn has_smart_art_selected(s: &warkah_engine::Session) -> bool {
+    warkah_engine::cmd::smart_art::selected_smart_art(s).is_some()
 }
 
 /// Whether the selection is a chart WordCraft can edit (so Chart Design is shown).
-pub fn has_chart_selected(s: &wordcraft_engine::Session) -> bool {
-    wordcraft_engine::cmd::chart::selected_chart(s).is_some()
+pub fn has_chart_selected(s: &warkah_engine::Session) -> bool {
+    warkah_engine::cmd::chart::selected_chart(s).is_some()
 }
 
 /// Contextual tabs for the current selection (pure, tested).
-pub fn contextual_tabs(s: &wordcraft_engine::Session) -> Vec<&'static str> {
+pub fn contextual_tabs(s: &warkah_engine::Session) -> Vec<&'static str> {
     let mut tabs = Vec::new();
     if s.sel.focus.path.cell().is_some() {
         tabs.push("Table Design");
@@ -163,7 +163,7 @@ pub fn contextual_tabs(s: &wordcraft_engine::Session) -> Vec<&'static str> {
         tabs.push("Equation");
     }
     // Outline view (drawn first, next to File, as Word does).
-    if s.view.mode == wordcraft_layout::ViewMode::Outline {
+    if s.view.mode == warkah_layout::ViewMode::Outline {
         tabs.push("Outlining");
     }
     tabs

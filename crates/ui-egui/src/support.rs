@@ -76,7 +76,7 @@ mod tests {
     /// fifth; the tab is there beside the others.
     #[test]
     fn help_support_opens_the_about_dialog_on_its_tab() {
-        let mut a = crate::WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+        let mut a = crate::WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
         a.run("ui.dialog", serde_json::json!({"name": "support"})).unwrap();
         assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::About { tab: 4 })), "{:?}", a.dialog.as_ref().map(crate::dialogs::Dialog::name));
         a.ui.language = "en".into();
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn the_store_copy_does_not_ask_for_support() {
         for store in [false, true] {
-            let mut a = crate::WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+            let mut a = crate::WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), Default::default());
             if store {
                 a.set_store_page("https://apps.microsoft.com/detail/9N821WJWN3VZ");
             }

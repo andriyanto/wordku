@@ -10,8 +10,8 @@ use egui::{RichText, Ui, vec2};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use wordcraft_engine::cmd::options::{MAX_WORD_CHARS, PANES};
-use wordcraft_geom::Unit;
+use warkah_engine::cmd::options::{MAX_WORD_CHARS, PANES};
+use warkah_geom::Unit;
 
 use crate::WordApp;
 use crate::theme::{Tokens, semibold};
@@ -72,7 +72,7 @@ pub fn parse_length(text: &str, unit: Unit) -> Option<f64> {
             break;
         }
     }
-    wordcraft_geom::parse_measure(&text, unit).map(|pt| f64::from(pt / unit.pt_per_unit()))
+    warkah_geom::parse_measure(&text, unit).map(|pt| f64::from(pt / unit.pt_per_unit()))
 }
 
 /// Copy the session's settings the UI reads without the app.
@@ -227,7 +227,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     interface_size_picker(app, ui);
     interface_font_picker(app, ui);
     ui.horizontal(|ui| {
-        use wordcraft_engine::cmd::view::PaperColor;
+        use warkah_engine::cmd::view::PaperColor;
         let label = ui.label(tl!("Screen paper color:"));
         let selected = app.session.prefs.paper_color;
         let combo = craft_ui::ComboBox::from_id_salt("screen_paper_color").selected_text(tl!(selected.label())).width(220.0).show_ui(ui, |ui| {
@@ -270,7 +270,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
             let user_label = r.cell(|ui| ui.label(tl!("User name:")));
             r.cell(|ui| {
                 let mut n = app.session.author.clone();
-                let protected = wordcraft_engine::cmd::protect::enforced(&app.session.doc);
+                let protected = warkah_engine::cmd::protect::enforced(&app.session.doc);
                 if ui.add_enabled(!protected, egui::TextEdit::singleline(&mut n).desired_width(260.0)).labelled_by(user_label.id).changed()
                     && !protected
                 {
@@ -287,7 +287,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
                     .add(
                         egui::TextEdit::singleline(&mut i)
                             .desired_width(80.0)
-                            .char_limit(wordcraft_engine::cmd::options::MAX_INITIALS_CHARS)
+                            .char_limit(warkah_engine::cmd::options::MAX_INITIALS_CHARS)
                             .hint_text(hint),
                     )
                     .labelled_by(initials_label.id)
@@ -400,15 +400,15 @@ fn dictionaries(app: &mut WordApp, ui: &mut Ui) {
 fn dictionary_files(ui: &mut Ui) {
     // The dictionary each language found, looked up again after the folder changes.
     let found_id = egui::Id::unique("options_dictionaries_found");
-    let generation = wordcraft_engine::proof::dictionary_generation();
+    let generation = warkah_engine::proof::dictionary_generation();
     let cached = ui.data(|d| d.get_temp::<(u64, Vec<(String, Option<String>, Option<String>)>)>(found_id)).filter(|(g, _)| *g == generation);
     let found = match cached {
         Some((_, f)) => f,
         None => {
-            let f: Vec<(String, Option<String>, Option<String>)> = wordcraft_engine::proof::installed_dictionaries()
+            let f: Vec<(String, Option<String>, Option<String>)> = warkah_engine::proof::installed_dictionaries()
                 .into_iter()
                 .map(|(lang, dic)| {
-                    let error = wordcraft_engine::proof::dictionary_load_error(lang);
+                    let error = warkah_engine::proof::dictionary_load_error(lang);
                     (language_name(lang).to_string(), dic.map(|d| d.to_string_lossy().into_owned()), error)
                 })
                 .collect();
@@ -430,8 +430,8 @@ fn dictionary_files(ui: &mut Ui) {
 }
 
 /// The interface name of a language with a Hunspell dictionary.
-fn language_name(lang: wordcraft_engine::proof::ProofLang) -> &'static str {
-    use wordcraft_engine::proof::ProofLang;
+fn language_name(lang: warkah_engine::proof::ProofLang) -> &'static str {
+    use warkah_engine::proof::ProofLang;
     match lang {
         ProofLang::Pl => tl!("Polish"),
         ProofLang::Pt => tl!("Portuguese (Brazil)"),
@@ -460,7 +460,7 @@ fn language_name(lang: wordcraft_engine::proof::ProofLang) -> &'static str {
 /// The custom dictionary: the words Add to Dictionary kept, each with a Remove button, and a
 /// field to add one.
 fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
-    let words = wordcraft_engine::proof::user_dictionary();
+    let words = warkah_engine::proof::user_dictionary();
     if words.is_empty() {
         note(ui, "No words yet. Add to Dictionary on a misspelled word puts it here.");
     }
@@ -553,7 +553,7 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
 
 /// Draws Accessibility options: the animation setting and Read Aloud speed and skip-citations.
 fn accessibility(app: &mut WordApp, ui: &mut Ui) {
-    use wordcraft_engine::speech::{MAX_RATE, MIN_RATE};
+    use warkah_engine::speech::{MAX_RATE, MIN_RATE};
     section(ui, "Visual effects");
     animations_picker(app, ui);
     ui.add_space(8.0);
@@ -982,7 +982,7 @@ fn default_app_button(app: &mut WordApp, ui: &mut Ui) {
 /// File ▸ Options ▸ Numerals: how digits look on screen (display only, like Word's
 /// File › Options › Advanced › Numeral).
 fn numeral_picker(app: &mut WordApp, ui: &mut Ui) {
-    use wordcraft_layout::NumeralMode;
+    use warkah_layout::NumeralMode;
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Numerals:"));
         let mut sel = app.session.view.numeral;

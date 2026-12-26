@@ -9,7 +9,7 @@ const FORMATS: &[&str] = &["rtf", "odt", "fodt", "html", "mht", "md", "tex", "tx
 fuzz_target!(|data: &[u8]| {
     let Some((pick, bytes)) = data.split_first() else { return };
     let ext = FORMATS[usize::from(*pick) % FORMATS.len()];
-    if let Some(Ok(doc)) = wordcraft_formats::import(ext, bytes) {
-        let _ = wordcraft_docx::write(&doc);
+    if let Some(Ok(doc)) = warkah_formats::import(ext, bytes) {
+        let _ = warkah_docx::write(&doc);
     }
 });

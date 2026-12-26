@@ -1,5 +1,5 @@
 //! Loopback JSON-lines control server: one request per line, one reply per line.
-//! This is the transport the MCP server (`wordcraft-cli mcp --connect`) wraps.
+//! This is the transport the MCP server (`warkah-cli mcp --connect`) wraps.
 //!
 //! Every request needs the window's key (`docs/control-protocol.md`, Keys): once the port is
 //! bound, the app writes a random key to `<settings>/control-key.<instance>` (mode 0600) and
@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wordcraft_ui_egui::ControlRequest;
+use warkah_ui_egui::ControlRequest;
 
 /// Longer request lines are refused (and the connection closed).
 const MAX_LINE: usize = 1 << 20;
@@ -83,7 +83,7 @@ static AGENT_KEYS: std::sync::Mutex<Vec<KeyFile>> = std::sync::Mutex::new(Vec::n
 /// Start the AI Agent's own control channel on a free port of 127.0.0.1, with its own key
 /// (written where `wordku-cli mcp --connect` looks for that port's). Its requests are not run
 /// as they come: the AI Agent pane holds those that change anything until the user allows them
-/// (`wordcraft_ui_egui::agent`), so a caller may wait as long as that takes. Returns the port
+/// (`warkah_ui_egui::agent`), so a caller may wait as long as that takes. Returns the port
 /// and the requests, or `None` when the channel cannot be opened or its key cannot be written.
 pub fn start_agent(ctx: egui::Context, settings: Option<&Path>) -> Option<(u16, Receiver<ControlRequest>)> {
     let mut bound = None;
@@ -128,7 +128,7 @@ fn start_with(
     };
     let key_file = match settings {
         Some(dir) => {
-            let p = wordcraft_control_key::key_path(dir, port);
+            let p = warkah_control_key::key_path(dir, port);
             match write_key_file(&p, &key) {
                 Ok(()) => Some(KeyFile(p)),
                 Err(e) => {
@@ -389,7 +389,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (port, _requests) = start_agent(egui::Context::default(), Some(&dir)).expect("a channel");
         assert_ne!(port, 0);
-        let key = wordcraft_control_key::key_path(&dir, port);
+        let key = warkah_control_key::key_path(&dir, port);
         assert_eq!(std::fs::read_to_string(&key).unwrap().trim().len(), 64, "a key for the port that was bound");
         assert!(TcpStream::connect(("127.0.0.1", port)).is_ok(), "it listens there");
         remove_agent_keys();
@@ -636,7 +636,7 @@ mod tests {
         }
         let ((rx, key_file), port) = started.unwrap();
         let key_file = key_file.unwrap();
-        assert_eq!(key_file.path(), wordcraft_control_key::key_path(&dir, port));
+        assert_eq!(key_file.path(), warkah_control_key::key_path(&dir, port));
         let key = std::fs::read_to_string(key_file.path()).unwrap();
         assert_eq!(key.len(), 64);
         #[cfg(unix)]
@@ -662,7 +662,7 @@ mod tests {
         let result = start_with(0, egui::Context::default(), Some(&dir), |listener, ctx, key| {
             let addr = listener.local_addr().unwrap();
             bound = Some(addr);
-            let file = wordcraft_control_key::key_path(&dir, addr.port());
+            let file = warkah_control_key::key_path(&dir, addr.port());
             assert_eq!(std::fs::read_to_string(&file).unwrap(), key, "startup wrote the key before spawning");
             path = Some(file);
             serve_with_spawner(listener, ctx, key, small(150, 8), |accept| {

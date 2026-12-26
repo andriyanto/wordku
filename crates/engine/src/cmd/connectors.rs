@@ -9,11 +9,11 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use wordcraft_doc::connector::{
+use warkah_doc::connector::{
     Around, ConnEnd, Glued, RouteEnd, Routed, Was, ends_spun, leaves_upright, nearest_site, route_around, route_connector, site_point, site_way_out,
 };
-use wordcraft_doc::para::{Anchor, InlineObject, Wrap};
-use wordcraft_doc::{Pos, StoryRef};
+use warkah_doc::para::{Anchor, InlineObject, Wrap};
+use warkah_doc::{Pos, StoryRef};
 
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -91,10 +91,10 @@ fn reroutable(s: &Session) -> Vec<Pos> {
 
 /// The length of the path a connector `kind` takes from `start` to `end`: what `shape.reroute`
 /// makes least.
-fn route_length(kind: wordcraft_doc::para::ShapeKind, start: RouteEnd, end: RouteEnd) -> f32 {
-    use wordcraft_doc::graphic::PathSeg;
+fn route_length(kind: warkah_doc::para::ShapeKind, start: RouteEnd, end: RouteEnd) -> f32 {
+    use warkah_doc::graphic::PathSeg;
     let to = route_connector(kind, start, end, Was::default());
-    let segs = wordcraft_doc::connector::connector_path(kind, to.preset.as_ref(), to.frame.w, to.frame.h).unwrap_or_default();
+    let segs = warkah_doc::connector::connector_path(kind, to.preset.as_ref(), to.frame.w, to.frame.h).unwrap_or_default();
     let (mut len, mut at) = (0.0f32, (0.0f32, 0.0f32));
     for seg in segs {
         let next = match seg {
@@ -137,7 +137,7 @@ fn reroute_connectors(s: &mut Session, _v: &Value) -> CmdResult {
             let Some((shape, rect, spin)) = end.and_then(|e| target_frame(s, &objects, &ids, (e.id, hit.page))) else {
                 return vec![(None, RouteEnd::free(free))];
             };
-            let n = wordcraft_doc::connector::shape_sites(shape, rect[2], rect[3]).len().min(wordcraft_doc::connector::MAX_SITE as usize) as u32;
+            let n = warkah_doc::connector::shape_sites(shape, rect[2], rect[3]).len().min(warkah_doc::connector::MAX_SITE as usize) as u32;
             let sites: Vec<_> = (0..n)
                 .filter_map(|i| Some((Some(i), RouteEnd { at: site_point(shape, rect, spin, i)?, out: site_way_out(shape, rect, spin, i) })))
                 .collect();
@@ -220,7 +220,7 @@ fn scan(s: &Session) -> (HashMap<u32, Target>, Vec<Pos>, Vec<Pos>) {
                 InlineObject::Group { children, .. } => {
                     // Its members can be glued to from outside the group: a connector between
                     // two shapes stays between them when one is grouped with something else.
-                    for (i, c) in children.iter().enumerate().take(wordcraft_doc::para::MAX_GROUP_CHILDREN) {
+                    for (i, c) in children.iter().enumerate().take(warkah_doc::para::MAX_GROUP_CHILDREN) {
                         if let InlineObject::Shape { kind, extra, .. } = &c.obj
                             && extra.id != 0
                             && !kind.is_connector()
@@ -255,20 +255,16 @@ pub fn reroute_floating(s: &mut Session) -> bool {
 
 /// Member `i` of the group `group` laid out at `hit`, as connectors see it: the shape, its frame
 /// on the page (carried round with the group when the group is turned) and its spin there.
-fn member_frame<'a>(
-    group: &'a InlineObject,
-    hit: &wordcraft_layout::hit::ObjectHit,
-    i: usize,
-) -> Option<(Glued<'a>, [f32; 4], wordcraft_geom::Spin)> {
+fn member_frame<'a>(group: &'a InlineObject, hit: &warkah_layout::hit::ObjectHit, i: usize) -> Option<(Glued<'a>, [f32; 4], warkah_geom::Spin)> {
     member_frame_at(group, (hit.rect, hit.spin), i)
 }
 
 /// [`member_frame`] for a group whose frame is `r`, turned `spin`.
 fn member_frame_at<'a>(
     group: &'a InlineObject,
-    (r, spin): (wordcraft_geom::Rect, wordcraft_geom::Spin),
+    (r, spin): (warkah_geom::Rect, warkah_geom::Spin),
     i: usize,
-) -> Option<(Glued<'a>, [f32; 4], wordcraft_geom::Spin)> {
+) -> Option<(Glued<'a>, [f32; 4], warkah_geom::Spin)> {
     let InlineObject::Group { children, .. } = group else { return None };
     let child = &children.get(i)?.obj;
     let [x, y, w, h] = group.member_rects(r.x, r.y, r.w, r.h).into_iter().find(|(n, _)| *n == i)?.1;
@@ -283,11 +279,11 @@ fn member_frame_at<'a>(
 /// The connection sites, on its page, of the drawing at `pos` whose frame there is `frame`: a
 /// shape's own, or those of every shape in a group. None for a connector or a picture. Where a
 /// connector's end dragged near them can be glued (`shape.connect`).
-pub fn sites_on_page(s: &Session, pos: &Pos, frame: (wordcraft_geom::Rect, wordcraft_geom::Spin)) -> Vec<(f32, f32)> {
+pub fn sites_on_page(s: &Session, pos: &Pos, frame: (warkah_geom::Rect, warkah_geom::Spin)) -> Vec<(f32, f32)> {
     let Some(obj) = s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)) else { return Vec::new() };
-    let shapes: Vec<(Glued<'_>, [f32; 4], wordcraft_geom::Spin)> = match obj {
+    let shapes: Vec<(Glued<'_>, [f32; 4], warkah_geom::Spin)> = match obj {
         InlineObject::Group { children, .. } => {
-            (0..children.len().min(wordcraft_doc::para::MAX_GROUP_CHILDREN)).filter_map(|m| member_frame_at(obj, frame, m)).collect()
+            (0..children.len().min(warkah_doc::para::MAX_GROUP_CHILDREN)).filter_map(|m| member_frame_at(obj, frame, m)).collect()
         }
         _ => Glued::of(obj).map(|shape| (shape, [frame.0.x, frame.0.y, frame.0.w, frame.0.h], frame.1)).into_iter().collect(),
     };
@@ -296,7 +292,7 @@ pub fn sites_on_page(s: &Session, pos: &Pos, frame: (wordcraft_geom::Rect, wordc
         if shape.kind.is_connector() {
             continue;
         }
-        let sites = u32::try_from(wordcraft_doc::connector::shape_sites(shape, rect[2], rect[3]).len()).unwrap_or(0);
+        let sites = u32::try_from(warkah_doc::connector::shape_sites(shape, rect[2], rect[3]).len()).unwrap_or(0);
         out.extend((0..sites).filter_map(|n| site_point(shape, rect, spin, n)));
     }
     out
@@ -315,10 +311,10 @@ fn reroute_with(s: &mut Session, fresh: Option<&Pos>) -> bool {
 /// its spin. `None` for a shape that is gone or on another page.
 fn target_frame<'a>(
     s: &'a Session,
-    objects: &wordcraft_layout::hit::ObjectIndex,
+    objects: &warkah_layout::hit::ObjectIndex,
     ids: &HashMap<u32, Target>,
     (id, page): (u32, usize),
-) -> Option<(Glued<'a>, [f32; 4], wordcraft_geom::Spin)> {
+) -> Option<(Glued<'a>, [f32; 4], warkah_geom::Spin)> {
     let target = ids.get(&id)?;
     let hit = objects.object(&target.pos, page)?;
     if hit.page != page {
@@ -336,10 +332,10 @@ fn target_frame<'a>(
 /// page points. What a drag shows before the drawing is dropped; the document is not touched.
 pub fn follow_routes(
     s: &Session,
-    layout: &wordcraft_layout::DocLayout,
+    layout: &warkah_layout::DocLayout,
     moved: &Pos,
-    to: (usize, wordcraft_geom::Rect, wordcraft_geom::Spin),
-) -> Vec<Vec<wordcraft_doc::graphic::PathSeg>> {
+    to: (usize, warkah_geom::Rect, warkah_geom::Spin),
+) -> Vec<Vec<warkah_doc::graphic::PathSeg>> {
     followed(s, layout, moved, to).into_iter().map(|f| f.1).collect()
 }
 
@@ -348,10 +344,10 @@ pub fn follow_routes(
 /// connector labels.
 pub fn follow_labels(
     s: &Session,
-    layout: &wordcraft_layout::DocLayout,
+    layout: &warkah_layout::DocLayout,
     moved: &Pos,
-    to: (usize, wordcraft_geom::Rect, wordcraft_geom::Spin),
-) -> Vec<wordcraft_geom::Rect> {
+    to: (usize, warkah_geom::Rect, warkah_geom::Spin),
+) -> Vec<warkah_geom::Rect> {
     // Each labelled connector's labels' sizes, by the connector's drawing id.
     let mut labels: HashMap<u32, Vec<(f32, f32)>> = HashMap::new();
     for (_, para) in s.doc.paras_with_objects(StoryRef::Body) {
@@ -369,8 +365,8 @@ pub fn follow_labels(
     }
     let mut out = Vec::new();
     for (id, path) in followed(s, layout, moved, to) {
-        let (Some(sizes), Some((mx, my))) = (labels.get(&id), wordcraft_doc::connector::path_midpoint(&path)) else { continue };
-        out.extend(sizes.iter().take(8).map(|(w, h)| wordcraft_geom::Rect::new(mx - w / 2.0, my - h / 2.0, *w, *h)));
+        let (Some(sizes), Some((mx, my))) = (labels.get(&id), warkah_doc::connector::path_midpoint(&path)) else { continue };
+        out.extend(sizes.iter().take(8).map(|(w, h)| warkah_geom::Rect::new(mx - w / 2.0, my - h / 2.0, *w, *h)));
     }
     out
 }
@@ -378,11 +374,11 @@ pub fn follow_labels(
 /// [`follow_routes`], each path with its connector's drawing id (0: none).
 fn followed(
     s: &Session,
-    layout: &wordcraft_layout::DocLayout,
+    layout: &warkah_layout::DocLayout,
     moved: &Pos,
-    (page, to, spin): (usize, wordcraft_geom::Rect, wordcraft_geom::Spin),
-) -> Vec<(u32, Vec<wordcraft_doc::graphic::PathSeg>)> {
-    use wordcraft_doc::graphic::PathSeg;
+    (page, to, spin): (usize, warkah_geom::Rect, warkah_geom::Spin),
+) -> Vec<(u32, Vec<warkah_doc::graphic::PathSeg>)> {
+    use warkah_doc::graphic::PathSeg;
     let (ids, conns, _) = scan(s);
     if conns.is_empty() || !ids.values().any(|t| t.pos == *moved) {
         return Vec::new();
@@ -424,8 +420,8 @@ fn followed(
         let round = around(&drawings, pos, [a.map(|x| (x.2, x.3)), b.map(|x| (x.2, x.3))]);
         let routed = route_around(*kind, a.map_or(RouteEnd::free(s0), |x| x.0), b.map_or(RouteEnd::free(e0), |x| x.0), was, &round);
         let f = routed.frame;
-        let Some(segs) = wordcraft_doc::connector::connector_path(*kind, routed.preset.as_ref(), f.w, f.h) else { continue };
-        let turn = wordcraft_geom::Spin::new(routed.rot, f.flip_h, f.flip_v);
+        let Some(segs) = warkah_doc::connector::connector_path(*kind, routed.preset.as_ref(), f.w, f.h) else { continue };
+        let turn = warkah_geom::Spin::new(routed.rot, f.flip_h, f.flip_v);
         let on_page = |x: f32, y: f32| turn.apply(f.x + f.w / 2.0, f.y + f.h / 2.0, f.x + x, f.y + y);
         out.push((
             extra.id,
@@ -452,8 +448,8 @@ fn followed(
 }
 
 /// The bounds (x0, y0, x1, y1) on its page of a drawing whose frame is `rect`, turned `spin`.
-fn bounds_of(rect: [f32; 4], spin: wordcraft_geom::Spin) -> [f32; 4] {
-    let b = spin.bounds(wordcraft_geom::Rect::new(rect[0], rect[1], rect[2], rect[3]));
+fn bounds_of(rect: [f32; 4], spin: warkah_geom::Spin) -> [f32; 4] {
+    let b = spin.bounds(warkah_geom::Rect::new(rect[0], rect[1], rect[2], rect[3]));
     [b.x, b.y, b.right(), b.bottom()]
 }
 
@@ -462,14 +458,14 @@ fn bounds_of(rect: [f32; 4], spin: wordcraft_geom::Spin) -> [f32; 4] {
 /// be at the frame and spin given with it.
 fn drawings_on(
     s: &Session,
-    layout: &wordcraft_layout::DocLayout,
+    layout: &warkah_layout::DocLayout,
     page: usize,
-    moved: Option<(&Pos, wordcraft_geom::Rect, wordcraft_geom::Spin)>,
+    moved: Option<(&Pos, warkah_geom::Rect, warkah_geom::Spin)>,
 ) -> Vec<(Pos, [f32; 4])> {
     let Some(pg) = layout.pages.get(page) else { return Vec::new() };
     let mut out = Vec::new();
     for it in pg.items.iter().take(4096) {
-        let wordcraft_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
+        let warkah_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
         let pos = Pos { story: StoryRef::Body, path: path.clone(), off: *off };
         let Some(obj) = s.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)) else { continue };
         // Lines and connectors cross each other freely, and a connector's label sits on it.
@@ -509,7 +505,7 @@ fn reroute_some(s: &mut Session, fresh: &[Pos], in_groups: bool) -> bool {
     for pos in groups.into_iter().filter(|_| in_groups) {
         if let Ok(para) = s.doc.para_mut(pos.story, &pos.path)
             && let Some(group @ InlineObject::Group { .. }) = para.object_at_mut(pos.off)
-            && wordcraft_doc::connector::reroute_group(group)
+            && warkah_doc::connector::reroute_group(group)
         {
             para.touch();
             moved = true;
@@ -565,7 +561,7 @@ fn place(s: &mut Session, pos: &Pos, to: Routed, at: (f32, f32), origin: (f32, f
     let near = |a: f32, b: f32| (a - b).abs() < 0.01;
     let Routed { frame: to, rot, preset } = to;
     // Only bent and curved connectors are drawn from their preset: a straight one keeps its own.
-    let preset = if *kind == wordcraft_doc::para::ShapeKind::StraightConnector { extra.preset.clone() } else { preset.map(std::sync::Arc::new) };
+    let preset = if *kind == warkah_doc::para::ShapeKind::StraightConnector { extra.preset.clone() } else { preset.map(std::sync::Arc::new) };
     if near(to.x, at.0)
         && near(to.y, at.1)
         && near(to.w, *w)
@@ -577,7 +573,7 @@ fn place(s: &mut Session, pos: &Pos, to: Routed, at: (f32, f32), origin: (f32, f
     {
         return false;
     }
-    let clamp = |v: f32| wordcraft_geom::finite(v).clamp(-MAX_OFFSET, MAX_OFFSET);
+    let clamp = |v: f32| warkah_geom::finite(v).clamp(-MAX_OFFSET, MAX_OFFSET);
     // An aligned position becomes an offset from the column / paragraph (where `origin` is).
     if float.h_align.take().is_some() {
         float.h_rel = Anchor::Column;
@@ -606,7 +602,7 @@ fn body_pos(e: &Value) -> Option<Pos> {
     let path: Option<Vec<u32>> =
         e.get("path").and_then(Value::as_array).map(|a| a.iter().take(64).filter_map(Value::as_u64).filter_map(|x| u32::try_from(x).ok()).collect());
     match (path, p::u64(e, "off").and_then(|o| usize::try_from(o).ok())) {
-        (Some(path), Some(off)) if !path.is_empty() => Some(Pos { story: StoryRef::Body, path: wordcraft_doc::Path(path), off }),
+        (Some(path), Some(off)) if !path.is_empty() => Some(Pos { story: StoryRef::Body, path: warkah_doc::Path(path), off }),
         _ => super::parse_pos(e).filter(|t| t.story == StoryRef::Body),
     }
 }
@@ -689,7 +685,7 @@ pub(crate) fn connect(s: &mut Session, v: &Value) -> CmdResult {
             let mut best: Option<((Pos, Option<usize>), u32, f32)> = None;
             if let Some(pg) = layout.pages.get(page) {
                 for it in &pg.items {
-                    let wordcraft_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
+                    let warkah_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
                     let at = Pos { story: StoryRef::Body, path: path.clone(), off: *off };
                     if at == pos {
                         continue;
@@ -697,8 +693,8 @@ pub(crate) fn connect(s: &mut Session, v: &Value) -> CmdResult {
                     let Some(obj) = s.doc.para_at(&at).and_then(|p| p.object_at(at.off)) else { continue };
                     // The shape itself, or each shape of a group: a connector is glued to the
                     // shape in the group, not to the group.
-                    let members: Vec<(Option<usize>, Glued<'_>, [f32; 4], wordcraft_geom::Spin)> = match obj {
-                        InlineObject::Group { children, .. } => (0..children.len().min(wordcraft_doc::para::MAX_GROUP_CHILDREN))
+                    let members: Vec<(Option<usize>, Glued<'_>, [f32; 4], warkah_geom::Spin)> = match obj {
+                        InlineObject::Group { children, .. } => (0..children.len().min(warkah_doc::para::MAX_GROUP_CHILDREN))
                             .filter_map(|m| member_frame_at(obj, (*rect, *spin), m).map(|(shape, r, sp)| (Some(m), shape, r, sp)))
                             .collect(),
                         _ => Glued::of(obj).map(|shape| (None, shape, [rect.x, rect.y, rect.w, rect.h], *spin)).into_iter().collect(),
@@ -766,14 +762,14 @@ fn bend(s: &mut Session, v: &Value) -> CmdResult {
     let InlineObject::Shape { kind, extra, w, h, .. } = &obj else { return Err(CmdError::Disabled("select a connector first".into())) };
     let (kind, preset) = (*kind, extra.preset.clone());
     let run = p::u64(v, "handle").map_or(Some(1), |n| u8::try_from(n).ok()).ok_or_else(|| CmdError::Params("`handle`: 1 to 3".into()))?;
-    let handle = wordcraft_doc::connector::bend_handles(kind, preset.as_deref(), *w, *h)
+    let handle = warkah_doc::connector::bend_handles(kind, preset.as_deref(), *w, *h)
         .into_iter()
         .find(|b| b.adjust == run)
         .ok_or_else(|| CmdError::Params("this connector has no such run to move".into()))?;
     // Where the run goes, in the connector's own frame.
     let (size, to) = match (p::f32(v, "value"), p::f32(v, "x"), p::f32(v, "y")) {
         (Some(value), ..) => {
-            let share = wordcraft_geom::finite(value) / 100_000.0;
+            let share = warkah_geom::finite(value) / 100_000.0;
             ((*w, *h), (share * *w, share * *h))
         }
         (None, x, y) if x.is_some() || y.is_some() => {
@@ -783,12 +779,12 @@ fn bend(s: &mut Session, v: &Value) -> CmdResult {
             let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
             // A missing coordinate leaves the run where it is that way.
             let now = hit.spin.apply(cx, cy, r.x + handle.at.0, r.y + handle.at.1);
-            let own = hit.spin.unapply(cx, cy, wordcraft_geom::finite(x.unwrap_or(now.0)), wordcraft_geom::finite(y.unwrap_or(now.1)));
+            let own = hit.spin.unapply(cx, cy, warkah_geom::finite(x.unwrap_or(now.0)), warkah_geom::finite(y.unwrap_or(now.1)));
             ((r.w, r.h), (own.0 - r.x, own.1 - r.y))
         }
         _ => return Err(CmdError::Params("a point (`x`, `y`) or a `value`".into())),
     };
-    let bent = wordcraft_doc::connector::bend_to(kind, preset.as_deref(), size.0, size.1, run, to)
+    let bent = warkah_doc::connector::bend_to(kind, preset.as_deref(), size.0, size.1, run, to)
         .ok_or_else(|| CmdError::Params("this connector has no such run to move".into()))?;
     let para = s.doc.para_mut(pos.story, &pos.path)?;
     if let Some(InlineObject::Shape { extra, .. }) = para.object_at_mut(pos.off) {
@@ -803,8 +799,8 @@ fn bend(s: &mut Session, v: &Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wordcraft_doc::connector::{ShapeExtra, ends};
-    use wordcraft_doc::para::{Float, GroupChild, ShapeKind};
+    use warkah_doc::connector::{ShapeExtra, ends};
+    use warkah_doc::para::{Float, GroupChild, ShapeKind};
 
     fn shape(kind: ShapeKind, extra: ShapeExtra, float: Float) -> InlineObject {
         InlineObject::Shape {
@@ -825,7 +821,7 @@ mod tests {
     /// Drawing commands must not search every page again for each glued connector.
     #[test]
     fn rerouting_many_pages_does_not_rescan_all_objects_per_connector() {
-        use wordcraft_doc::{Document, Paragraph, para_block};
+        use warkah_doc::{Document, Paragraph, para_block};
         let mut doc = Document::new();
         doc.body = (0..8000u32)
             .map(|i| {
@@ -922,7 +918,7 @@ mod tests {
         // Rendering scales each child rectangle before applying its own spin.
         let before = visual_ends(&group);
         let expected = if free_start { before.0 } else { before.1 };
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         let pos = s.doc.start_of(StoryRef::Body);
         s.doc.para_mut(pos.story, &pos.path).unwrap().insert_object(pos.off, group, &Default::default()).unwrap();
         assert!(reroute(&mut s));

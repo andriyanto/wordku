@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 
 use vello_cpu::Resources;
 use vello_cpu::kurbo::{self, Affine, BezPath};
-use wordcraft_doc::props::Rgb;
+use warkah_doc::props::Rgb;
 
 use crate::Rendered;
 

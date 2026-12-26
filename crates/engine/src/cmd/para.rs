@@ -2,11 +2,11 @@
 
 use serde_json::{Value, json};
 use std::sync::Arc;
-use wordcraft_doc::collate::{SortKey, sort_key};
-use wordcraft_doc::numbering::ListKind;
-use wordcraft_doc::props::{Align, Border, BorderStyle, Borders, LineSpacing, NumRef, ParaProps, Rgb, TabAlign, TabLeader, TabStop};
-use wordcraft_doc::styles::{Style, StyleKind};
-use wordcraft_doc::{Block, CharProps, Pos};
+use warkah_doc::collate::{SortKey, sort_key};
+use warkah_doc::numbering::ListKind;
+use warkah_doc::props::{Align, Border, BorderStyle, Borders, LineSpacing, NumRef, ParaProps, Rgb, TabAlign, TabLeader, TabStop};
+use warkah_doc::styles::{Style, StyleKind};
+use warkah_doc::{Block, CharProps, Pos};
 
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -332,7 +332,7 @@ fn multilevel(s: &mut Session, v: &Value) -> CmdResult {
                 .and_then(|p| p.props.style.as_deref())
                 .is_some_and(|st| st.strip_prefix("Heading").and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (1..=9).contains(&n)))
         });
-    if headings && a.story == wordcraft_doc::StoryRef::Body {
+    if headings && a.story == warkah_doc::StoryRef::Body {
         let preset = if p::str(v, "kind") == Some("outline") { "outlineHeadings" } else { "headings" };
         return crate::cmd::lists::preset(s, &json!({ "preset": preset }));
     }

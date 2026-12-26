@@ -18,13 +18,13 @@
 //! built-in browser shows. Windows and macOS always show their dialog, so a quick cancel there is
 //! the person's and is answered as one.
 //!
-//! [`Services::file_dialog`]: wordcraft_ui_egui::Services::file_dialog
+//! [`Services::file_dialog`]: warkah_ui_egui::Services::file_dialog
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use wordcraft_ui_egui::{FileDialogAnswer, FileDialogRequest};
+use warkah_ui_egui::{FileDialogAnswer, FileDialogRequest};
 
 /// A dialog the app asked for, with the channel its answer goes back through.
 type Request = (FileDialogRequest, Sender<FileDialogAnswer>);
@@ -41,7 +41,7 @@ pub struct Launcher {
     ctx: egui::Context,
 }
 
-/// The hook for [`Services::file_dialog`](wordcraft_ui_egui::Services::file_dialog) and the
+/// The hook for [`Services::file_dialog`](warkah_ui_egui::Services::file_dialog) and the
 /// launcher that shows what it queues.
 pub fn hook(ctx: &egui::Context) -> (Hook, Launcher) {
     let (queue_tx, queue) = channel::<Request>();
@@ -154,7 +154,7 @@ fn pick<T>(
 
 /// The file types Open offers (shared with the built-in browser).
 fn open_filters(mut d: rfd::AsyncFileDialog, purpose: &str) -> rfd::AsyncFileDialog {
-    for (name, exts) in wordcraft_ui_egui::open_filters(purpose) {
+    for (name, exts) in warkah_ui_egui::open_filters(purpose) {
         d = d.add_filter(*name, exts);
     }
     d
@@ -223,10 +223,10 @@ fn save_exts(name: &str) -> Vec<String> {
     if ext.as_deref() == Some("pptx") {
         return vec!["pptx".to_string()];
     }
-    let suggested = ext.filter(|e| wordcraft_engine::io::SAVE_EXTS.contains(&e.as_str())).unwrap_or_else(|| "docx".to_string());
-    let mut exts: Vec<String> = Vec::with_capacity(wordcraft_engine::io::SAVE_EXTS.len());
+    let suggested = ext.filter(|e| warkah_engine::io::SAVE_EXTS.contains(&e.as_str())).unwrap_or_else(|| "docx".to_string());
+    let mut exts: Vec<String> = Vec::with_capacity(warkah_engine::io::SAVE_EXTS.len());
     exts.push(suggested.clone());
-    exts.extend(wordcraft_engine::io::SAVE_EXTS.iter().filter(|e| **e != suggested).map(|e| (*e).to_string()));
+    exts.extend(warkah_engine::io::SAVE_EXTS.iter().filter(|e| **e != suggested).map(|e| (*e).to_string()));
     exts
 }
 
@@ -299,11 +299,11 @@ mod tests {
     #[test]
     fn save_dialog_lists_one_named_type_per_format() {
         let filters = save_filters("report.odt");
-        assert_eq!(filters.len(), wordcraft_engine::io::SAVE_EXTS.len());
+        assert_eq!(filters.len(), warkah_engine::io::SAVE_EXTS.len());
         assert_eq!(filters[0].1, vec!["odt".to_string()]);
         assert!(filters[0].0.contains("OpenDocument"), "{}", filters[0].0);
         let all: Vec<&String> = filters.iter().flat_map(|(_, e)| e).collect();
-        for e in wordcraft_engine::io::SAVE_EXTS {
+        for e in warkah_engine::io::SAVE_EXTS {
             assert_eq!(all.iter().filter(|x| x.as_str() == *e).count(), 1, "{e}");
         }
         assert!(filters.iter().all(|(l, e)| !l.trim().is_empty() && e.len() == 1));
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(save_exts("Laporan 2025.pptx"), ["pptx"]);
         // Every savable format is still offered, once.
         let exts = save_exts("novel.docx");
-        assert!(wordcraft_engine::io::SAVE_EXTS.iter().all(|e| exts.iter().any(|x| x == e)));
-        assert_eq!(exts.len(), wordcraft_engine::io::SAVE_EXTS.len());
+        assert!(warkah_engine::io::SAVE_EXTS.iter().all(|e| exts.iter().any(|x| x == e)));
+        assert_eq!(exts.len(), warkah_engine::io::SAVE_EXTS.len());
     }
 }

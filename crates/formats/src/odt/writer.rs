@@ -1,6 +1,6 @@
 use super::{Align, FBlock, FTable, Fmt, HashMap, Inline, Kind, Para, RevMark, Rgb, VAlign, mime_of, model};
-use wordcraft_doc::control::ControlKind;
-use wordcraft_doc::props::{Border, BorderStyle, Borders, LineSpacing};
+use warkah_doc::control::ControlKind;
+use warkah_doc::props::{Border, BorderStyle, Borders, LineSpacing};
 
 mod charts;
 mod drawing;
@@ -35,8 +35,8 @@ struct ListOut {
 
 /// WordCraft number format → ODF's `style:num-format` (ODF 1.3 §19.500); formats ODF lacks are
 /// written as decimal.
-pub(super) fn odf_num_format(f: wordcraft_doc::section::NumFormat) -> &'static str {
-    use wordcraft_doc::section::NumFormat as F;
+pub(super) fn odf_num_format(f: warkah_doc::section::NumFormat) -> &'static str {
+    use warkah_doc::section::NumFormat as F;
     match f {
         F::LowerRoman => "i",
         F::UpperRoman => "I",
@@ -141,7 +141,7 @@ fn list_xml_id(xml: &str) -> Option<String> {
 
 /// Paragraph `p` begins with a column break (Word's), which ODF states on the paragraph.
 fn starts_column(p: &Para) -> bool {
-    matches!(p.inlines.first(), Some(Inline::Text(t, _)) if t.starts_with(wordcraft_doc::para::COLUMN_BREAK))
+    matches!(p.inlines.first(), Some(Inline::Text(t, _)) if t.starts_with(warkah_doc::para::COLUMN_BREAK))
 }
 
 pub(super) fn pt(v: f32) -> String {
@@ -182,7 +182,7 @@ pub(super) struct Writer {
     endnotes: u32,
     /// The footnotes' and endnotes' number format and first number (see `writer::notes`); unset,
     /// LibreOffice's defaults.
-    pub(super) note_numbers: Option<[(wordcraft_doc::section::NumFormat, u32); 2]>,
+    pub(super) note_numbers: Option<[(warkah_doc::section::NumFormat, u32); 2]>,
     /// Paragraph style that plain paragraphs get: the note style inside a note.
     note_parent: Option<&'static str>,
     /// Prefix of every name it makes (styles, lists, tables, pictures): headers and footers are
@@ -259,7 +259,7 @@ pub(super) struct Writer {
     pub(super) object_dirs: Vec<(String, String)>,
     /// The document's bibliography sources by tag: `CITATION` fields of one are written as
     /// bibliography marks carrying it.
-    pub(super) sources: HashMap<String, wordcraft_doc::Source>,
+    pub(super) sources: HashMap<String, warkah_doc::Source>,
     /// The document's custom properties' names: `DOCPROPERTY` fields naming one are written as
     /// `text:user-defined`.
     pub(super) custom_props: std::collections::HashSet<String>,
@@ -269,7 +269,7 @@ pub(super) struct Writer {
     /// `text:variable-get`.
     pub(super) variables: std::collections::BTreeSet<String>,
     /// The kinds of the shapes with drawing ids, which connectors' glue points depend on.
-    pub(super) conn_kinds: HashMap<u32, wordcraft_doc::para::ShapeKind>,
+    pub(super) conn_kinds: HashMap<u32, warkah_doc::para::ShapeKind>,
     /// Ruby was written: its automatic ruby style is.
     ruby_used: bool,
     /// Form controls written (`form:*` elements for `office:forms`), and whether this writer's
@@ -277,7 +277,7 @@ pub(super) struct Writer {
     pub(super) forms: Vec<String>,
     pub(super) forms_allowed: bool,
     /// The theme's accent colours, which charts' series are drawn in.
-    pub(super) accents: Vec<wordcraft_doc::Rgb>,
+    pub(super) accents: Vec<warkah_doc::Rgb>,
     /// `text:changed-region` elements written so far.
     pub(super) regions: Vec<String>,
     /// The insertion open in the body, and its region id.
@@ -464,7 +464,7 @@ impl Writer {
                     }
                     // A script, `file:`, UNC or other non-web target is written as plain text, as
                     // the HTML and Markdown exporters do (LibreOffice follows `file:`/UNC hrefs).
-                    let link = f.link.as_deref().filter(|l| wordcraft_doc::link::is_safe_href(l));
+                    let link = f.link.as_deref().filter(|l| warkah_doc::link::is_safe_href(l));
                     // A tracked formatting change (§5.5.7): the text between its marks.
                     let change = f.fmt_change.as_ref().map(|c| self.region("format-change", &c.mark, ""));
                     if let Some(ct) = &change {
@@ -603,7 +603,7 @@ impl Writer {
                             // Placed by a style, standing on the baseline or raised as it was read
                             // (LibreOffice puts a control with no placement at the line's top).
                             let raise = control.form_raise.filter(|r| r.is_finite()).map(|r| r.clamp(-1584.0, 1584.0)).unwrap_or(0.0);
-                            let float = wordcraft_doc::para::Float { wrap: wordcraft_doc::para::Wrap::Inline, y: raise, ..Default::default() };
+                            let float = warkah_doc::para::Float { wrap: warkah_doc::para::Wrap::Inline, y: raise, ..Default::default() };
                             let (_, props, xy) = drawing::placement(drawing::Place::Text(Some(&float)), w, h);
                             let style = self.graphic_style(format!("{props}{flat}"));
                             out.push_str(&format!(
@@ -1115,7 +1115,7 @@ impl Writer {
                     let fmt = ["1", "a", "i"].get(l % 3).copied().unwrap_or("1");
                     // The level's own label, else WordCraft's default for the level.
                     let attrs = match out.label {
-                        Some(lb) if lb.format != wordcraft_doc::section::NumFormat::Bullet => {
+                        Some(lb) if lb.format != warkah_doc::section::NumFormat::Bullet => {
                             let mut a = format!(" style:num-format=\"{}\"", odf_num_format(lb.format));
                             for (k, v) in [("style:num-prefix", lb.prefix.as_str()), ("style:num-suffix", lb.suffix.as_str())] {
                                 if !v.is_empty() {

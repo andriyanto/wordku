@@ -17,16 +17,16 @@ mod wordart;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use wordcraft_doc::control::{ControlEvent, ControlKind, control_events, pair_events};
-use wordcraft_doc::graphic::{Graphic, GraphicKind};
-use wordcraft_doc::numbering::{AbstractNum, Level, LevelSuffix, Num};
-use wordcraft_doc::para::NoteKind;
-use wordcraft_doc::para::OBJ;
-use wordcraft_doc::props::Rgb;
-use wordcraft_doc::props::VAlign;
-use wordcraft_doc::section::NumFormat;
-use wordcraft_doc::styles::{PartFormat, Style, StyleKind, StyleSheet, TablePart, TableStyleParts};
-use wordcraft_doc::{
+use warkah_doc::control::{ControlEvent, ControlKind, control_events, pair_events};
+use warkah_doc::graphic::{Graphic, GraphicKind};
+use warkah_doc::numbering::{AbstractNum, Level, LevelSuffix, Num};
+use warkah_doc::para::NoteKind;
+use warkah_doc::para::OBJ;
+use warkah_doc::props::Rgb;
+use warkah_doc::props::VAlign;
+use warkah_doc::section::NumFormat;
+use warkah_doc::styles::{PartFormat, Style, StyleKind, StyleSheet, TablePart, TableStyleParts};
+use warkah_doc::{
     Block, Blocks, Comment, Document, InlineObject, MissingPicture, MissingPictureReason, PagePicture, Paragraph, PartKind, Revision, RevisionKind,
     Zoom, ZoomFit, para_block,
 };
@@ -110,7 +110,7 @@ pub(crate) struct Reader<'p> {
     /// Between a formula's bookmarks (`_WordKuFormula…`): display equations read are formulas.
     pub in_formula: bool,
     /// The settings in the name of the formula bookmark open (`_WordKuFormula4_D2`).
-    pub formula_format: wordcraft_doc::math::FormulaFormat,
+    pub formula_format: warkah_doc::math::FormulaFormat,
     /// The file's ids of the formula bookmarks open, so their ends are known (bounded).
     pub formula_ids: HashSet<String>,
     /// Restrict Editing exception ranges (`w:permStart`): the file's id → ours.
@@ -141,7 +141,7 @@ pub(crate) struct Reader<'p> {
     /// The theme's fill styles, which shapes' style references point to.
     pub theme_fills: shape_style::ThemeFills,
     /// The fill of the group being read (what its members' `a:grpFill` stands for).
-    pub group_fill: Option<wordcraft_doc::fill::Fill>,
+    pub group_fill: Option<warkah_doc::fill::Fill>,
     /// The file holds more paragraphs and runs than [`MAX_CONTENT`]: nothing more is read and
     /// the read fails.
     too_large: bool,
@@ -228,7 +228,7 @@ fn read_opened_in(pkg: &Package, chunks: ChunkState) -> Result<(Document, usize,
         comments_ended: HashSet::new(),
         bookmarks: HashMap::new(),
         in_formula: false,
-        formula_format: wordcraft_doc::math::FormulaFormat::default(),
+        formula_format: warkah_doc::math::FormulaFormat::default(),
         formula_ids: HashSet::new(),
         perms: HashMap::new(),
         next_perm: 0,
@@ -277,7 +277,7 @@ fn read_opened_in(pkg: &Package, chunks: ChunkState) -> Result<(Document, usize,
         lenient("numbering", r.read_numbering(&p));
     }
     // Without a stated mode (or settings at all) Word lays a document out as Word 2007 did.
-    r.doc.settings.compat_mode = wordcraft_doc::LEGACY_COMPAT_MODE;
+    r.doc.settings.compat_mode = warkah_doc::LEGACY_COMPAT_MODE;
     if let Some(p) = part(rt::SETTINGS) {
         lenient("settings", r.read_settings(&p));
     }
@@ -358,7 +358,7 @@ fn read_opened_in(pkg: &Package, chunks: ChunkState) -> Result<(Document, usize,
     if let Some(wm) = r.doc.settings.watermark.as_mut()
         && let Some([w, h]) = wm.size
     {
-        let [dw, dh] = wordcraft_doc::Watermark { size: None, ..wm.clone() }.frame(pw, ph);
+        let [dw, dh] = warkah_doc::Watermark { size: None, ..wm.clone() }.frame(pw, ph);
         if (w - dw).abs() < 0.06 && (h - dh).abs() < 0.06 {
             wm.size = None;
         }
@@ -482,7 +482,7 @@ impl Reader<'_> {
 
 /// Link the text boxes read as (id, seq, part) into chains (see [`Reader::txbx_links`]): each
 /// id's boxes in `seq` order after the box holding the text. A repeated seq, a chain without its
-/// first box or more than [`wordcraft_doc::MAX_LINKED_BOXES`] boxes: the extra boxes stay apart.
+/// first box or more than [`warkah_doc::MAX_LINKED_BOXES`] boxes: the extra boxes stay apart.
 fn link_text_boxes(doc: &mut Document, mut links: Vec<(u32, u32, u32)>) {
     links.sort_by_key(|l| (l.0, l.1));
     links.dedup_by_key(|l| (l.0, l.1));
@@ -490,7 +490,7 @@ fn link_text_boxes(doc: &mut Document, mut links: Vec<(u32, u32, u32)>) {
         if group.first().is_none_or(|l| l.1 != 0) {
             continue;
         }
-        let chain: Vec<u32> = group.iter().take(wordcraft_doc::MAX_LINKED_BOXES).map(|l| l.2).collect();
+        let chain: Vec<u32> = group.iter().take(warkah_doc::MAX_LINKED_BOXES).map(|l| l.2).collect();
         for pair in chain.windows(2) {
             if let [a, b] = pair
                 && let Some(p) = doc.parts.get_mut(a)

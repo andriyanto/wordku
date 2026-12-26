@@ -5,10 +5,10 @@
 
 use std::io::Write;
 
-use wordcraft_doc::math::{Math, MathJc};
-use wordcraft_doc::props::{Align, CharProps};
-use wordcraft_doc::{Block, Document, InlineObject, Paragraph};
-use wordcraft_docx::{read, write};
+use warkah_doc::math::{Math, MathJc};
+use warkah_doc::props::{Align, CharProps};
+use warkah_doc::{Block, Document, InlineObject, Paragraph};
+use warkah_docx::{read, write};
 
 fn formula_para(linear: &str, align: Option<Align>) -> Paragraph {
     let mut p = Paragraph::with_text("", CharProps::default());
@@ -112,8 +112,8 @@ fn package(body: &str) -> Vec<u8> {
 /// were saved, so they are units again and the choice stays.
 #[test]
 fn units_and_a_chosen_result_unit_survive_save_and_open() {
-    use wordcraft_doc::math::{MNode, MRun};
-    use wordcraft_doc::math_calc::{CHOSEN_UNIT, is_unit_run, unit_run};
+    use warkah_doc::math::{MNode, MRun};
+    use warkah_doc::math_calc::{CHOSEN_UNIT, is_unit_run, unit_run};
     let nodes = vec![MNode::Run(MRun::new("L=650")), unit_run("cm", true)];
     let mut p = Paragraph::with_text("", CharProps::default());
     let math = Math { formula: true, nodes: nodes.clone(), ..Default::default() };
@@ -138,7 +138,7 @@ fn units_and_a_chosen_result_unit_survive_save_and_open() {
 /// A formula's own decimals and notation are kept in its bookmark's name and read back.
 #[test]
 fn a_formulas_own_result_settings_survive_save_and_open() {
-    use wordcraft_doc::math::{FormulaFormat, MNode, MRun, Notation};
+    use warkah_doc::math::{FormulaFormat, MNode, MRun, Notation};
     let format = FormulaFormat { digits: Some(2), notation: Some(Notation::Engineering) };
     let mut p = Paragraph::with_text("", CharProps::default());
     let math = Math { formula: true, nodes: vec![MNode::Run(MRun::new("a=1"))], format, ..Default::default() };

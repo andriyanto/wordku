@@ -3,7 +3,7 @@
 //! their shapes ([`super::label`]) and stay in front of the drawing.
 
 use serde_json::{Value, json};
-use wordcraft_doc::para::GroupChild;
+use warkah_doc::para::GroupChild;
 
 use super::label::is_label;
 use super::{CanvasMember, MAX_SIDE, edit_canvas, picked_members, selected_canvas};
@@ -15,7 +15,7 @@ pub(super) fn no_pick(s: &Session) -> Option<&'static str> {
 
 /// The picked members that are arranged: not labels.
 fn targets(s: &Session) -> Result<Vec<usize>, CmdError> {
-    let Some((_, wordcraft_doc::para::InlineObject::Group { children, .. })) = selected_canvas(s) else {
+    let Some((_, warkah_doc::para::InlineObject::Group { children, .. })) = selected_canvas(s) else {
         return Err(CmdError::Disabled("select a canvas first".into()));
     };
     let out: Vec<usize> = picked_members(s).into_iter().filter(|i| children.get(*i).is_some_and(|c| is_label(c).is_none())).collect();
@@ -151,7 +151,7 @@ pub(super) fn order(s: &mut Session, v: &Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use wordcraft_doc::para::InlineObject;
+    use warkah_doc::para::InlineObject;
 
     use crate::Session;
 
@@ -159,7 +159,7 @@ mod tests {
 
     /// A canvas with rectangles at (x, y, w, h) mm; the first picked, the others added.
     fn canvas(shapes: &[[f32; 4]]) -> Session {
-        let mut s = Session::new(wordcraft_doc::Document::new());
+        let mut s = Session::new(warkah_doc::Document::new());
         s.run("insert.canvasBlock", &json!({"height": 100})).unwrap();
         let (pos, _, _) = crate::cmd::canvas::selected_paper(&s).unwrap();
         let f = s.layout().object(&pos, 0).unwrap().rect;

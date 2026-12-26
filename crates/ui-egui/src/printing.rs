@@ -37,7 +37,7 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, discover: &Discover, translate
         short_edge: &translate("Two-sided: short edge"),
         grayscale: &translate("Grayscale"),
     };
-    state.show(ui, egui::Id::unique("wordcraft_print_settings"), discover, &labels);
+    state.show(ui, egui::Id::unique("warkah_print_settings"), discover, &labels);
     if let Some(message) = &state.message {
         ui.label(feedback(message, translate));
     }
@@ -185,7 +185,7 @@ fn orientation_options(options: &mut Vec<(String, String)>, landscape: bool) {
 
 /// The printer jobs of a print still to submit, when it takes more than one: a document mixing
 /// paper sizes or orientations prints each run of pages on one paper as a job of its own
-/// ([`wordcraft_engine::print::PrintPart`]). Each job is submitted when the one before it has
+/// ([`warkah_engine::print::PrintPart`]). Each job is submitted when the one before it has
 /// reached the spooler ([`advance`]), so they reach the printer in order. Collated copies print
 /// the whole document once per copy (each job one copy); uncollated ones leave the copies of
 /// each job to the spooler.
@@ -290,7 +290,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
     let pdf = if native {
         app.session.print_job_parts(&pdf_params)
     } else {
-        app.session.print_job_pdf(&pdf_params).map(|(pdf, plan)| (vec![wordcraft_engine::print::PrintPart { pdf, sheet: (0.0, 0.0) }], plan))
+        app.session.print_job_pdf(&pdf_params).map(|(pdf, plan)| (vec![warkah_engine::print::PrintPart { pdf, sheet: (0.0, 0.0) }], plan))
     }
     .map_err(|error| error.to_string());
     if colour.is_some() {
@@ -300,7 +300,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
         app.session.doc.settings.page_picture = picture;
     }
     let result = pdf.and_then(|(mut parts, plan)| {
-        if native && plan.chosen.checked_mul(settings.copies as usize).is_none_or(|pages| pages > wordcraft_engine::print::MAX_PRINT_PAGES) {
+        if native && plan.chosen.checked_mul(settings.copies as usize).is_none_or(|pages| pages > warkah_engine::print::MAX_PRINT_PAGES) {
             return Err("the selected pages and copies exceed the print-job page limit".into());
         }
         let len: usize = parts.iter().map(|p| p.pdf.len()).sum();
@@ -317,7 +317,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
                 .map(|part| {
                     let mut options = Vec::new();
                     // Each run on its own paper, so the printer takes it from the right tray.
-                    if let Some(media) = wordcraft_engine::print::paper_name(part.sheet).and_then(pwg_media) {
+                    if let Some(media) = warkah_engine::print::paper_name(part.sheet).and_then(pwg_media) {
                         options.push(("media".into(), media.into()));
                     }
                     orientation_options(&mut options, explicit.unwrap_or(part.sheet.0 > part.sheet.1));
@@ -335,11 +335,11 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
         if let Some(submit) = &app.services.print_native {
             let mut print_options = Vec::new();
             let orientation = params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.ui.print.orientation);
-            let mode = wordcraft_engine::print::imposition(params).map_err(|e| e.to_string())?;
-            let is_landscape = if mode != wordcraft_engine::print::Imposition::Single {
-                let markup = wordcraft_engine::cmd::file::export_options(&app.session, &pdf_params).markup;
+            let mode = warkah_engine::print::imposition(params).map_err(|e| e.to_string())?;
+            let is_landscape = if mode != warkah_engine::print::Imposition::Single {
+                let markup = warkah_engine::cmd::file::export_options(&app.session, &pdf_params).markup;
                 let lay = app.session.export_layout_with(markup);
-                wordcraft_engine::print::sheets(params, &lay, app.session.current_pages(&lay))
+                warkah_engine::print::sheets(params, &lay, app.session.current_pages(&lay))
                     .map_err(|e| e.to_string())?
                     .first()
                     .is_some_and(|s| s.width > s.height)
@@ -352,7 +352,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
                 lay.pages.first().is_some_and(|p| p.w > p.h)
             };
             // Scale to paper size: ask the printer for that paper too, so it takes it from the right tray.
-            if let Some(media) = wordcraft_engine::print::paper(params).ok().flatten().and_then(|(name, _, _)| pwg_media(name)) {
+            if let Some(media) = warkah_engine::print::paper(params).ok().flatten().and_then(|(name, _, _)| pwg_media(name)) {
                 print_options.push(("media".into(), media.into()));
             }
             orientation_options(&mut print_options, is_landscape);
@@ -383,7 +383,7 @@ mod tests {
     /// Every Layout › Size paper has a printer media name (#2108) the spooler accepts as a keyword.
     #[test]
     fn every_paper_size_has_a_media_name() {
-        for (name, _, _) in wordcraft_geom::PAPER_SIZES {
+        for (name, _, _) in warkah_geom::PAPER_SIZES {
             let media = super::pwg_media(name).unwrap_or_else(|| panic!("{name} has no media name"));
             assert!(media.len() <= 64 && media.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'/' | b':' | b'=' | b'"')), "{media}");
         }

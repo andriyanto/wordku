@@ -6,8 +6,8 @@ use super::language::mi_check;
 use super::{Ui, WordApp, group, json, menu_button, small};
 
 /// Whether a canvas (one on millimetre paper) is selected, or a member of one.
-pub(crate) fn canvas_selected(s: &wordcraft_engine::Session) -> bool {
-    wordcraft_engine::cmd::canvas::selected_paper(s).is_some()
+pub(crate) fn canvas_selected(s: &warkah_engine::Session) -> bool {
+    warkah_engine::cmd::canvas::selected_paper(s).is_some()
 }
 
 /// Steps the paper offers, millimetres.
@@ -16,7 +16,7 @@ const STEPS: [f32; 5] = [0.5, 1.0, 2.0, 5.0, 10.0];
 const SNAP_STEPS: [f32; 3] = [1.0, 5.0, 10.0];
 
 pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
-    let Some((_, obj, grid)) = wordcraft_engine::cmd::canvas::selected_paper(&app.session) else { return };
+    let Some((_, obj, grid)) = warkah_engine::cmd::canvas::selected_paper(&app.session) else { return };
     let height_mm = obj.frame().map_or(0.0, |(_, h, _)| h * 25.4 / 72.0);
     group(ui, "Shapes", None, app, |ui, app| {
         menu_button(ui, app, crate::widgets::MenuButtonOptions::new("shapes", Some("Shapes"), "Shapes", true, "insert.shape"), |ui, app| {
@@ -86,13 +86,13 @@ pub(super) fn canvas(app: &mut WordApp, ui: &mut Ui) {
         let menu = crate::widgets::MenuButtonOptions::new("elecSymbols", Some("Symbols"), "Electrical Engineering Symbols", true, "canvas.symbol");
         menu_button(ui, app, menu, electrical_gallery);
     });
-    if let Some((kind, sizes)) = wordcraft_engine::cmd::canvas::picked_section(&app.session) {
-        let name = if wordcraft_engine::cmd::canvas::is_channel(kind) { "Channel" } else { "Section" };
+    if let Some((kind, sizes)) = warkah_engine::cmd::canvas::picked_section(&app.session) {
+        let name = if warkah_engine::cmd::canvas::is_channel(kind) { "Channel" } else { "Section" };
         group(ui, name, None, app, |ui, app| section_group(ui, app, kind, sizes));
     }
     group(ui, "Dimension", None, app, |ui, app| {
         // A dimension line drawn on the canvas, its measure typed in Label; picked, its ends change.
-        let picked = wordcraft_engine::cmd::canvas::picked_dimension(&app.session);
+        let picked = warkah_engine::cmd::canvas::picked_dimension(&app.session);
         let menu = crate::widgets::MenuButtonOptions::new("dimension", Some("Dimension"), "Dimension", true, "canvas.dimension");
         menu_button(ui, app, menu, |ui, app| {
             for (end, label) in [("arrow", "Arrow Ends"), ("tick", "Tick Ends"), ("dot", "Dot Ends")] {
@@ -124,7 +124,7 @@ const POSITIONS: [(&str, &str); 5] = [("center", "On the Shape"), ("top", "Above
 /// and where it sits.
 fn label_group(ui: &mut Ui, app: &mut WordApp) {
     let enabled = crate::widgets::enabled(app, "canvas.label");
-    let current = wordcraft_engine::cmd::canvas::picked_label(&app.session);
+    let current = warkah_engine::cmd::canvas::picked_label(&app.session);
     let (text, pos) = current.clone().map_or((String::new(), None), |(t, p)| (t, Some(p.name())));
     stack(ui, |ui| {
         ui.add_enabled_ui(enabled, |ui| {
@@ -334,7 +334,7 @@ fn gallery_of(ui: &mut Ui, app: &mut WordApp, groups: &[(&str, &[(&str, &str)])]
         ui.label(egui::RichText::new(crate::tl!(group)).small().color(t.text_dim));
         ui.horizontal_wrapped(|ui| {
             for (code, name) in symbols.iter() {
-                let Some(kind) = wordcraft_doc::connector::SymbolKind::parse(code) else { continue };
+                let Some(kind) = warkah_doc::connector::SymbolKind::parse(code) else { continue };
                 let (r, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
                 let name = crate::tl!(name);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
@@ -352,11 +352,11 @@ fn gallery_of(ui: &mut Ui, app: &mut WordApp, groups: &[(&str, &[(&str, &str)])]
 }
 
 /// Symbol `kind` drawn in `r` from its geometry at its usual size, kept in proportion.
-fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::connector::SymbolKind, color: egui::Color32) {
-    let (wmm, hmm) = wordcraft_engine::cmd::canvas::symbol_size(kind);
+fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: warkah_doc::connector::SymbolKind, color: egui::Color32) {
+    let (wmm, hmm) = warkah_engine::cmd::canvas::symbol_size(kind);
     let pt = 72.0 / 25.4;
     let (w, h) = (wmm * pt, hmm * pt);
-    let g = wordcraft_engine::cmd::canvas::symbol_geometry(kind, w, h, &Default::default());
+    let g = warkah_engine::cmd::canvas::symbol_geometry(kind, w, h, &Default::default());
     let mut k = (r.width() / w.max(1.0)).min(r.height() / h.max(1.0));
     if kind.is_electrical() {
         // A junction or a terminal is a small dot beside the components, as on the canvas.
@@ -375,8 +375,8 @@ fn paint_symbol(painter: &egui::Painter, r: egui::Rect, kind: wordcraft_doc::con
 }
 
 /// Section: the picked section's sizes on the page (its width and height are its frame's).
-fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector::SymbolKind, p: wordcraft_doc::connector::SymbolParams) {
-    use wordcraft_doc::connector::SymbolKind::*;
+fn section_group(ui: &mut Ui, app: &mut WordApp, kind: warkah_doc::connector::SymbolKind, p: warkah_doc::connector::SymbolParams) {
+    use warkah_doc::connector::SymbolKind::*;
     let size = |ui: &mut Ui, app: &mut WordApp, label: &str, key: &str, now: Option<f32>| {
         ui.horizontal(|ui| {
             ui.label(crate::tl!(label));
@@ -392,7 +392,7 @@ fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector:
             size(ui, app, "Flange:", "flange", p.t2);
         }
         SectionAngle | SectionPipe => size(ui, app, "Wall:", "wall", p.t1),
-        k if wordcraft_engine::cmd::canvas::is_channel(k) => {
+        k if warkah_engine::cmd::canvas::is_channel(k) => {
             // How full, and how steep its banks are.
             ui.horizontal(|ui| {
                 ui.label(crate::tl!("Water depth:"));
@@ -405,7 +405,7 @@ fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector:
                 ui.horizontal(|ui| {
                     ui.label(crate::tl!("Side slope 1 :"));
                     let mut m = p.slope.unwrap_or(1.0);
-                    let max = wordcraft_doc::connector::SymbolParams::MAX_SLOPE;
+                    let max = warkah_doc::connector::SymbolParams::MAX_SLOPE;
                     if ui.add(egui::DragValue::new(&mut m).range(0.0..=max).speed(0.05).max_decimals(2)).changed() {
                         let _ = app.run("canvas.section", json!({"slope": m}));
                     }
@@ -419,7 +419,7 @@ fn section_group(ui: &mut Ui, app: &mut WordApp, kind: wordcraft_doc::connector:
                 for (label, key, now) in [("Top:", "top", p.top), ("Bottom:", "bottom", p.bottom)] {
                     ui.label(crate::tl!(label));
                     let mut n = now.unwrap_or(0);
-                    if ui.add(egui::DragValue::new(&mut n).range(0..=wordcraft_doc::connector::SymbolParams::MAX_BARS)).changed() {
+                    if ui.add(egui::DragValue::new(&mut n).range(0..=warkah_doc::connector::SymbolParams::MAX_BARS)).changed() {
                         let _ = app.run("canvas.section", json!({key: n}));
                     }
                 }

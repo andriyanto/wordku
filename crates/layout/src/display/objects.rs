@@ -1,7 +1,7 @@
 use super::options::DisplayOptions;
 use super::paint::{Paint, paint_for};
 use super::{BezPath, Document, Draw, FaceRef, Graphic, GraphicItem, GraphicKind, InlineObject, PathSeg, Rect, Rgb, ShapeKind, Spin, TextAlign};
-use wordcraft_doc::connector::ArrowStyle;
+use warkah_doc::connector::ArrowStyle;
 
 /// The draws of a chart or diagram's items inside `rect` (page coordinates). The items were built
 /// for the size `g.w` × `g.h` (0: `rect`'s own size), so they are scaled to `rect`; strokes and text
@@ -100,12 +100,12 @@ fn page_segs(segs: &[PathSeg], map: impl Fn(f32, f32) -> (f32, f32)) -> Vec<Path
 #[derive(Clone, Copy)]
 pub(super) struct ShapeLook<'a> {
     pub kind: ShapeKind,
-    pub fill: Option<&'a wordcraft_doc::fill::Fill>,
+    pub fill: Option<&'a warkah_doc::fill::Fill>,
     pub stroke: Option<Rgb>,
     pub stroke_width: f32,
-    pub effects: wordcraft_doc::effects::ShapeEffects,
-    pub freeform: Option<&'a wordcraft_doc::freeform::Freeform>,
-    pub extra: &'a wordcraft_doc::connector::ShapeExtra,
+    pub effects: warkah_doc::effects::ShapeEffects,
+    pub freeform: Option<&'a warkah_doc::freeform::Freeform>,
+    pub extra: &'a warkah_doc::connector::ShapeExtra,
 }
 
 /// The draws of a shape at `rect`: a preset outline, or a freeform's paths (an ink stroke left out
@@ -128,7 +128,7 @@ pub(super) fn shape_draws(rect: Rect, look: &ShapeLook, opts: &DisplayOptions, o
             effects,
             corner: extra.corner,
             // Only a preset this build draws: any other is drawn as the shape's kind.
-            preset: extra.preset.clone().filter(|p| wordcraft_doc::preset::has_outline(p)),
+            preset: extra.preset.clone().filter(|p| warkah_doc::preset::has_outline(p)),
             dash: extra.dash.pattern(stroke_width),
             cap: extra.cap,
         });
@@ -210,7 +210,7 @@ fn path_arrowhead(points: &[(f32, f32)], color: Rgb, stroke_width: f32, style: A
 /// its back drawn in), a diamond or an oval centred on the line's end, or an open arrow (two
 /// strokes).
 fn arrowhead(tip: (f32, f32), (dx, dy): (f32, f32), stroke_width: f32, style: ArrowStyle, color: Rgb) -> Draw {
-    use wordcraft_doc::connector::ArrowKind;
+    use warkah_doc::connector::ArrowKind;
     let (len, wide) = style.dims(stroke_width);
     let (bx, by) = (tip.0 - dx * len, tip.1 - dy * len);
     let (nx, ny) = (-dy * wide / 2.0, dx * wide / 2.0);
@@ -274,7 +274,7 @@ fn arrowhead(tip: (f32, f32), (dx, dy): (f32, f32), stroke_width: f32, style: Ar
                 stroke: Some(color),
                 stroke_width: width,
                 dash: Vec::new(),
-                cap: wordcraft_doc::connector::LineCap::Round,
+                cap: warkah_doc::connector::LineCap::Round,
             }
         }
     }
@@ -287,11 +287,11 @@ fn line_draws(
     kind: ShapeKind,
     stroke: Option<Rgb>,
     stroke_width: f32,
-    effects: wordcraft_doc::effects::ShapeEffects,
-    extra: &wordcraft_doc::connector::ShapeExtra,
+    effects: warkah_doc::effects::ShapeEffects,
+    extra: &warkah_doc::connector::ShapeExtra,
     out: &mut Vec<Draw>,
 ) {
-    use wordcraft_doc::connector::{connector_path, end_direction, path_direction};
+    use warkah_doc::connector::{connector_path, end_direction, path_direction};
     let path = connector_path(kind, extra.preset.as_deref(), rect.w, rect.h);
     // Where the arrowheads point: along a connector's first and last runs, along a line.
     let heads =
@@ -374,7 +374,7 @@ fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32, k: f32) ->
 /// for. Characters the font lacks are drawn in a fallback face, as in body text.
 pub struct PlainLine {
     /// The shaped runs, one for each face.
-    runs: Vec<(FaceRef, String, Vec<wordcraft_fonts::ShapedGlyph>)>,
+    runs: Vec<(FaceRef, String, Vec<warkah_fonts::ShapedGlyph>)>,
     primary: FaceRef,
     bold: bool,
     synth_bold: bool,
@@ -390,15 +390,15 @@ impl PlainLine {
     /// `text` in font `family` at `size` points (from 1 to 400).
     pub fn new(text: &str, family: &str, bold: bool, size: f32) -> PlainLine {
         let size = if size.is_finite() { size.clamp(1.0, 400.0) } else { 1.0 };
-        let resolved = wordcraft_fonts::word::resolve(family, bold, false);
+        let resolved = warkah_fonts::word::resolve(family, bold, false);
         let primary = resolved.face;
         let runs: Vec<_> = face_runs(text, primary, bold)
             .into_iter()
-            .map(|(face, s)| (face, s.to_string(), wordcraft_fonts::shape(face.get(), s, &[], |c| c)))
+            .map(|(face, s)| (face, s.to_string(), warkah_fonts::shape(face.get(), s, &[], |c| c)))
             .filter(|(_, _, shaped)| !shaped.is_empty())
             .collect();
         let width = runs.iter().map(|(f, _, shaped)| shaped.iter().map(|g| g.x_advance as f32).sum::<f32>() * per_unit(size, *f)).sum();
-        let (ascent, descent) = wordcraft_fonts::word::line_metrics(primary.get());
+        let (ascent, descent) = warkah_fonts::word::line_metrics(primary.get());
         let k = per_unit(size, primary);
         PlainLine { runs, primary, bold, synth_bold: resolved.synth_bold, size, width, ascent: ascent as f32 * k, descent: descent as f32 * k }
     }
@@ -448,7 +448,7 @@ fn per_unit(size: f32, face: FaceRef) -> f32 {
 /// Chinese label doesn't mix serif and sans glyphs), else each character its own fallback. Spaces
 /// and combining marks stay in the run before them; a character no face has stays in `primary`.
 fn face_runs(text: &str, primary: FaceRef, bold: bool) -> Vec<(FaceRef, &str)> {
-    let joins = |c: char| c.is_whitespace() || wordcraft_doc::math_linear::is_combining(c);
+    let joins = |c: char| c.is_whitespace() || warkah_doc::math_linear::is_combining(c);
     // (start, end, drawn by `primary`)
     let mut spans: Vec<(usize, usize, bool)> = Vec::new();
     for (i, c) in text.char_indices() {
@@ -459,7 +459,7 @@ fn face_runs(text: &str, primary: FaceRef, bold: bool) -> Vec<(FaceRef, &str)> {
             _ => spans.push((i, end, own)),
         }
     }
-    let db = wordcraft_fonts::FontDb::global();
+    let db = warkah_fonts::FontDb::global();
     let mut out: Vec<(FaceRef, &str)> = Vec::with_capacity(spans.len());
     for (start, end, own) in spans {
         let Some(s) = text.get(start..end) else { continue };
@@ -592,12 +592,12 @@ pub(super) fn object_draws(o: &InlineObject, rect: Rect, outer: Spin, alpha: f32
 /// A shape's `effects` as drawn turned by `spin` (all the turns it is drawn inside): glows and
 /// soft edges turn with the shape, and so does a shadow's offset when it rotates with the shape
 /// (`rotWithShape`); one that doesn't keeps its direction on the page, so its angle is turned back.
-pub(crate) fn effects_in(effects: wordcraft_doc::effects::ShapeEffects, spin: Spin) -> wordcraft_doc::effects::ShapeEffects {
+pub(crate) fn effects_in(effects: warkah_doc::effects::ShapeEffects, spin: Spin) -> warkah_doc::effects::ShapeEffects {
     let mut e = effects;
     if let Some(s) = e.shadow.as_mut().filter(|s| !s.rot_with_shape && !spin.is_identity()) {
         let a = s.angle.to_radians();
         let (dx, dy) = spin.unapply(0.0, 0.0, a.cos(), a.sin());
-        s.angle = wordcraft_geom::normalize_degrees(dy.atan2(dx).to_degrees());
+        s.angle = warkah_geom::normalize_degrees(dy.atan2(dx).to_degrees());
     }
     e
 }
@@ -607,7 +607,7 @@ pub(crate) fn effects_in(effects: wordcraft_doc::effects::ShapeEffects, spin: Sp
 /// A rotated one's unrotated frame, centred in that room.
 ///
 /// `line` is the room a horizontal rule is placed in, from `cx`; `modern`: Word 2013+ layout
-/// (see [`wordcraft_doc::para::Float::line_pad`]).
+/// (see [`warkah_doc::para::Float::line_pad`]).
 pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f32, (obj_h, obj_d): (f32, f32), line: f32, modern: bool) -> Rect {
     let frame = obj.and_then(InlineObject::frame);
     let [l, t, r, b] = frame.map_or([0.0; 4], |(_, _, float)| float.effect_extent());
@@ -624,7 +624,7 @@ pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f
     }
     let Some((w, h, float)) = frame.filter(|(_, _, f)| f.rot != 0.0) else { return room };
     // The room is what the line kept for the turned frame: undo that.
-    let (w, h) = (wordcraft_geom::finite(w).clamp(1.0, 4000.0), wordcraft_geom::finite(h).clamp(1.0, 4000.0));
+    let (w, h) = (warkah_geom::finite(w).clamp(1.0, 4000.0), warkah_geom::finite(h).clamp(1.0, 4000.0));
     let bw = w + 2.0 * float.line_pad(w, h, modern).0;
     let k = if bw > 0.0 { room.w / bw } else { 1.0 };
     let (fw, fh) = (w * k, h * k);
@@ -637,7 +637,7 @@ const MAX_GRID_LINES: usize = 2000;
 /// Millimetre paper over `rect`: a thin line every step, a stronger one every 5 steps and the
 /// strongest every 10, counted from the top-left corner, like printed graph paper; and, while it
 /// snaps, a dot on each snap point.
-fn canvas_grid(rect: Rect, g: &wordcraft_doc::para::CanvasGrid) -> Vec<Draw> {
+fn canvas_grid(rect: Rect, g: &warkah_doc::para::CanvasGrid) -> Vec<Draw> {
     let step = g.step_pt();
     let mut out = Vec::new();
     if step.is_nan() || step <= 0.0 || !rect.w.is_finite() || !rect.h.is_finite() {
@@ -693,7 +693,7 @@ const MAX_SNAP_DOTS: usize = 100_000;
 const SNAP_DOT: (f32, f32) = (0.6, 1.5);
 
 /// A Drawing Canvas's background and outline over its frame `rect`.
-fn canvas_background(rect: Rect, c: &wordcraft_doc::para::CanvasStyle) -> Draw {
+fn canvas_background(rect: Rect, c: &warkah_doc::para::CanvasStyle) -> Draw {
     Draw::Shape {
         rect,
         kind: ShapeKind::Rectangle,

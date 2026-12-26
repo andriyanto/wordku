@@ -5,9 +5,9 @@
 
 use egui::{RichText, Ui};
 use serde_json::json;
-use wordcraft_doc::Pos;
-use wordcraft_doc::math::Notation;
-use wordcraft_engine::cmd::equation::formula::{FormulaOverview, FormulaVariable, OverviewLine};
+use warkah_doc::Pos;
+use warkah_doc::math::Notation;
+use warkah_engine::cmd::equation::formula::{FormulaOverview, FormulaVariable, OverviewLine};
 
 use crate::WordApp;
 use crate::i18n::fmt;
@@ -265,7 +265,7 @@ mod tests {
     use crate::panes::Pane;
 
     fn app() -> WordApp {
-        WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default())
+        WordApp::new(warkah_engine::Session::new(warkah_doc::Document::new()), crate::Services::default())
     }
 
     fn formula_open(app: &WordApp) -> bool {

@@ -130,7 +130,7 @@ fn newer_features_take_junk_and_large_parameters() {
 fn what_a_command_changes_is_undone_by_undo() {
     let reg = cmd::registry();
     let (base, sels) = rich();
-    let json_of = |d: &wordcraft_doc::Document| serde_json::to_string(d).unwrap_or_default();
+    let json_of = |d: &warkah_doc::Document| serde_json::to_string(d).unwrap_or_default();
     let before = json_of(&base.doc);
     let params = [
         json!({}),
@@ -173,37 +173,37 @@ fn a_keystroke_does_not_read_the_whole_document() {
     let line = "A paragraph of a long document, with enough words in it to fill most of a line of the page.";
     let text: String = (0..4000).map(|_| format!("{line}\n")).collect();
     let chars = (text.chars().count()) as u64;
-    let mut s = Session::new(wordcraft_doc::Document::from_text(&text));
+    let mut s = Session::new(warkah_doc::Document::from_text(&text));
     let _ = s.layout();
     s.run("select.collapse", &json!({"end": true})).unwrap();
     s.run("text.insert", &json!({"text": "a"})).unwrap();
     for (id, params) in
         [("text.insert", json!({"text": "b"})), ("text.backspace", json!({})), ("text.newParagraph", json!({})), ("format.bold", json!({}))]
     {
-        let steps = wordcraft_doc::work::count(|| {
+        let steps = warkah_doc::work::count(|| {
             s.run(id, &params).unwrap();
         });
         assert!(steps < chars / 10, "{id} walked {steps} steps in a document of {chars} characters");
     }
     // And the passes themselves: the paragraphs with objects are found without the others.
     s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
-    let with: Vec<wordcraft_doc::Path> = s.doc.paras_with_objects(wordcraft_doc::StoryRef::Body).into_iter().map(|(path, _)| path).collect();
-    let all = s.doc.para_paths(wordcraft_doc::StoryRef::Body);
-    let expected: Vec<wordcraft_doc::Path> =
-        all.into_iter().filter(|p| s.doc.para(wordcraft_doc::StoryRef::Body, p).is_some_and(|para| !para.objects.is_empty())).collect();
+    let with: Vec<warkah_doc::Path> = s.doc.paras_with_objects(warkah_doc::StoryRef::Body).into_iter().map(|(path, _)| path).collect();
+    let all = s.doc.para_paths(warkah_doc::StoryRef::Body);
+    let expected: Vec<warkah_doc::Path> =
+        all.into_iter().filter(|p| s.doc.para(warkah_doc::StoryRef::Body, p).is_some_and(|para| !para.objects.is_empty())).collect();
     assert_eq!(with, expected);
     assert_eq!(with.len(), 1);
 }
 
 /// What a keystroke costs in a 4000-paragraph document, printed: run with
-/// `cargo test -p wordcraft-engine --lib keystroke_cost -- --ignored --nocapture`. Not a check: a
+/// `cargo test -p warkah-engine --lib keystroke_cost -- --ignored --nocapture`. Not a check: a
 /// timing depends on the machine.
 #[test]
 #[ignore = "prints timings; run by hand"]
 fn keystroke_cost() {
     let text: String =
         (0..4000).map(|n| format!("Paragraph {n} of a long document, with enough words in it to fill most of a line of the page.\n")).collect();
-    let mut s = Session::new(wordcraft_doc::Document::from_text(&text));
+    let mut s = Session::new(warkah_doc::Document::from_text(&text));
     let _ = s.layout();
     s.run("select.collapse", &json!({"end": true})).unwrap();
     for (name, id, params, n, lay) in [

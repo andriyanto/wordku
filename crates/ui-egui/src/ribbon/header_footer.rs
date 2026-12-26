@@ -7,9 +7,9 @@ use super::common::stack;
 use super::{Ui, WordApp, big, big_toggle, group, json, small};
 
 /// Whether a header or footer is being edited.
-pub(crate) fn editing_header_footer(s: &wordcraft_engine::Session) -> bool {
-    matches!(s.sel.focus.story, wordcraft_doc::StoryRef::Part(id)
-        if s.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, wordcraft_doc::PartKind::Header | wordcraft_doc::PartKind::Footer)))
+pub(crate) fn editing_header_footer(s: &warkah_engine::Session) -> bool {
+    matches!(s.sel.focus.story, warkah_doc::StoryRef::Part(id)
+        if s.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, warkah_doc::PartKind::Header | warkah_doc::PartKind::Footer)))
 }
 
 pub(super) fn header_footer(app: &mut WordApp, ui: &mut Ui) {
@@ -18,18 +18,18 @@ pub(super) fn header_footer(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "dateTime", "Date &\nTime", "insert.dateTime", json!({}), false);
     });
     group(ui, "Navigation", None, app, |ui, app| {
-        let footer = wordcraft_engine::cmd::insert::editing_footer(&app.session);
+        let footer = warkah_engine::cmd::insert::editing_footer(&app.session);
         stack(ui, |ui| {
             small(ui, app, "previous", Some("Previous"), "Previous Section", crate::widgets::ButtonAction::new("hf.previous", json!({}), false));
             small(ui, app, "next", Some("Next"), "Next Section", crate::widgets::ButtonAction::new("hf.next", json!({}), false));
         });
         // On: the section shows the previous section's header or footer. Off: its own, so
         // changing it leaves the sections before it alone.
-        let linked = wordcraft_engine::cmd::insert::hf_linked(&app.session, footer).unwrap_or(false);
+        let linked = warkah_engine::cmd::insert::hf_linked(&app.session, footer).unwrap_or(false);
         big_toggle(ui, app, "link", "Link to\nPrevious", "layout.linkToPrevious", linked);
     });
     group(ui, "Options", None, app, |ui, app| {
-        let sect = wordcraft_engine::cmd::page::sect(&app.session);
+        let sect = warkah_engine::cmd::page::sect(&app.session);
         stack(ui, |ui| {
             let mut first = sect.title_page;
             if ui.checkbox(&mut first, tl!("Different First Page")).changed() {
@@ -42,7 +42,7 @@ pub(super) fn header_footer(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Position", None, app, |ui, app| {
-        let sect = wordcraft_engine::cmd::page::sect(&app.session);
+        let sect = warkah_engine::cmd::page::sect(&app.session);
         stack(ui, |ui| {
             let mut changed: Option<serde_json::Value> = None;
             for (label, key, value) in [("Header from Top:", "header", sect.header), ("Footer from Bottom:", "footer", sect.footer)] {

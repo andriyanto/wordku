@@ -13,7 +13,7 @@ use crate::server::{BoundedLine, read_bounded_line};
 const MAX_REPLY_LINE: usize = 256 << 20;
 
 /// Something that answers control-channel methods (`engine.execute`, `document.inspect`,
-/// `ui.pointer`, `ui.render`, …). See `wordcraft_ui_egui::control` for the full list.
+/// `ui.pointer`, `ui.render`, …). See `warkah_ui_egui::control` for the full list.
 pub trait Backend {
     /// Call one method. `Ok` carries the `result`, `Err` the error message.
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String>;
@@ -49,7 +49,7 @@ fn lookup_key(env: Option<String>, settings: Option<&Path>, port: Option<u16>) -
     let (Some(settings), Some(port)) = (settings, port) else {
         return Err("no control key: set WORDCRAFT_CONTROL_KEY (no settings folder or port to find the key file)".to_string());
     };
-    let path = wordcraft_control_key::key_path(settings, port);
+    let path = warkah_control_key::key_path(settings, port);
     match std::fs::read_to_string(&path).map(|k| k.trim().to_string()) {
         Ok(k) if !k.is_empty() => Ok(k),
         _ => Err(format!("no control key: set WORDCRAFT_CONTROL_KEY, or start the app with --control {port} (it writes {})", path.display())),
@@ -59,10 +59,10 @@ fn lookup_key(env: Option<String>, settings: Option<&Path>, port: Option<u16>) -
 /// The key for the app at `addr`, from the environment or the app's key file.
 fn find_key(addr: &str) -> Result<String, String> {
     let port = addr.rsplit_once(':').and_then(|(_, p)| p.parse().ok());
-    lookup_key(std::env::var("WORDCRAFT_CONTROL_KEY").ok(), wordcraft_control_key::settings_dir().as_deref(), port)
+    lookup_key(std::env::var("WORDCRAFT_CONTROL_KEY").ok(), warkah_control_key::settings_dir().as_deref(), port)
 }
 
-/// The only address the app's control server binds (`apps/wordcraft/src/control_server.rs`).
+/// The only address the app's control server binds (`apps/warkah/src/control_server.rs`).
 const APP_IP: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// The host part of `addr` (`HOST:PORT`, `[V6]:PORT`), without brackets.
@@ -350,7 +350,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("wordcraft-mcp-key-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let path = wordcraft_control_key::key_path(&dir, 7981);
+        let path = warkah_control_key::key_path(&dir, 7981);
         // Neither: the error names the variable and the file it looked for.
         let e = lookup_key(None, Some(&dir), Some(7981)).unwrap_err();
         assert!(e.contains("WORDCRAFT_CONTROL_KEY") && e.contains(&path.display().to_string()), "{e}");

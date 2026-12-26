@@ -17,8 +17,8 @@
 use std::cell::Cell;
 
 use vello_cpu::kurbo::Affine;
-use wordcraft_doc::Document;
-use wordcraft_layout::Page;
+use warkah_doc::Document;
+use warkah_layout::Page;
 
 use crate::RenderOptions;
 
