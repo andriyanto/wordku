@@ -1787,3 +1787,18 @@ after every command were read.
   command ran: the clipboard and the format painter (both carry from one document to another),
   the status line and the requests to the interface (taken by the window the command ran in),
   Read Aloud, preferences, the key map and the ribbon's layout.
+
+## 87. The next version is looked for in andriyanto/warkah-release (26 December 2026)
+
+- WordKu's next version is called Warkah and is published in a repository of its own,
+  [andriyanto/warkah-release](https://github.com/andriyanto/warkah-release). 2.1.0 is the last
+  release in andriyanto/wordku-release, still called WordKu, and the first copy that looks for
+  updates in the new one (`UPDATE_REPO`).
+- Copies 2.0.0 and 2.0.1 look in wordku-release, find 2.1.0 there, and are led on from it.
+- Nothing else in the update changes: the app says there is a newer version and Download opens
+  its page in the browser; it does not install it. So the new files' names (`warkah-…`) do not
+  matter to it.
+- While warkah-release has no release, a check finds nothing newer. **Help ▸ Download Latest…**
+  opens that repository's front page, not its release list, which would be empty until then.
+- The About window's download link, the Windows installer's update link and an AppImage's update
+  information stay with wordku-release, where this version is.

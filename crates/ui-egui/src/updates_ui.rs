@@ -116,10 +116,11 @@ fn running_version() -> String {
     wordcraft_update::self_update::current_version(&crate::UPDATE_APP, VERSION).map_or_else(|| VERSION.to_string(), |v| v.to_string())
 }
 
-/// The page Help ▸ Download Latest… opens: this repository's releases, the newest first. (Not
-/// `releases/latest`, which is no page while every release is a pre-release.)
+/// The page Help ▸ Download Latest… opens: the front page of the repository the next releases
+/// come from. (Not its release list, which is empty until Warkah's first release: the front page
+/// says where WordKu is until then, and lists the newest release after it.)
 pub(crate) fn download_page() -> String {
-    format!("https://github.com/{}/releases", crate::UPDATE_REPO)
+    format!("https://github.com/{}", crate::UPDATE_REPO)
 }
 
 /// The page Download opens for `release`: its own page when the link is a plain web link, else
@@ -173,7 +174,7 @@ pub(crate) fn check(app: &mut WordApp) {
     }
 }
 
-/// Help ▸ Download Latest…: open this repository's releases page in the browser, or the Store's
+/// Help ▸ Download Latest…: open the releases' repository in the browser, or the Store's
 /// page in the Store's copy.
 pub(crate) fn download(app: &mut WordApp) {
     app.canvas.open_url = Some(app.updates_rt.store_page.map_or_else(download_page, str::to_string));
@@ -322,14 +323,33 @@ mod tests {
     #[test]
     fn updates_come_from_this_projects_own_repository() {
         let (app, suite) = (crate::UPDATE_APP, wordcraft_update::suite::WORDCRAFT);
-        assert_eq!(app.repo, "andriyanto/wordku-release");
-        assert_eq!(app.releases_url(), "https://github.com/andriyanto/wordku-release/releases");
+        assert_eq!(app.repo, "andriyanto/warkah-release");
+        assert_eq!(app.releases_url(), "https://github.com/andriyanto/warkah-release/releases");
         assert_ne!(app.repo, suite.repo);
         assert_ne!(app.developer, suite.developer);
         // WordKu is its own app: its own asset names, not WordCraft's.
         assert_eq!((app.id, app.name), ("wordku", "WordKu"));
         assert_ne!(app.id, suite.id);
-        assert_eq!(download_page(), "https://github.com/andriyanto/wordku-release/releases");
+        assert_eq!(download_page(), "https://github.com/andriyanto/warkah-release");
+        // The About window still links the releases called WordKu, this one among them.
+        assert_eq!(crate::RELEASES_URL, "https://github.com/andriyanto/wordku-release/releases");
+    }
+
+    /// WordKu's next version is Warkah, in Warkah's own repository, its files named after it: this
+    /// copy is offered it, and Download opens that release's page. Until it is published there is
+    /// nothing newer.
+    #[test]
+    fn the_first_release_called_warkah_is_offered_to_this_copy() {
+        use wordcraft_update::{release::parse_github_release_list, version};
+        let page = "https://github.com/andriyanto/warkah-release/releases/tag/v3.0.0";
+        let list = r#"[{"tag_name":"v3.0.0","name":"Warkah v3.0.0","prerelease":false,"draft":false,
+            "html_url":"https://github.com/andriyanto/warkah-release/releases/tag/v3.0.0","assets":[{
+            "name":"warkah-3.0.0-windows-x64.msi","size":1,
+            "browser_download_url":"https://github.com/andriyanto/warkah-release/releases/download/v3.0.0/warkah-3.0.0-windows-x64.msi"}]}]"#;
+        let found = parse_github_release_list(list, crate::UPDATE_REPO, false).unwrap().unwrap();
+        assert!(version::offers_update(found.version.as_ref().unwrap(), &version::parse(VERSION).unwrap()));
+        assert_eq!(page_of(&found), page);
+        assert!(parse_github_release_list("[]", crate::UPDATE_REPO, false).unwrap().is_none());
     }
 
     fn release(page: &str) -> Release {
@@ -384,7 +404,7 @@ mod tests {
     /// A newer release is offered for download: the prompt can't install it.
     #[test]
     fn a_newer_release_is_offered_for_download_and_never_installed() {
-        let page = "https://github.com/andriyanto/wordku-release/releases/tag/v99.0.0";
+        let page = "https://github.com/andriyanto/warkah-release/releases/tag/v99.0.0";
         let mut app = app_with(Ok(Some(release(page))));
         app.set_startup_update_check(true);
         let ctx = egui::Context::default();
@@ -402,7 +422,7 @@ mod tests {
     /// release's page in the browser and closes the prompt.
     #[test]
     fn the_prompt_has_download_and_later_and_download_opens_the_browser() {
-        let page = "https://github.com/andriyanto/wordku-release/releases/tag/v99.0.0";
+        let page = "https://github.com/andriyanto/warkah-release/releases/tag/v99.0.0";
         let mut app = app_with(Ok(Some(release(page))));
         app.set_startup_update_check(true);
         let ctx = egui::Context::default();
@@ -427,7 +447,7 @@ mod tests {
     fn a_link_that_is_no_plain_web_link_opens_the_releases_page_instead() {
         for odd in ["file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "", "http://example.com/x"] {
             let page = page_of(&release(odd));
-            assert!(page == odd || page == "https://github.com/andriyanto/wordku-release/releases", "{odd} → {page}");
+            assert!(page == odd || page == "https://github.com/andriyanto/warkah-release/releases", "{odd} → {page}");
             assert!(wordcraft_update::release::safe_web_link(&page), "{odd} → {page}");
         }
     }
@@ -484,7 +504,7 @@ mod tests {
     fn the_download_command_opens_the_releases_page() {
         let mut app = app_with(Ok(None));
         app.ui_command("ui.downloadUpdate", &serde_json::json!({})).expect("a UI command").expect("it runs");
-        assert_eq!(app.canvas.open_url.as_deref(), Some("https://github.com/andriyanto/wordku-release/releases"));
+        assert_eq!(app.canvas.open_url.as_deref(), Some("https://github.com/andriyanto/warkah-release"));
     }
 
     /// The Microsoft Store's copy asks for no release, at start or from Help, and offers none:
