@@ -5,15 +5,15 @@
 //! the menus, ribbon, shortcuts, control channel and MCP all reach the same behaviour.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-/// The GitHub repository WordKu's releases come from: the only place it looks for a newer
+/// The GitHub repository the next releases come from: the only place WordKu looks for a newer
 /// version, and the page Download opens. WordKu is its own project (it started from WordCraft),
 /// so that is its own repository, not the one the update module lists for the Craft App Suite.
-/// Since 23 December 2026 releases are published in a repository of their own, apart from the
-/// source (`andriyanto/wordku-release`); releases up to 1.4 were in `andriyanto/wordku`.
-pub const UPDATE_REPO: &str = "andriyanto/wordku-release";
+/// WordKu's next version is called Warkah and is published in a repository of its own. 2.1 is the
+/// last release in `andriyanto/wordku-release` ([`RELEASES_URL`]), and the first that looks here.
+pub const UPDATE_REPO: &str = "andriyanto/warkah-release";
 /// WordKu's page: its repository.
 pub const REPO_URL: &str = "https://github.com/andriyanto/wordku";
-/// Where WordKu's releases are downloaded.
+/// Where the releases called WordKu, up to 2.1, are downloaded.
 pub const RELEASES_URL: &str = "https://github.com/andriyanto/wordku-release/releases";
 /// The README's community section, which holds the WhatsApp group's invite. The app links to the
 /// section, not to the invite itself: an invite that is reset (after spam, say) would otherwise

@@ -16,10 +16,12 @@ a chosen commit of this repository with the data it pins (`andriyanto/wordku-sup
 
 It builds macOS (universal dmg, ad-hoc signature, not notarized), Windows x64 and arm64 (MSI and
 portable zip, unsigned) and Linux x86_64 and aarch64 (AppImage, deb, rpm, tar.gz). There is no
-Android build: the project has no Android target. The app looks for updates there
-(`UPDATE_REPO` in `crates/ui-egui/src/lib.rs`). Copies of WordKu up to 1.4 look in
-andriyanto/wordku: the first release made in wordku-release is published in andriyanto/wordku
-too, once, so they find it.
+Android build: the project has no Android target. Copies 2.0.0 and 2.0.1 look for updates there.
+2.1.0 is the last release made there: from it on the app looks in
+[andriyanto/warkah-release](https://github.com/andriyanto/warkah-release) (`UPDATE_REPO` in
+`crates/ui-egui/src/lib.rs`), where the next version, Warkah, is published. Keep 2.1.0 as the
+newest release in wordku-release, so older copies are led through it. Copies of WordKu up to 1.4
+look in andriyanto/wordku.
 
 The Microsoft Store's packages are made from the Windows portable zips by hand:
 [`packaging/msix/README.md`](../packaging/msix/README.md).
