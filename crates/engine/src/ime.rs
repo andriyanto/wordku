@@ -115,3 +115,63 @@ mod ime_revision_tests {
         assert!(s.take_pending_ime_application_change(), "a normal macro run is application-origin");
     }
 }
+
+#[cfg(test)]
+mod per_document {
+    use serde_json::json;
+
+    use crate::Session;
+
+    /// What the input method knows is each document's own. A command run in another document
+    /// (an agent typing in another window) signalled a change of the text to the window the
+    /// user types in, and moved its caret's revision, in every frame.
+    #[test]
+    fn a_command_in_another_document_is_no_change_for_this_ones_input_method() {
+        let mut s = Session::new(wordcraft_doc::Document::from_text("First"));
+        let first = s.document_id();
+        s.run("file.new", &json!({})).unwrap();
+        let second = s.document_id();
+        s.run("text.insert", &json!({"text": "Second"})).unwrap();
+        assert!(s.take_pending_ime_application_change(), "the user's own command signals");
+        let revision = s.ime_state_revision().expect("a revision");
+
+        // Work in the first document, the way an agent's request is done.
+        s.switch_document(first).unwrap();
+        s.run("text.insert", &json!({"text": "typed by an agent"})).unwrap();
+        s.switch_document(second).unwrap();
+        assert!(!s.take_pending_ime_application_change(), "no change here");
+        assert_eq!(s.ime_state_revision(), Some(revision), "and the caret is where it was");
+        // The first document's window still hears of its own change.
+        s.switch_document(first).unwrap();
+        assert!(s.take_pending_ime_application_change());
+        assert_ne!(s.ime_state_revision(), Some(revision));
+    }
+
+    /// An agent's commands are not the user's: Repeat repeats what the user did last, and a
+    /// macro being recorded takes only the user's steps, whichever document the agent works in.
+    #[test]
+    fn an_agents_commands_are_not_repeated_or_recorded() {
+        let mut s = Session::new(wordcraft_doc::Document::from_text("First"));
+        let first = s.document_id();
+        s.run("file.new", &json!({})).unwrap();
+        s.run("tools.recordMacro", &json!({"name": "mine"})).unwrap();
+        s.run("text.insert", &json!({"text": "ab"})).unwrap();
+        let agent = |s: &mut Session| {
+            s.with_document(first, |s| s.run_as_agent(|s| s.run("text.insert", &json!({"text": " AGENT"})))).unwrap().unwrap();
+        };
+        agent(&mut s);
+        assert_eq!(s.last_command.as_ref().map(|(id, p)| (id.as_str(), p["text"].as_str())), Some(("text.insert", Some("ab"))));
+        s.run("edit.repeat", &json!({})).unwrap();
+        assert_eq!(s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "abab", "Repeat repeated the user's typing");
+        agent(&mut s);
+        s.run("tools.recordMacro", &json!({})).unwrap();
+        let steps: Vec<&str> = s.macros["mine"].iter().map(|(id, _)| id.as_str()).collect();
+        assert!(!steps.is_empty() && s.macros["mine"].iter().all(|(_, p)| p["text"] != " AGENT"), "{steps:?}");
+        // The agent's work is done and undoable in its own document all the same.
+        s.switch_document(first).unwrap();
+        assert_eq!(s.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "AGENT AGENTFirst");
+        // Outside the agent's work a command is the user's again.
+        s.run("text.insert", &json!({"text": "!"})).unwrap();
+        assert_eq!(s.last_command.as_ref().map(|(_, p)| p["text"].as_str()), Some(Some("!")));
+    }
+}

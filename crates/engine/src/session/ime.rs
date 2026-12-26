@@ -70,6 +70,23 @@ impl Session {
         }
     }
 
+    /// Do `f` as an agent's work: the commands run meanwhile, nested ones too, are not the
+    /// user's. Repeat still repeats what the user did last, and a macro being recorded does not
+    /// take the agent's steps, whichever document the agent works in. The origin there was
+    /// before is put back when `f` returns.
+    pub fn run_as_agent<R>(&mut self, f: impl FnOnce(&mut Session) -> R) -> R {
+        let previous = std::mem::replace(&mut self.agent_origin, true);
+        let result = f(self);
+        self.agent_origin = previous;
+        result
+    }
+
+    /// Whose the commands that follow are: an agent's (`true`) or the user's. For a front end
+    /// that runs an agent's command through its own layers; it sets the origin back itself.
+    pub fn set_agent_origin(&mut self, agent: bool) -> bool {
+        std::mem::replace(&mut self.agent_origin, agent)
+    }
+
     /// Run one command as the input method's own transaction.
     ///
     /// Commands run inside this scope are IME-origin: a successful command run *outside* this

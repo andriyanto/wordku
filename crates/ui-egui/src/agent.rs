@@ -737,7 +737,10 @@ fn type_on(app: &mut WordApp, ctx: &egui::Context) {
         p.insert("text".into(), Value::String(piece));
     }
     let typed = if typing.doc == app.session.document_id() {
-        app.execute("text.insert", params).map(|v| {
+        let users = app.session.set_agent_origin(true);
+        let typed = app.execute("text.insert", params);
+        app.session.set_agent_origin(users);
+        typed.map(|v| {
             // The page it writes on is the page that shows.
             app.canvas.scroll_to_caret = true;
             app.canvas.follow_writer = true;
@@ -751,7 +754,7 @@ fn type_on(app: &mut WordApp, ctx: &egui::Context) {
             if let Some(caret) = caret {
                 s.sel = caret;
             }
-            s.run("text.insert", &params).map(|v| (v, s.sel.clone())).map_err(|e| e.to_string())
+            s.run_as_agent(|s| s.run("text.insert", &params)).map(|v| (v, s.sel.clone())).map_err(|e| e.to_string())
         });
         match there {
             Ok(done) => done,
@@ -1420,7 +1423,11 @@ fn run(app: &mut WordApp, ctx: &egui::Context, request: &ControlRequest) {
     } else {
         request
     };
-    match control::handle(app, ctx, request) {
+    // The agent's command, not the user's: Repeat and a macro being recorded leave it out.
+    let users = app.session.set_agent_origin(true);
+    let outcome = control::handle(app, ctx, request);
+    app.session.set_agent_origin(users);
+    match outcome {
         control::Outcome::Done(v) => {
             // Where a command of the agent's left the caret is brought into view as its typing
             // is (a look, or a command that keeps the view, asks for nothing).

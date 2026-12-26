@@ -66,6 +66,11 @@ pub struct DocState {
     pub(super) untitled: u32,
     pub(super) made_rev: u64,
     pub(super) ime_body_epoch: u64,
+    /// What the input method was told of this document ([`Session::ime_state_revision`]): its
+    /// revision, the caret it was allocated for, and a change by a command it has not heard of.
+    pub(super) ime_state_revision: Option<u64>,
+    pub(super) ime_state_seen: Option<super::ime_state::ImeCaretState>,
+    pub(super) pending_ime_application_change: bool,
     pub(super) cache: LayoutCache,
     pub(super) layout: LayoutSlots,
     pub(super) typing: Option<TypedWord>,
@@ -122,6 +127,9 @@ impl DocState {
             untitled,
             made_rev: 1,
             ime_body_epoch: 0,
+            ime_state_revision: None,
+            ime_state_seen: None,
+            pending_ime_application_change: false,
             cache: LayoutCache::new(),
             layout: Default::default(),
             typing: None,
@@ -223,6 +231,9 @@ impl Session {
             untitled: _,
             made_rev: _,
             ime_body_epoch: _,
+            ime_state_revision: _,
+            ime_state_seen: _,
+            pending_ime_application_change: _,
             cache: _,
             layout: _,
             typing: _,
@@ -276,15 +287,13 @@ impl Session {
             protect_facts: _,
             // Keyed by the blocks themselves, so one cache serves every document.
             counts: _,
-            // The input method talks to the window, whichever document it shows; the IME
-            // context is keyed by `document_id`.
-            ime_state_revision: _,
-            ime_state_seen: _,
+            // The outcome of the command being run, read by whoever ran it.
             ime_edit_outcome: _,
             #[cfg(any(test, feature = "test-support"))]
                 ime_state_exhausted: _,
-            pending_ime_application_change: _,
             ime_origin: _,
+            // Whose the commands being run are, set and cleared around them.
+            agent_origin: _,
             others: _,
             order: _,
             untitled_count: _,
@@ -318,6 +327,9 @@ impl Session {
             untitled,
             made_rev,
             ime_body_epoch,
+            ime_state_revision,
+            ime_state_seen,
+            pending_ime_application_change,
             cache,
             layout,
             typing,
@@ -366,6 +378,12 @@ impl Session {
         swap(&mut self.untitled, untitled);
         swap(&mut self.made_rev, made_rev);
         swap(&mut self.ime_body_epoch, ime_body_epoch);
+        // What the input method knows is a document's own. Kept for the session, a command run
+        // in one document (an agent typing in another window) told the input method of the
+        // window the user types in that its text had changed, in every frame.
+        swap(&mut self.ime_state_revision, ime_state_revision);
+        swap(&mut self.ime_state_seen, ime_state_seen);
+        swap(&mut self.pending_ime_application_change, pending_ime_application_change);
         swap(&mut self.cache, cache);
         swap(&mut self.layout, layout);
         swap(&mut self.typing, typing);

@@ -1766,5 +1766,24 @@ after every command were read.
   and a window's when two windows show one document (`WindowView`); a view put back after the
   document was edited from elsewhere drops it, as it drops the other things that only made
   sense for the text it was taken from.
-- Seen while looking, not changed here: the last command (Repeat) and a macro being recorded are
+- Seen while looking, and put right in note 86: the last command (Repeat) and a macro being recorded are
   still the session's, so an agent's commands in another document take part in both.
+
+## 86. What else an agent in another window reached: Repeat, macros, the input method (26 December 2026)
+
+- After note 85 the owner asked for the same care wherever the session keeps one thing for all
+  documents. Every field `Session::swap_doc` and `WordApp::swap_window` list as shared was gone
+  through for what a command run in another document writes to it.
+- **Repeat and a macro being recorded** (`last_command`, `recording`) stay the session's: Repeat
+  repeats in one document what was done in another, as in Word. But an agent's commands are not
+  the user's: they are run as an agent's (`Session::run_as_agent`, `set_agent_origin`; the pane
+  sets it around each command and each piece of typing) and are left out of both. Before, F4 in
+  the user's window could repeat a piece of the agent's typing, and a recorded macro held it.
+- **The input method** (`ime_state_revision`, `ime_state_seen`,
+  `pending_ime_application_change`) is now each document's own (`DocState`). Kept for the
+  session, every command of the agent's told the window the user typed in that its text had
+  changed, which ends a composition under way there.
+- Looked at and left as they are, because they are meant to be shared or are handled where the
+  command ran: the clipboard and the format painter (both carry from one document to another),
+  the status line and the requests to the interface (taken by the window the command ran in),
+  Read Aloud, preferences, the key map and the ribbon's layout.
