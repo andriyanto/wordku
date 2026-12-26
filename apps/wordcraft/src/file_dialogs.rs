@@ -218,12 +218,12 @@ fn on_path(program: &str) -> bool {
 /// all the name came back bare and the save failed, since the format is chosen by extension
 /// (#689).
 fn save_exts(name: &str) -> Vec<String> {
-    let suggested = std::path::Path::new(name)
-        .extension()
-        .and_then(std::ffi::OsStr::to_str)
-        .map(str::to_ascii_lowercase)
-        .filter(|e| wordcraft_engine::io::SAVE_EXTS.contains(&e.as_str()))
-        .unwrap_or_else(|| "docx".to_string());
+    let ext = std::path::Path::new(name).extension().and_then(std::ffi::OsStr::to_str).map(str::to_ascii_lowercase);
+    // A presentation of the AI Agent's is no form of the document: it is saved as what it is.
+    if ext.as_deref() == Some("pptx") {
+        return vec!["pptx".to_string()];
+    }
+    let suggested = ext.filter(|e| wordcraft_engine::io::SAVE_EXTS.contains(&e.as_str())).unwrap_or_else(|| "docx".to_string());
     let mut exts: Vec<String> = Vec::with_capacity(wordcraft_engine::io::SAVE_EXTS.len());
     exts.push(suggested.clone());
     exts.extend(wordcraft_engine::io::SAVE_EXTS.iter().filter(|e| **e != suggested).map(|e| (*e).to_string()));
@@ -258,6 +258,7 @@ fn format_name(ext: &str) -> String {
         "png" => "PNG Image".into(),
         "json" => "JSON".into(),
         "xml" => "XML".into(),
+        "pptx" => "PowerPoint Presentation".into(),
         other => other.to_ascii_uppercase(),
     }
 }
@@ -325,6 +326,8 @@ mod tests {
         // A suggested name always has an extension; anything unreadable falls back to Word's.
         assert_eq!(save_exts("no extension")[0], "docx");
         assert_eq!(save_exts("mystery.rtf2")[0], "docx");
+        // A presentation is only that: the document's formats are no choice for it.
+        assert_eq!(save_exts("Laporan 2025.pptx"), ["pptx"]);
         // Every savable format is still offered, once.
         let exts = save_exts("novel.docx");
         assert!(wordcraft_engine::io::SAVE_EXTS.iter().all(|e| exts.iter().any(|x| x == e)));

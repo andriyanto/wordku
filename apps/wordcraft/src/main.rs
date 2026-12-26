@@ -389,6 +389,7 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         agent_cli: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(if cfg!(windows) { "wordku-cli.exe" } else { "wordku-cli" }))),
         agent_dir: wordcraft_control_key::settings_dir().map(|d| d.join("agent")),
         agent_claude: None,
+        open_file: Some(Box::new(|path| wordcraft_update::process::open(path.as_os_str()))),
         animations_enabled: Some(animations::hook(ctx)),
         clipboard_text: Some(Box::new(clipboard::text)),
         clipboard_html: Some(Box::new(clipboard::html)),

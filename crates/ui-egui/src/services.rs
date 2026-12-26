@@ -115,7 +115,13 @@ pub struct Services {
     pub agent_dir: Option<std::path::PathBuf>,
     /// AI Agent: Claude Code's program, when it is not to be looked for (tests).
     pub agent_claude: Option<std::path::PathBuf>,
+    /// Desktop: open a file in the program the system opens its kind with (a presentation the
+    /// AI Agent made). `None` (tests): it can only be saved.
+    pub open_file: Option<OpenFileFn>,
 }
+
+/// [`Services::open_file`].
+pub type OpenFileFn = Box<dyn Fn(&std::path::Path) -> Result<(), String>>;
 
 /// Files delivered asynchronously.
 pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;

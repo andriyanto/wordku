@@ -311,6 +311,14 @@ fn attached_files_go_with_the_request() {
     let b = attach(&mut app, &document).unwrap();
     assert_eq!(b.copy, "attachments/2-Brief.docx.md");
     assert!(std::fs::read_to_string(work.join(&b.copy)).unwrap().contains("The brief's first line"), "a document goes as its text");
+    // A presentation goes as its text too: Claude Code cannot read the file itself.
+    let slides = dir.join("Old deck.pptx");
+    let deck = json!({"title": "Old deck", "slides": [{"title": "Findings", "points": ["Stunting is down"]}]});
+    std::fs::write(&slides, wordcraft_engine::cmd::presentation::create(&deck).unwrap().0).unwrap();
+    let c = attach(&mut app, &slides).unwrap();
+    assert_eq!(c.copy, "attachments/3-Old_deck.pptx.md");
+    assert!(std::fs::read_to_string(work.join(&c.copy)).unwrap().contains("## Slide 2: Findings\n\n- Stunting is down"));
+    detach(&mut app, 2);
     let refused = attach(&mut app, &film).unwrap_err();
     assert!(refused.contains("video"), "{refused}");
     assert!(attach(&mut app, &dir.join("missing.pdf")).is_err());
@@ -344,7 +352,7 @@ fn attached_files_go_with_the_request() {
     let prompt = std::fs::read_to_string(dir.join("prompt")).unwrap();
     assert!(prompt.starts_with("What is in these?\n\nFiles attached to this request"), "{prompt}");
     assert!(prompt.contains("- attachments/1-Site_photo__1_.png (attached as \"Site photo (1).png\")"), "{prompt}");
-    assert!(prompt.contains("- attachments/3-notes.txt"), "{prompt}");
+    assert!(prompt.contains("- attachments/4-notes.txt"), "{prompt}");
     assert_eq!(entries(&app), [Entry::User("What is in these?\n[Site photo (1).png, notes.txt]".into()), Entry::Agent("Seen.".into())]);
     assert!(attached(&app).is_empty(), "they went with the request");
     assert!(work.join("attachments/1-Site_photo__1_.png").exists(), "and stay for the conversation");
@@ -828,4 +836,143 @@ fn the_pane_shows_the_tokens_a_request_used() {
     h.run_steps(3);
     assert!(h.query_by_label("The report is written.").is_some());
     assert!(h.query_by_label("Tokens used: 38,608 (input 38,511, output 97)").is_some(), "the pane says what the request used");
+}
+
+/// A presentation the agent makes is given to the user in the pane without asking first: the
+/// document is not touched and nothing is written until they save it, where they say. Open saves
+/// a file that was not saved yet, then opens it. With a path of its own the agent has to ask.
+// One file from its making to its opening: the steps depend on each other.
+#[allow(clippy::cognitive_complexity)]
+#[test]
+fn a_presentation_is_given_to_the_user_to_save_and_open() {
+    let dir = std::env::temp_dir().join(format!("wordku-agent-slides-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let opened: std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>> = Default::default();
+    let picked: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>> = Default::default();
+    let services = crate::Services {
+        pick_save: Some(Box::new({
+            let picked = picked.clone();
+            move |name| {
+                assert_eq!(name, "Laporan 2025 akhir.pptx", "a name every system takes");
+                picked.borrow().as_ref().map(|p| p.to_string_lossy().into_owned())
+            }
+        })),
+        open_file: Some(Box::new({
+            let opened = opened.clone();
+            move |path| {
+                opened.borrow_mut().push(path.to_path_buf());
+                Ok(())
+            }
+        })),
+        ..Default::default()
+    };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::from_text("Body")), services);
+    let ctx = egui::Context::default();
+    let (tx, rx) = channel();
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    let mark = app.session.undo_mark();
+    let ask = |deck: Value| {
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": "presentation.create", "params": deck}));
+        tx.send(request).unwrap();
+        reply
+    };
+    let deck = json!({"title": "Laporan 2025: akhir?", "slides": [{"title": "Satu", "points": ["a"]}]});
+
+    // What is wrong with it goes back to the agent, and the user sees nothing of it.
+    let reply = ask(json!({"title": "x", "slides": []}));
+    drain(&mut app, &ctx);
+    let said = reply.try_recv().unwrap();
+    assert!(said["ok"] == false && said["error"].as_str().unwrap().contains("no slides"), "{said}");
+    assert!(entries(&app).is_empty());
+
+    let reply = ask(deck.clone());
+    drain(&mut app, &ctx);
+    let said = reply.try_recv().unwrap();
+    assert_eq!((&said["ok"], &said["result"]["slides"]), (&json!(true), &json!(2)), "{said}");
+    assert!(waiting(&app) == 0 && shown(&app), "it did not ask, and the pane shows it");
+    let file = |app: &WordApp| match entries(app).as_slice() {
+        [Entry::File(m), ..] => m.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((file(&app).slides, file(&app).saved), (2, None));
+    assert_eq!(app.session.undo_mark(), mark, "the document is as it was");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing is written yet");
+    let id = file(&app).id;
+
+    // Save As…, cancelled: nothing. Then to a name typed without an extension.
+    app.run("ui.agentSaveFile", json!({"id": id})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(file(&app).saved, None);
+    *picked.borrow_mut() = Some(dir.join("slides"));
+    app.run("ui.agentOpenFile", json!({"id": id})).unwrap();
+    drain(&mut app, &ctx);
+    let saved = dir.join("slides.pptx");
+    assert_eq!(file(&app).saved.as_ref(), Some(&saved));
+    assert_eq!(opened.borrow().as_slice(), std::slice::from_ref(&saved), "saved, then opened");
+    let text = wordcraft_engine::cmd::presentation::text(&std::fs::read(&saved).unwrap()).unwrap();
+    assert!(text.contains("## Slide 2: Satu\n\n- a"), "{text}");
+
+    // Saved already: Open opens that file, with what was changed in it, and does not ask again.
+    std::fs::write(&saved, "changed in the other program").unwrap();
+    *picked.borrow_mut() = None;
+    app.run("ui.agentOpenFile", json!({"id": id})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(opened.borrow().len(), 2);
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "changed in the other program");
+    // The name typed without its extension does not take a file the dialog did not ask about.
+    app.run("ui.agentSaveFile", json!({"id": id, "path": dir.join("slides")})).unwrap();
+    drain(&mut app, &ctx);
+    assert!(matches!(entries(&app).last(), Some(Entry::Error(e)) if e.contains("already exists")), "{:?}", entries(&app));
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "changed in the other program");
+    assert!(app.run("ui.agentSaveFile", json!({"id": 99})).is_err());
+
+    // A path of the agent's own choosing is a file written outside: it waits for the user.
+    let mut elsewhere = deck;
+    elsewhere["path"] = json!(dir.join("agent.pptx"));
+    let reply = ask(elsewhere);
+    drain(&mut app, &ctx);
+    assert_eq!(waiting(&app), 1);
+    assert!(reply.try_recv().is_err() && !dir.join("agent.pptx").exists());
+    answer(&mut app, &ctx, false, false);
+    assert!(!dir.join("agent.pptx").exists());
+    // The agent does not save for the user.
+    let (request, reply) = ControlRequest::new("ui.agentSaveFile", json!({"id": id, "path": dir.join("agent.pptx")}));
+    tx.send(request).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(reply.try_recv().unwrap()["ok"], false);
+    drain(&mut app, &ctx);
+    assert!(!dir.join("agent.pptx").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pane shows a file the agent made, with its buttons, and where it was saved.
+#[test]
+fn the_pane_shows_a_file_the_agent_made() {
+    use egui_kittest::kittest::Queryable;
+    let services = crate::Services { agent_claude: std::env::current_exe().ok(), pick_save: Some(Box::new(|_| None)), ..Default::default() };
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), services);
+    app.ui.language = "en".into();
+    app.agent.signed_in = SignedIn::Yes;
+    app.agent.say(Entry::User("Buat slide dari laporan ini".into()));
+    let made = make_presentation(&mut app, &json!({"title": "Laporan Kesehatan", "slides": [{"title": "Satu"}, {"title": "Dua"}]}));
+    assert_eq!(made["ok"], true);
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(340.0, 700.0))
+        .with_context_setup(|ctx| ctx.set_fonts(crate::theme::font_definitions(false, false)))
+        .build_ui_state(|ui, app: &mut WordApp| pane(app, ui), app);
+    h.run_steps(3);
+    assert!(h.query_by_label("Laporan Kesehatan.pptx").is_some());
+    assert!(h.query_by_label("PowerPoint presentation, 3 slides").is_some());
+    assert!(h.query_by_label("Save As…").is_some());
+    h.get_by_label("Open").click();
+    h.run_steps(3);
+    assert!(h.state().agent.actions.is_empty(), "not saved yet: it asks where, and was cancelled");
+    for e in &mut h.state_mut().agent.entries {
+        if let Entry::File(m) = e {
+            m.saved = Some(PathBuf::from("/tmp/Laporan Kesehatan.pptx"));
+        }
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Saved to").is_some());
 }
