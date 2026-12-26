@@ -139,6 +139,7 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"The title
         "--mcp-config",
         "--strict-mcp-config",
         "--allowedTools mcp__wordku",
+        "--permission-prompt-tool mcp__wordku__ask_permission",
         "--append-system-prompt-file",
     ] {
         assert!(args.contains(part), "{part} in {args}");
@@ -735,6 +736,94 @@ fn the_page_follows_the_agent_as_it_types() {
     // And the line being written did not sit at the lower edge: but for the frame in which it
     // starts a page, a good part of the page showed below it.
     assert!(low <= pages, "{low} frames of {} with the line at the lower edge", seen.len());
+}
+
+/// Claude Code asks leave for a tool of its own. A web search and a web page wait in the pane
+/// like a change to the document, and are allowed or declined there; "Allow All" on one covers
+/// the web for that request and not the document, and the other way round; every other tool is
+/// declined at once without asking.
+#[test]
+fn a_web_search_waits_in_the_pane_for_the_user() {
+    let (tx, rx) = channel();
+    let mut app = WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+    app.agent.channel = Some(AgentChannel { port: 1, requests: rx });
+    let ctx = egui::Context::default();
+    let ask = |tool: &str, input: Value| {
+        let (request, reply) = ControlRequest::new(PERMISSION, json!({"tool": tool, "input": input}));
+        tx.send(request).unwrap();
+        reply
+    };
+    let allowed = |v: Value| v["result"]["allow"].as_bool();
+    // The shell and files on disk: declined without a prompt.
+    for tool in ["Bash", "Write", "Edit", "Read", ""] {
+        let reply = ask(tool, json!({"command": "rm -rf /"}));
+        drain(&mut app, &ctx);
+        let said = reply.try_recv().unwrap();
+        assert_eq!(allowed(said.clone()), Some(false), "{tool}");
+        assert!(said["result"]["message"].as_str().unwrap().contains("not available"), "{said}");
+    }
+    assert!(app.agent.waiting.is_empty() && entries(&app).is_empty() && !app.agent.open);
+    // A search waits, with what is searched for shown.
+    let search = ask("WebSearch", json!({"query": "harga besi beton 2026"}));
+    drain(&mut app, &ctx);
+    assert!(search.try_recv().is_err(), "nothing is allowed before the user says so");
+    assert_eq!(entries(&app), [Entry::Command { label: "Search the Web".into(), detail: "harga besi beton 2026".into(), allowed: None }]);
+    assert!(app.agent.open && waiting(&app) == 1);
+    app.run("ui.agentAllow", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(allowed(search.try_recv().unwrap()), Some(true));
+    // Allowing one is not allowing the next: a page waits again, and is declined.
+    let page = ask("WebFetch", json!({"url": "https://example.org/harga", "prompt": "the price"}));
+    drain(&mut app, &ctx);
+    assert!(page.try_recv().is_err());
+    assert_eq!(
+        entries(&app).last(),
+        Some(&Entry::Command { label: "Read a Web Page".into(), detail: "https://example.org/harga".into(), allowed: None })
+    );
+    app.run("ui.agentDeny", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    let said = page.try_recv().unwrap();
+    assert_eq!((allowed(said.clone()), said["result"]["message"].as_str()), (Some(false), Some("the user declined this; do not ask for it again")));
+    // "Allow All" on a search: the searches and pages that wait and those that come, but not a
+    // change to the document.
+    let first = ask("WebSearch", json!({"query": "satu"}));
+    let (change, changed) = ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": "x"}}));
+    tx.send(change).unwrap();
+    let second = ask("WebFetch", json!({"url": "https://example.org/dua"}));
+    drain(&mut app, &ctx);
+    assert_eq!(waiting(&app), 3);
+    app.run("ui.agentAllow", json!({"all": true})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(allowed(first.try_recv().unwrap()), Some(true));
+    assert!(changed.try_recv().is_err() && second.try_recv().is_err(), "the change to the document still waits, and what is behind it");
+    assert_eq!(waiting(&app), 2);
+    // Allow the change alone: the page behind it is covered by the web's "Allow All".
+    app.run("ui.agentAllow", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    assert!(changed.try_recv().unwrap()["ok"].as_bool().unwrap());
+    assert_eq!(app.session.doc.plain_text(wordcraft_doc::StoryRef::Body).trim(), "x");
+    assert_eq!(allowed(second.try_recv().unwrap()), Some(true), "the page that waited behind the change");
+    assert_eq!(waiting(&app), 0);
+    let third = ask("WebSearch", json!({"query": "tiga"}));
+    drain(&mut app, &ctx);
+    assert_eq!(allowed(third.try_recv().unwrap()), Some(true), "a later search of the same request is not asked again");
+    assert!(app.agent.allow_web && !app.agent.allow_all);
+    // "Allow All" on a change to the document does not cover the web, either.
+    app.agent.allow_web = false;
+    let (change, changed) = ControlRequest::new("engine.execute", json!({"command": "text.insert", "params": {"text": "y"}}));
+    tx.send(change).unwrap();
+    let fourth = ask("WebSearch", json!({"query": "empat"}));
+    drain(&mut app, &ctx);
+    app.run("ui.agentAllow", json!({"all": true})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(waiting(&app), 1, "{:?}", entries(&app));
+    assert!(fourth.try_recv().is_err(), "the search still waits");
+    assert!(changed.try_recv().is_ok(), "the change was made");
+    // Stop: what waits is answered as stopped, and the next request starts with no leave.
+    app.run("ui.agentStop", json!({})).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(fourth.try_recv().unwrap()["ok"], false);
+    assert_eq!(waiting(&app), 0);
 }
 
 /// The user scrolls back up while the agent types: the page stays where they put it. It was
