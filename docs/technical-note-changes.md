@@ -1802,3 +1802,19 @@ after every command were read.
   opens that repository's front page, not its release list, which would be empty until then.
 - The About window's download link, the Windows installer's update link and an AppImage's update
   information stay with wordku-release, where this version is.
+
+## 88. The interface is sage green (26 December 2026)
+
+- The first of the changes that turn WordKu into Warkah: the colours. The name, the icon and the
+  programs are unchanged here.
+- Light theme (`theme::Tokens::light`): window headers are light sage `#A9BD9F` with dark green
+  text `#22331F` (`APP_HEADER`, `ON_APP_HEADER`; they were `ICON_BLUE`, `ON_ICON_BLUE`); the accent
+  (primary buttons, the active tab's line, the File page's side bar) is `#5B7559`, accent text
+  `#34482F`, a checked button's fill `#E0E8DB`, and selected text is `#CBDAC3` on a white page.
+- Dark theme: the greys stay; only the accent changes, to light sage `#A9BD9F` with dark text on
+  it, since white on it is about 2:1.
+- The frame of an equation being edited is sage in both themes.
+- `tokens.blue` (links and other things that mean blue), the colours of reviewers and the app
+  icon are not changed. The icon comes with the next change.
+- The existing contrast tests cover the new colours: text on headers, on the accent, on the File
+  side bar, and field outlines.
