@@ -666,6 +666,12 @@ fn the_pane_asks_for_an_account_before_it_offers_the_box() {
     assert_eq!(entries(h.state()), [Entry::User("Hello".into()), Entry::Agent("Hello.".into())]);
     assert!(!format!("{:?}", entries(h.state())).contains(key));
 
+    // The answer can be reported: WordKu's discussions open, with nothing of the conversation.
+    h.run_steps(2);
+    h.get_by_label("Report an Answer…").click();
+    h.step();
+    assert_eq!(h.state().canvas.open_url.as_deref(), Some(crate::DISCUSSIONS_URL));
+
     // Removed: the pane asks for an account again.
     h.get_by_label("Remove Key").click();
     h.run_steps(3);

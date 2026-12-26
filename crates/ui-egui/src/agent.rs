@@ -1562,6 +1562,15 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
                 });
             });
         ui.horizontal(|ui| {
+            // Off until the agent has said something to report.
+            let answered = entries.iter().any(|e| matches!(e, Entry::Agent(_)));
+            if ui
+                .add_enabled(answered, egui::Button::new(egui::RichText::new(tl!("Report an Answer…")).size(11.0)).frame(false))
+                .on_hover_text(tl!("Tell WordKu's developer about an inappropriate answer. Opens WordKu's discussions in your browser, which everyone can read; nothing of the conversation is sent."))
+                .clicked()
+            {
+                let _ = app.run("ui.agentReport", json!({}));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(!entries.is_empty(), egui::Button::new(egui::RichText::new(tl!("New Conversation")).size(11.0)).frame(false))
@@ -1678,6 +1687,13 @@ pub(crate) fn command(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<V
         }
         "ui.agentStop" => {
             app.agent.act(Action::Stop);
+            Value::Null
+        }
+        // An inappropriate answer is reported to WordKu's developer, by the user's own words in
+        // the browser: the address carries nothing of the conversation or the document. The
+        // Microsoft Store asks for such a way (policy 11.16).
+        "ui.agentReport" => {
+            app.canvas.open_url = Some(crate::DISCUSSIONS_URL.into());
             Value::Null
         }
         "ui.agentNew" => {

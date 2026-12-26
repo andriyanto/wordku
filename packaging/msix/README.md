@@ -46,3 +46,6 @@ To check, none of it tried yet:
 
 - `runFullTrust` needs a reason: WordKu is a Win32 desktop program, not a sandboxed one.
 - The Store asks for a privacy policy; the AI Agent sends what the user asks about to Claude.
+- Say that the app uses live generative AI, in Partner Center and in the description (policy
+  11.16). The AI Agent pane has Report an Answer… for the same policy.
+- The Store's copy has no Dukungan page: policy 10.8.2 takes donations only through a payment API.
