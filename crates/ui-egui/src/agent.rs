@@ -2166,7 +2166,8 @@ fn slide_of(p: &Value) -> Option<usize> {
 /// Where Anthropic says how to install Claude Code.
 pub const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
 
-#[cfg(test)]
+// The test that asks runs a shell script in Claude Code's place.
+#[cfg(all(test, unix))]
 impl Agent {
     /// Whether a Claude Code is running for it.
     pub(crate) fn running_for_tests(&self) -> bool {
